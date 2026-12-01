@@ -2,6 +2,14 @@
 
 **Prepared 17 November 2026; updated 18 November for the one-phone video.** App `in.stryt.app`. The first uploaded AAB was **1.0.77** (version code **113**). Use the newest AAB linked below for the next release, and confirm its version code in Play Console. Tick each box as you finish it. Console labels may vary slightly; use the closest named page.
 
+## Android remediation and acceptance tests
+
+1. Verify the booking, push, share-stop and account-deletion functions with the candidate and the currently installed app on staging. Record the backend revision, Edge Function versions, Android commit and bundle version code. Consult the owner before applying the proposed database changes.
+2. Place a delivery using separate rider, merchant and customer accounts. While the rider is on the way, the merchant sees the position. The customer and shared-link visitor see progress and ETA only. Inspect the responses as well as the UI. An expired link returns no delivery. Verify the older rider app cannot still transmit precise location before reopening delivery tracking. Older rider builds send directly over public Realtime channels. Before enabling deliveries, verify all active riders use the fixed build or approve a server-side restriction that prevents legacy broadcasts. Disabling public channels project-wide also affects chat typing and requires its own compatibility check.
+3. Start My People, revoke background access, and reopen with the share still active. Consent must precede the Android prompt. Decline, switch accounts, retry offline, then reconnect. Verify collection stops and the contact sees the share end. Record consent and foreground-service behavior on the Play-installed candidate.
+4. Check a community report reaches moderation, a blocked account cannot contact the tester, and a disposable account can request and cancel deletion. Verify eventual purge against an expired staging fixture. Confirm Play category, health declaration and child-safety contact where applicable.
+5. Check the exact signed bundle for native 16 KB compatibility, Android App Links verification, Firebase phone sign-in, startup on a lower-memory phone and battery use during a full delivery. Record the pre-launch report and any crashes or ANRs before promotion.
+
 ## The two links to keep open
 
 - [Google Play Console](https://play.google.com/console) — select **STRYT**.
@@ -69,7 +77,7 @@ In Play Console, use the **Dashboard** to find every item marked incomplete unde
 ## 5. Create and submit the closed-testing release
 
 - [ ] **Test and release → Testing → Closed testing:** create a track if none exists, then **Manage track → Testers**. Create an email list, add the Google emails you collected, select the list for this track, enter a feedback email or URL, and **Save changes**. Do not assume saving the list opts anyone in.
-- [ ] **Releases → Create new release:** upload the newest **`stryt.aab`**. Confirm Play displays package `in.stryt.app`, the expected version name from `package.json`, and a version code **higher than 113** if replacing the already uploaded first bundle. Play will not accept a reused version code.
+- [ ] **Releases → Create new release:** upload the newest **`stryt.aab`**. Confirm Play displays package `in.stryt.app`, the expected version name from `package.json`, and a version code **higher than the highest code already uploaded on any track** if replacing the already uploaded first bundle. Play will not accept a reused version code.
 - [ ] Review the uploaded bundle's permissions: `ACCESS_BACKGROUND_LOCATION` and `FOREGROUND_SERVICE_LOCATION` are expected; `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` should **not** appear. If the permission list differs, pause submission and investigate.
 - [ ] Use the displayed version name as the release name and concise notes such as `Closed test: local discovery, shopping, delivery tracking, and My People live sharing.` Save, review warnings, and **Send for review / Start rollout to closed testing** as the Console offers. Resolve every blocking error shown by Play. Record the submission date and review status.
 
@@ -82,7 +90,7 @@ The **App signing key certificate** is different from the upload key. Use the **
 - [ ] In Play Console, open **App integrity → App signing** (sometimes under **Test and release → Setup**). Copy the **App signing key certificate SHA-1 and SHA-256**.
 - [ ] In **Firebase project `zetax-52843` → Project settings → General → Your apps → Android app `in.stryt.app`**, add both fingerprints. Firebase phone auth uses SHA-256 for Play Integrity and SHA-1 for its reCAPTCHA fallback. See [Firebase phone-auth setup](https://firebase.google.com/docs/auth/android/phone-auth).
 - [ ] Download the refreshed **`google-services.json`**. Update GitHub Actions secret **`GOOGLE_SERVICES_JSON_BASE64`** using the correct base64 content, without pasting the JSON or secret into chat, an issue, or a commit. The repo's [signing runbook](archive/docs/launch/KEYSTORE_ROTATION.md) calls for a rebuild after this update. Ask me to help with the rebuild and verify the new AAB if you want; the current downloaded AAB does not change when a secret changes.
-- [ ] Before inviting everyone to install, install the **Play-distributed** build on your own phone and test a fresh phone sign-in and the three fixed reviewer accounts. If sign-in fails, stop the tester invitation and fix the Play signing/Firebase setup. If a rebuilt AAB is needed, its version code must be higher than **113**, and it must be uploaded as a new closed-test release.
+- [ ] Before inviting everyone to install, install the **Play-distributed** build on your own phone and test a fresh phone sign-in and the three fixed reviewer accounts. If sign-in fails, stop the tester invitation and fix the Play signing/Firebase setup. If a rebuilt AAB is needed, its version code must be higher than the highest code already uploaded on any track, and it must be uploaded as a new closed-test release.
 
 ## 7. When Google publishes the closed-test release
 

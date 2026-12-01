@@ -3,7 +3,14 @@ import { createActionQueue, defaultVerdict, type QueuedAction } from "./actionQu
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = { ...initial };
-  return { data, getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => { data[k] = v; } };
+  return {
+    data,
+    get length() { return Object.keys(data).length; },
+    key: (i: number) => Object.keys(data)[i] ?? null,
+    getItem: (k: string) => data[k] ?? null,
+    setItem: (k: string, v: string) => { data[k] = v; },
+    removeItem: (k: string) => { delete data[k]; },
+  };
 }
 const offline = () => new Error("Failed to fetch");
 
@@ -73,13 +80,32 @@ describe("persistence", () => {
     expect(queue.list()).toHaveLength(1);
   });
 
-  it("drops what is too old to be true any more", () => {
+  it("reports expired actions found when the queue reopens", async () => {
     let t = 1_000_000;
     const storage = memoryStorage();
     const a = createActionQueue({ key: "k", run: async () => {}, storage, now: () => t });
     a.enqueue("pickup", "d1");
     t += 13 * 60 * 60 * 1000;
-    expect(createActionQueue({ key: "k", run: async () => {}, storage, now: () => t }).list()).toEqual([]);
+    const run = vi.fn(async () => {});
+    const reopened = createActionQueue({ key: "k", run, storage, now: () => t });
+    const result = await reopened.flush();
+    expect(result.failed).toHaveLength(1);
+    expect(result.failed[0].action.subject).toBe("d1");
+    expect(result.failed[0].error).toEqual(new Error("EXPIRED"));
+    expect(run).not.toHaveBeenCalled();
+    expect(reopened.list()).toEqual([]);
+  });
+
+  it("preserves actions enqueued by separate instances and observes completed entries", async () => {
+    const storage = memoryStorage();
+    const run = vi.fn(async () => {});
+    const first = createActionQueue({ key: "k", run, storage });
+    const second = createActionQueue({ key: "k", run, storage });
+    first.enqueue("pickup", "d1");
+    second.enqueue("cash", "d2");
+    expect((await first.flush()).sent).toBe(2);
+    expect((await second.flush()).sent).toBe(0);
+    expect(run).toHaveBeenCalledTimes(2);
   });
 });
 

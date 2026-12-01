@@ -71,6 +71,37 @@ function fakeStorage(tree: Record<string, Entry[]>, fail: { list?: string; remov
 
 const helper = load(FILES.purge);
 
+describe("public account upload cleanup", () => {
+  const edge = source(FILES.purge);
+  const code = edge.slice(edge.indexOf("async function removeUploadTree"), edge.indexOf("async function purgeCustomerAccount"));
+  const clean = new Function(`${transformSync(code, { loader: "ts" }).code}\nreturn removeUploadTree;`)() as
+    (sb: unknown, userId: string) => Promise<void>;
+
+  it("collects every page of each owner folder before deleting", async () => {
+    const files = Array.from({ length: 205 }, (_, i) => ({ id: String(i), name: `${i}.jpg` }));
+    const removed: string[][] = [];
+    const tree = { u1: [{ id: null, name: "delivery-proof" }], "u1/delivery-proof": files };
+    const sb = { storage: { from: () => ({
+      list: async (prefix: keyof typeof tree, { offset, limit }: { offset: number; limit: number }) => {
+        expect(removed).toHaveLength(0);
+        return { data: tree[prefix].slice(offset, offset + limit), error: null };
+      },
+      remove: async (paths: string[]) => { removed.push(paths); return { error: null }; },
+    }) } };
+    await clean(sb, "u1");
+    expect(removed.map((batch) => batch.length)).toEqual([100, 100, 5]);
+    expect(removed.flat()).toEqual(files.map((file) => `u1/delivery-proof/${file.name}`));
+  });
+
+  it("rejects storage failures so the deletion remains eligible for retry", async () => {
+    const sb = { storage: { from: () => ({
+      list: async () => ({ data: [{ id: "1", name: "avatar.jpg" }], error: null }),
+      remove: async () => ({ error: { message: "storage unavailable" } }),
+    }) } };
+    await expect(clean(sb, "u1")).rejects.toThrow(/storage unavailable/);
+  });
+});
+
 describe("the shipped helper", () => {
   it("is byte-identical in both edge functions", () => {
     expect(block(FILES.admin)).toBe(block(FILES.purge));

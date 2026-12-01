@@ -64,7 +64,7 @@ function Tracker({ userId }: { userId: string }) {
     "appointment_deliveries",
     [userId],
     `agent_user_id=eq.${userId}`,
-    "my-deliveries",
+    `my-deliveries:${userId}`,
   );
   const items = useMemo(() => data ?? [], [data]);
 
@@ -80,36 +80,24 @@ function Tracker({ userId }: { userId: string }) {
     () => items.filter((d) => !d.batchId && (d.status === "EN_ROUTE" || d.status === "ARRIVED")).map((d) => d.id),
     [items],
   );
-  const activeAppointmentIds = useMemo(
-    () =>
-      items
-        .filter(
-          (d) =>
-            d.appointmentId &&
-            (d.status === "EN_ROUTE" ||
-              d.status === "ARRIVED" ||
-              d.batchStatus === "ACCEPTED" ||
-              d.batchStatus === "IN_PROGRESS"),
-        )
-        .map((d) => d.appointmentId),
-    [items],
-  );
-
-  const targetsRef = useRef({ batchIds, soloIds, activeAppointmentIds });
-  targetsRef.current = { batchIds, soloIds, activeAppointmentIds };
+  const targetsRef = useRef({ batchIds, soloIds });
+  targetsRef.current = { batchIds, soloIds };
   const needsTracking = batchIds.length > 0 || soloIds.length > 0;
 
   const [disclosureOpen, setDisclosureOpen] = useState(false);
   const resolver = useRef<((ok: boolean) => void) | null>(null);
   const trackingRef = useRef(false);
+  const trackingGeneration = useRef(0);
   // Once the user says "Not now" or denies in this session, don't keep popping
   // the disclosure modal automatically — only explicit retry/double-tap re-asks.
   const declinedDisclosureRef = useRef(false);
   const failuresRef = useRef(0);
   const lastFixRef = useRef<number | null>(null);
 
-  const ensureDisclosure = useCallback(async (): Promise<boolean> => {
-    if (!(await backgroundLocation.needsBackgroundDisclosure())) return true;
+  const ensureDisclosure = useCallback(async (isCurrent: () => boolean): Promise<boolean> => {
+    const needsDisclosure = await backgroundLocation.needsBackgroundDisclosure();
+    if (!isCurrent()) return false;
+    if (!needsDisclosure) return true;
     if (declinedDisclosureRef.current) return false;
     return new Promise<boolean>((resolve) => {
       resolver.current = resolve;
@@ -120,8 +108,12 @@ function Tracker({ userId }: { userId: string }) {
   const begin = useCallback(async () => {
     if (trackingRef.current) return;
     trackingRef.current = true;
+    const generation = ++trackingGeneration.current;
+    const isCurrent = () => trackingGeneration.current === generation;
     setTrackingState({ status: "starting" });
-    const allowed = await ensureDisclosure();
+    let allowed = false;
+    try { allowed = await ensureDisclosure(isCurrent); } catch { /* Treat unavailable permissions as declined. */ }
+    if (!isCurrent()) return;
     if (!allowed) {
       declinedDisclosureRef.current = true;
       trackingRef.current = false;
@@ -132,6 +124,7 @@ function Tracker({ userId }: { userId: string }) {
     try {
       await backgroundLocation.start(
         (f) => {
+          if (!isCurrent()) return;
           recordFix(f);
           lastFixRef.current = Date.now();
           const targets = targetsRef.current;
@@ -139,18 +132,6 @@ function Tracker({ userId }: { userId: string }) {
           // Horizontal accuracy gating: discard low-accuracy / multipath fixes (> 100m)
           if (f.accuracy && f.accuracy > 100) {
             return;
-          }
-
-          // Realtime broadcast to subscribed customers (<200ms latency)
-          for (const apptId of targets.activeAppointmentIds) {
-            deliveryService.broadcastLivePosition(apptId, {
-              lat: f.lat,
-              lng: f.lng,
-              heading: f.heading,
-              accuracy: f.accuracy,
-              speed: (f as { speed?: number }).speed ?? null,
-              timestamp: Date.now(),
-            });
           }
 
           const isoTime = f.timestamp ? new Date(f.timestamp).toISOString() : new Date().toISOString();
@@ -164,6 +145,7 @@ function Tracker({ userId }: { userId: string }) {
             sends.push(settle(deliveryService.updatePosition(soloId, f.lat, f.lng, f.accuracy, f.heading, isoTime, f.simulated)));
           }
           void Promise.all(sends).then(() => {
+            if (!isCurrent()) return;
             failuresRef.current = failed ? failuresRef.current + 1 : 0;
             setTrackingState({
               status: failuresRef.current >= FAILURES_BEFORE_OFFLINE ? "offline" : "on",
@@ -175,14 +157,21 @@ function Tracker({ userId }: { userId: string }) {
         "delivery",
       );
       // Started; "on" is only claimed once a fix actually arrives (the watchdog below calls it "lost" otherwise).
-      lastFixRef.current = Date.now();
+      if (isCurrent()) lastFixRef.current = Date.now();
     } catch {
+      if (!isCurrent()) return;
       trackingRef.current = false;
       setTrackingState({ status: "declined" });
     }
   }, [ensureDisclosure, t]);
 
   const end = useCallback(() => {
+    ++trackingGeneration.current;
+    if (resolver.current) {
+      resolver.current(false);
+      resolver.current = null;
+      setDisclosureOpen(false);
+    }
     if (!trackingRef.current) return;
     trackingRef.current = false;
     void backgroundLocation.stop("delivery");
@@ -243,11 +232,7 @@ function Tracker({ userId }: { userId: string }) {
   }, [userId, showToast, t, tf]);
 
   // Leaving the app entirely (sign-out, unmount) stops the watcher; navigating between screens does not.
-  useEffect(() => () => {
-    if (trackingRef.current) void backgroundLocation.stop("delivery");
-    trackingRef.current = false;
-    setTrackingState({ status: "idle", lastFixAt: null });
-  }, []);
+  useEffect(() => end, [end]);
 
   if (!disclosureOpen) return null;
   return (

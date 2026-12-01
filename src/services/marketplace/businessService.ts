@@ -123,7 +123,7 @@ const BUSINESS_COLUMNS = new Set([
   "isAvailableNow","availableUntil",
   "openingDate","isNew","status","coverImage","gallery","ratingAvg","ratingCount",
   "viewCount","isFeatured","isVerified","tags","priceForTwo","deliveryTime","offerText",
-  "verificationStatus","verificationDocumentUrl","upiId","paymentTiming","depositPercent",
+  "verificationStatus","verificationDocumentUrl","upiId","upiQrPath","paymentTiming","depositPercent",
   "email","showPhonePublicly","showEmailPublicly","locationPublic","deliveryEnabled",
   "deliveryRadiusKm","deliveryFee","freeDeliveryAbove","minOrderAmount","deliveryPrepMin","deliveryProofAllowed",
   "defaultSlotCapacity","maxConcurrentBookings","packageKey","bookingsEnabled","packageMismatchDismissedCategory",
@@ -761,7 +761,9 @@ export const businessService = {
         verification_document_url: paths[0],
         verification_reason: null,
       })
-      .eq("id", id);
+      .eq("id", id)
+      .select("id")
+      .single();
     throwIfError(error);
     return { ok: true };
   },

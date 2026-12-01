@@ -43,7 +43,7 @@ export async function shareToResume(): Promise<{ id: string; expiresAt: string }
   const share = await emergencyService.myActiveShare();
   if (!share) return null;
   if (msUntilExpiry(share.expiresAt) > 0) return share;
-  await emergencyService.stopShare().catch(() => {
+  await emergencyService.stopShare(share.id).catch(() => {
     /* still ACTIVE on the server; the next launch tries again, and nothing is collected meanwhile */
   });
   return null;
@@ -52,6 +52,17 @@ export async function shareToResume(): Promise<{ id: string; expiresAt: string }
 export interface ShareWatch {
   /** Stop collecting location. Idempotent. Does not end the share on the server — the caller does that. */
   stop(): void;
+}
+
+export async function restoredShareDecision(
+  expiresAt: string,
+  isCurrent: () => boolean,
+  requestConsent: (isCurrent: () => boolean) => Promise<boolean>,
+): Promise<"resume" | "end" | "discard"> {
+  if (!isCurrent()) return "discard";
+  const allowed = await requestConsent(isCurrent);
+  if (!isCurrent()) return "discard";
+  return allowed && msUntilExpiry(expiresAt) > 0 ? "resume" : "end";
 }
 
 /**
@@ -63,6 +74,7 @@ export interface ShareWatch {
  * but the background-location plugin does wake it for each fix.
  */
 export function watchShare(
+  shareId: string,
   expiresAt: string | null,
   handlers: { onExpired: () => void; onForegroundOnly?: () => void },
 ): ShareWatch | null {
@@ -81,7 +93,7 @@ export function watchShare(
   function expire() {
     if (!active) return;
     stop();
-    void emergencyService.stopShare().catch(() => {
+    void emergencyService.stopShare(shareId).catch(() => {
       /* shareToResume() ends it on the next launch */
     });
     handlers.onExpired();

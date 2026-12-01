@@ -39,7 +39,7 @@ export default function DeliveryTrackControl({ appointmentId, fallbackEtaText, o
   const { showToast } = useApp();
   const { t, tf } = useI18n();
   const [sharing, setSharing] = useState(false);
-  const [showMapModal, setShowMapModal] = useState(false);
+  const [showTrackingModal, setShowTrackingModal] = useState(false);
   const [readyBusy, setReadyBusy] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const [popKey, setPopKey] = useState(0);
@@ -259,16 +259,16 @@ export default function DeliveryTrackControl({ appointmentId, fallbackEtaText, o
             </div>
           )}
 
-          {/* Live Map CTA when delivery is underway */}
-          {(d?.status === "EN_ROUTE" || d?.status === "ARRIVED" || d?.agentLat) && !delivered && (
+          {/* Delivery progress when delivery is underway */}
+          {(d?.status === "EN_ROUTE" || d?.status === "ARRIVED") && !delivered && (
             <button
               type="button"
               className="btn btn-delivery btn-sm row gap-6 center"
               style={{ width: "100%", justifyContent: "center" }}
-              onClick={() => setShowMapModal(true)}
+              onClick={() => setShowTrackingModal(true)}
             >
               <span>🛵</span>
-              <span>{t("dlv_trk_view_map") || "View Live Map Tracking"}</span>
+              <span>{t("dlv_trk_view_progress") || "View delivery progress"}</span>
             </button>
           )}
 
@@ -290,8 +290,8 @@ export default function DeliveryTrackControl({ appointmentId, fallbackEtaText, o
         </div>
       </div>
       <DeliveryTrackingModal
-        isOpen={showMapModal}
-        onClose={() => setShowMapModal(false)}
+        isOpen={showTrackingModal}
+        onClose={() => setShowTrackingModal(false)}
         appointmentId={appointmentId}
         progress={d ?? null}
         orderStatus={orderStatus}

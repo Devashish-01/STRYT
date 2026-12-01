@@ -34,6 +34,11 @@ const TYPING_HIDE_MS = 3000;
 
 export default function ChatThread() {
   const { id = "" } = useParams();
+  const { user } = useApp();
+  return <ChatThreadContent key={JSON.stringify([user.id, id])} id={id} />;
+}
+
+function ChatThreadContent({ id }: { id: string }) {
   const nav = useNavigate();
   const { t } = useI18n();
   const { user, setChatUnread, showToast, ownedBusinessIds, ownedProviderId } = useApp();
@@ -67,7 +72,7 @@ export default function ChatThread() {
     }
   }, [isReplyingAsBusiness, isReplyingAsProvider]);
 
-  const { data: initial, loading } = useQuery(() => chatService.messages(id), [id], `chat:messages:${id}`);
+  const { data: initial, loading } = useQuery(() => chatService.messages(id), [id, user.id], `chat:messages:${user.id}:${id}`);
   const [messages, setMessages] = useState<Message[]>([]);
   const [body, setBody] = useState("");
   // Auto-grow leaves an inline height behind; shrink back to one line once the draft is empty (after sending).
@@ -113,7 +118,11 @@ export default function ChatThread() {
 
   // Seed messages from the query result.
   useEffect(() => {
-    if (initial) setMessages(initial);
+    if (initial) setMessages((previous) => {
+      const byId = new Map(previous.map((message) => [message.id, message]));
+      for (const message of initial) byId.set(message.id, message);
+      return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    });
   }, [initial]);
 
   // Check if other user is blocked
@@ -227,7 +236,9 @@ export default function ChatThread() {
 
     try {
       const msg = await chatService.send(id, text, conv, image, extraAttribution);
-      setMessages((prev) => prev.map((m) => (m.id === tempId ? msg : m)));
+      setMessages((prev) => prev.some((m) => m.id === msg.id)
+        ? prev.filter((m) => m.id !== tempId)
+        : prev.map((m) => (m.id === tempId ? msg : m)));
     } catch (e) {
       setBody(text); // restore input on failure
       setPendingImage(image ?? null);

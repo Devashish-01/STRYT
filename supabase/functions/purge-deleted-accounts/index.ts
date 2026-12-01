@@ -129,20 +129,22 @@ async function removeVerificationDocs(
   const bucket = sb.storage.from("verification-docs");
   const toRemove: string[] = [];
 
-  if (opts.ownerId) {
-    const { data: top, error: topErr } = await bucket.list(opts.ownerId, { limit: 1000 });
-    if (topErr) throw new Error(`verification-docs: could not list ${opts.ownerId}: ${topErr.message}`);
-    for (const entry of top ?? []) {
-      if (entry.id) {
-        // A file sitting directly under the user's folder.
-        toRemove.push(`${opts.ownerId}/${entry.name}`);
-        continue;
+  const pageSize = 100;
+  const folders = opts.ownerId ? [opts.ownerId] : [];
+  while (folders.length) {
+    const folder = folders.pop()!;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await bucket.list(folder, {
+        limit: pageSize, offset, sortBy: { column: "name", order: "asc" },
+      });
+      if (error) throw new Error(`verification-docs: could not list ${folder}: ${error.message}`);
+      const entries = data ?? [];
+      for (const entry of entries) {
+        const path = `${folder}/${entry.name}`;
+        if (entry.id) toRemove.push(path);
+        else folders.push(path);
       }
-      // A folder — one per upload kind.
-      const dir = `${opts.ownerId}/${entry.name}`;
-      const { data: files, error } = await bucket.list(dir, { limit: 1000 });
-      if (error) throw new Error(`verification-docs: could not list ${dir}: ${error.message}`);
-      for (const f of files ?? []) toRemove.push(`${dir}/${f.name}`);
+      if (entries.length < pageSize) break;
     }
   }
 
@@ -153,12 +155,58 @@ async function removeVerificationDocs(
     }
   }
 
-  if (toRemove.length === 0) return 0;
-  const { error } = await bucket.remove(toRemove);
-  if (error) throw new Error(`verification-docs: could not remove ${toRemove.length} file(s): ${error.message}`);
+  for (let offset = 0; offset < toRemove.length; offset += pageSize) {
+    const paths = toRemove.slice(offset, offset + pageSize);
+    const { error } = await bucket.remove(paths);
+    if (error) throw new Error(`verification-docs: could not remove ${paths.length} file(s): ${error.message}`);
+  }
   return toRemove.length;
 }
 // <<< verification-docs cleanup
+
+// Collect paths before deleting so offsets stay stable across storage pages.
+async function removeUploadTree(sb: SupabaseClient, prefix: string): Promise<void> {
+  const bucket = sb.storage.from("uploads");
+  const pageSize = 100;
+  const paths: string[] = [];
+  const pending = [prefix];
+  while (pending.length) {
+    const folder = pending.pop()!;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await bucket.list(folder, {
+        limit: pageSize, offset, sortBy: { column: "name", order: "asc" },
+      });
+      if (error) throw new Error(`Could not list account uploads: ${error.message}`);
+      const entries = data ?? [];
+      for (const entry of entries) {
+        const path = `${folder}/${entry.name}`;
+        if (entry.id) paths.push(path);
+        else pending.push(path);
+      }
+      if (entries.length < pageSize) break;
+    }
+  }
+  for (let offset = 0; offset < paths.length; offset += pageSize) {
+    const { error } = await bucket.remove(paths.slice(offset, offset + pageSize));
+    if (error) throw new Error(`Could not remove account uploads: ${error.message}`);
+  }
+}
+
+async function claimPurge(sb: SupabaseClient, requestId: string): Promise<boolean> {
+  const { data, error } = await sb.rpc("claim_customer_purge", { p_request_id: requestId });
+  if (error) throw error;
+  return data === true;
+}
+
+async function sweepVerificationOrphans(sb: SupabaseClient): Promise<number> {
+  const { data, error } = await sb.rpc("orphan_verification_files", { p_limit: 200 });
+  if (error) throw error;
+  const paths = (data ?? []).map((row: { name: string }) => row.name);
+  if (!paths.length) return 0;
+  const { error: removeError } = await sb.storage.from("verification-docs").remove(paths);
+  if (removeError) throw removeError;
+  return paths.length;
+}
 
 async function purgeCustomerAccount(
   sb: SupabaseClient,
@@ -166,7 +214,8 @@ async function purgeCustomerAccount(
   reason: string,
   actorUserId: string | null,
 ): Promise<void> {
-  const { data: ownedBusinesses } = await sb.from("businesses").select("id").eq("owner_user_id", targetId);
+  const { data: ownedBusinesses, error: businessError } = await sb.from("businesses").select("id").eq("owner_user_id", targetId);
+  if (businessError) throw businessError;
   for (const biz of ownedBusinesses || []) {
     // Claim passes reference the business with ON DELETE NO ACTION, so they have to go before the storefront —
     // otherwise the delete fails with 23503 and, because the failure used to be ignored, the account's auth identity
@@ -179,35 +228,24 @@ async function purgeCustomerAccount(
     await mustDelete(sb, "businesses", (q) => q.eq("id", biz.id));
   }
 
-  const { data: ownedProviders } = await sb.from("providers").select("id").eq("user_id", targetId);
+  const { data: ownedProviders, error: providerError } = await sb.from("providers").select("id").eq("user_id", targetId);
+  if (providerError) throw providerError;
   for (const prov of ownedProviders || []) {
     await mustDelete(sb, "portfolio_items", (q) => q.eq("provider_id", prov.id));
     await mustDelete(sb, "provider_packages", (q) => q.eq("provider_id", prov.id));
     await mustDelete(sb, "stories", (q) => q.eq("owner_id", prov.id).eq("owner_type", "provider"));
 
-    const { data: kycFiles } = await sb.storage.from("uploads").list(`kyc-docs/${prov.id}`);
-    if (kycFiles && kycFiles.length > 0) {
-      await sb.storage.from("uploads").remove(kycFiles.map((f) => `kyc-docs/${prov.id}/${f.name}`));
-    }
+    await removeUploadTree(sb, `kyc-docs/${prov.id}`);
     await mustDelete(sb, "providers", (q) => q.eq("id", prov.id));
   }
 
-  const kinds = [
-    "avatar", "story", "request-photo", "business-photo", "kyc-business",
-    "catalog", "kyc-provider", "provider-photo", "portfolio",
-  ];
-  for (const kind of kinds) {
-    const { data: files } = await sb.storage.from("uploads").list(`${targetId}/${kind}`);
-    if (files && files.length > 0) {
-      await sb.storage.from("uploads").remove(files.map((f) => `${targetId}/${kind}/${f.name}`));
-    }
-  }
+  await removeUploadTree(sb, targetId);
 
   // Identity documents, before the account is anonymised: if this throws, the request stays pending and
   // the next run retries, rather than reporting a deletion that left the user's Aadhaar/PAN behind.
   await removeVerificationDocs(sb, { ownerId: targetId });
 
-  await sb.from("users").update({
+  const { error: profileError } = await sb.from("users").update({
     name: "Deleted User",
     avatar: "",
     phone: "0000000000",
@@ -224,18 +262,19 @@ async function purgeCustomerAccount(
     customer_enabled: false,
     customer_deleted_at: new Date().toISOString(),
   }).eq("id", targetId);
+  if (profileError) throw profileError;
 
-  await sb
+  const { error: authDeleteError } = await sb.auth.admin.deleteUser(targetId);
+  if (authDeleteError && authDeleteError.code !== "user_not_found") throw authDeleteError;
+
+  const { error: completionError } = await sb
     .from("profile_deletion_requests")
-    .update({ status: "COMPLETED", updated_at: new Date().toISOString() })
+    .update({ status: "COMPLETED", purge_lease_until: null, updated_at: new Date().toISOString() })
     .eq("user_id", targetId)
     .eq("target_type", "CUSTOMER")
     .in("status", ["PENDING", "APPROVED", "REVIEWING"]);
 
-  const { error: authDeleteErr } = await sb.auth.admin.deleteUser(targetId);
-  if (authDeleteErr) {
-    console.warn("Could not delete auth identity:", authDeleteErr.message);
-  }
+  if (completionError) throw completionError;
 
   // admin_user_id is NOT NULL — for cron use a stable system actor id. public.admin_actions (20260978): the old
   // private.admin_action_logs is not reachable through PostgREST and service_role has no privileges on it, so every
@@ -286,23 +325,25 @@ serve(async (req) => {
         .from("profile_deletion_requests")
         .select("id, user_id, reason, created_at")
         .eq("target_type", "CUSTOMER")
-        .eq("status", "PENDING")
-        .lte("created_at", cutoff);
+        .or(`status.eq.PENDING,and(status.eq.REVIEWING,purge_lease_until.lte.${new Date(now).toISOString()})`)
+        .lte("created_at", cutoff)
+        .order("created_at", { ascending: true });
 
       if (error) throw error;
 
       const results: { userId: string; status: string; message?: string }[] = [];
       for (const row of expired || []) {
-        const gate = await canPurgeUser(sb, row.user_id);
-        if (!gate.ok) {
-          await releaseHeldPaymentsForDeletion(sb, row.user_id);
-          const retry = await canPurgeUser(sb, row.user_id);
-          if (!retry.ok) {
-            results.push({ userId: row.user_id, status: "skipped", message: retry.message });
-            continue;
-          }
-        }
         try {
+          const gate = await canPurgeUser(sb, row.user_id);
+          if (!gate.ok) {
+            await releaseHeldPaymentsForDeletion(sb, row.user_id);
+            const retry = await canPurgeUser(sb, row.user_id);
+            if (!retry.ok) {
+              results.push({ userId: row.user_id, status: "skipped", message: retry.message });
+              continue;
+            }
+          }
+          if (!(await claimPurge(sb, row.id))) continue;
           await purgeCustomerAccount(
             sb,
             row.user_id,
@@ -319,9 +360,12 @@ serve(async (req) => {
         }
       }
 
-      return new Response(JSON.stringify({ ok: true, mode: "cron", purged: results.filter((r) => r.status === "purged").length, results }), {
-        headers: CORS,
-      });
+      const verificationFilesRemoved = await sweepVerificationOrphans(sb);
+      const ok = results.every((result) => result.status !== "error");
+      return new Response(JSON.stringify({
+        ok, mode: "cron", purged: results.filter((r) => r.status === "purged").length,
+        verificationFilesRemoved, results,
+      }), { status: ok ? 200 : 500, headers: CORS });
     }
 
     // Authenticated user — self-serve purge of own account after grace.
@@ -338,7 +382,8 @@ serve(async (req) => {
       .select("id, reason, created_at, status")
       .eq("user_id", user.id)
       .eq("target_type", "CUSTOMER")
-      .eq("status", "PENDING")
+      .in("status", ["PENDING", "REVIEWING"])
+      .order("created_at", { ascending: true }).limit(1)
       .maybeSingle();
 
     if (delErr) throw delErr;
@@ -368,6 +413,12 @@ serve(async (req) => {
           headers: CORS,
         });
       }
+    }
+
+    if (!(await claimPurge(sb, delReq.id))) {
+      return new Response(JSON.stringify({ ok: false, message: "Account deletion is already being processed." }), {
+        status: 409, headers: CORS,
+      });
     }
 
     await purgeCustomerAccount(

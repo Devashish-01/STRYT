@@ -167,8 +167,10 @@ export const nativeGeolocation = {
 
     mine.promise.then(
       (pos) => {
-        lastFix = { pos, at: Date.now(), highAccuracy: wantsHigh || accuracyOf(pos) <= 50 };
-        finish(() => successCallback(pos));
+        finish(() => {
+          if (mine.id === seq) lastFix = { pos, at: Date.now(), highAccuracy: mine.highAccuracy || accuracyOf(pos) <= 50 };
+          successCallback(pos);
+        });
       },
       (err) => finish(() => errorCallback?.(
         typeof err?.code === "number" && err?.PERMISSION_DENIED ? err : toWebError(classify(err), messageOf(err) || "Failed to retrieve location"),

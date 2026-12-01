@@ -492,28 +492,11 @@ export const requestService = {
     const uid = await currentUserId();
     if (!uid) throw toApiError({ code: "UNAUTHENTICATED" }, 401);
 
-    try {
-      const { data, error } = await sb.rpc("me_too_toggle", { p_request_id: requestId });
-      if (!error && data) {
-        return { ok: true, meTooed: (data as any).meTooed, count: (data as any).count };
-      }
-    } catch {
-      // Fallback below
-    }
-
-    const { data: existing } = await sb
-      .from("request_me_toos")
-      .select("request_id")
-      .eq("request_id", requestId)
-      .eq("user_id", uid)
-      .maybeSingle();
-
-    if (existing) {
-      await sb.from("request_me_toos").delete().eq("request_id", requestId).eq("user_id", uid);
-      return { ok: true, meTooed: false };
-    }
-    await sb.from("request_me_toos").insert({ request_id: requestId, user_id: uid, quantity: 1 });
-    return { ok: true, meTooed: true };
+    const { data, error } = await sb.rpc("me_too_toggle", { p_request_id: requestId });
+    if (error) throw toApiError(error);
+    const result = data as { meTooed?: boolean; count?: number } | null;
+    if (typeof result?.meTooed !== "boolean") throw new Error("Couldn’t confirm your choice. Try again.");
+    return { ok: true, meTooed: result.meTooed, count: result.count };
   },
 
   // ── Agreements ──────────────────────────────────────────────────────────────

@@ -29,7 +29,8 @@ vi.mock("@/lib/supabaseClient", () => ({
       };
       return builder;
     },
-    rpc: async (name: string, args?: unknown) => {
+    rpc: (name: string, args?: unknown) => ({ select: async (cols: string) => {
+      state.selects.push({ table: name, cols });
       state.rpcCalls.push({ name, args });
       if (name === "my_delivery_progress") {
         return {
@@ -52,7 +53,7 @@ vi.mock("@/lib/supabaseClient", () => ({
         };
       }
       return { data: null, error: null };
-    },
+    } }),
   }),
 }));
 vi.mock("@/services/marketplace/businessAccessService", () => ({ businessAccessService: {} }));
@@ -74,13 +75,14 @@ describe("delivery handoff code", () => {
     expect(d?.handoffVerified).toBe(false);
   });
 
-  it("the customer gets the code and live tracking coordinates from my_delivery_progress()", async () => {
+  it("the customer gets the code without live tracking coordinates from my_delivery_progress()", async () => {
     const p = await deliveryService.myProgress("a1");
     expect(state.rpcCalls).toEqual([{ name: "my_delivery_progress", args: { p_appointment_id: "a1" } }]);
+    expect(state.selects.find(entry => entry.table === "my_delivery_progress")?.cols).not.toMatch(/(?:lat|lng|heading)/);
     expect(p?.handoffCode).toBe("123456");
-    expect(p?.agentLat).toBe(18.5204);
-    expect(p?.agentLng).toBe(73.8567);
-    expect(p?.agentHeading).toBe(90);
+    expect(p).not.toHaveProperty("agentLat");
+    expect(p).not.toHaveProperty("agentLng");
+    expect(p).not.toHaveProperty("agentHeading");
     expect(p?.storeName).toBe("Test Store");
     expect(p?.destAddress).toBe("123 MG Road");
   });

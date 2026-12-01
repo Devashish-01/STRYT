@@ -296,7 +296,8 @@ export const authService = {
     resetAnalyticsSession();
     const sb = getSupabase();
     // Supabase is the primary session store — sign out here first.
-    await sb.auth.signOut();
+    const { error } = await sb.auth.signOut();
+    if (error) throw error;
     // Clear the legacy mirror so synchronous isAuthed reads return false.
     tokenStore.clear();
     // Sign out of Firebase so a stale Google account does not ghost-persist

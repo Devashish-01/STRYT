@@ -22,19 +22,28 @@ export default function LiveLocationCard({ shareId, endedHint }: { shareId: stri
   // Poll the safe RPC.
   useEffect(() => {
     let alive = true;
-    let timer: ReturnType<typeof setInterval> | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    setView(null);
+    setEnded(!!endedHint);
+    if (endedHint) return;
     const tick = async () => {
-      const v = await emergencyService.getShare(shareId);
-      if (!alive || !v) return;
-      setView(v);
-      if (v.status === "ENDED") {
-        setEnded(true);
-        if (timer) clearInterval(timer);
+      try {
+        const v = await emergencyService.getShare(shareId);
+        if (!alive) return;
+        setView(v);
+        if (!v || v.status === "ENDED") {
+          setEnded(true);
+          return;
+        }
+      } catch {
+        if (!alive) return;
+        // Hide the previous location while the entitlement cannot be confirmed.
+        setView(null);
       }
+      timer = setTimeout(tick, 15_000);
     };
     void tick();
-    if (!endedHint) timer = setInterval(tick, 15000);
-    return () => { alive = false; if (timer) clearInterval(timer); };
+    return () => { alive = false; clearTimeout(timer); };
   }, [shareId, endedHint]);
 
   // Init / move the map marker as coords arrive.
@@ -72,12 +81,12 @@ export default function LiveLocationCard({ shareId, endedHint }: { shareId: stri
 
   // Tear the map down when the share ends.
   useEffect(() => {
-    if (ended && mapRef.current) {
+    if ((ended || !view) && mapRef.current) {
       mapRef.current.remove();
       mapRef.current = null;
       markerRef.current = null;
     }
-  }, [ended]);
+  }, [ended, view]);
 
   const name = view?.sharerName ?? "Someone";
   const isStale = view?.updatedAt ? Date.now() - new Date(view.updatedAt).getTime() > 5 * 60 * 1000 : false;

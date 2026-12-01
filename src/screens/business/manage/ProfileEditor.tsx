@@ -93,9 +93,11 @@ export default function ProfileEditor() {
   }
 
 
-  // Seed form once the business loads.
+  // Preserve an in-progress edit when a separate action refreshes the profile.
+  const hydratedBusiness = useRef<string | null>(null);
   useEffect(() => {
-    if (!b) return;
+    if (!b || b.id !== id || hydratedBusiness.current === id) return;
+    hydratedBusiness.current = id;
     setName(b.name);
     setDesc(b.description);
     setCat(b.categoryId);
@@ -105,7 +107,7 @@ export default function ProfileEditor() {
     setPhone(b.phone);
     setWhatsapp(b.whatsapp ?? "");
     setBroadcastRadius(b.broadcastRadius ?? 5);
-  }, [b]);
+  }, [b, id]);
 
 
   const cats = categories ?? [];

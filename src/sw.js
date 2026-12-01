@@ -6,30 +6,11 @@
 
 import { precacheAndRoute, cleanupOutdatedCaches } from "workbox-precaching";
 import { registerRoute, NavigationRoute } from "workbox-routing";
-import { NetworkFirst, NetworkOnly, CacheFirst } from "workbox-strategies";
+import { NetworkOnly, CacheFirst } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { clientsClaim } from "workbox-core";
 
-// ── Take over immediately ───────────────────────────────────────────────────
-// REQUIRED, and the reason deployed users were stuck on old builds.
-//
-// vite-plugin-pwa injects skipWaiting/clientsClaim automatically ONLY for
-// `strategies: "generateSW"`. This project uses `injectManifest` (so one SW can
-// own both caching and push), which means the plugin injects nothing and these
-// have to be written by hand. They weren't. And `registerType: "autoUpdate"`
-// never calls `onNeedRefresh`, so ServiceWorkerUpdater's `updateSW(true)` never
-// ran either, and nothing in the app ever posted the SKIP_WAITING message the
-// handler at the bottom of this file listens for.
-//
-// Net effect: every new deploy installed a SW that sat in `waiting` forever.
-// The old worker kept serving the old bundle until the user closed every tab /
-// fully killed the PWA — which on a phone is close to never. That is the
-// "sometimes I get the old version" report.
-//
-// Safe because the client reloads on `controllerchange` (see
-// ServiceWorkerUpdater): the new worker claims the page and the page
-// immediately reloads, so old JS never runs against new assets.
-self.skipWaiting();
+// Activate a waiting update when the user clicks Reload or all old tabs close.
 clientsClaim();
 
 // ── Precache (self.__WB_MANIFEST is injected at build time) ──────────────────
@@ -74,15 +55,10 @@ registerRoute(
   )
 );
 
-// Supabase REST — network-first with a short cache fallback
-registerRoute(
-  /^https:\/\/.*\.supabase\.co\/rest\/.*/i,
-  new NetworkFirst({
-    cacheName: "supabase-api-cache",
-    networkTimeoutSeconds: 5,
-    plugins: [new ExpirationPlugin({ maxEntries: 60, maxAgeSeconds: 5 * 60 })],
-  })
-);
+// Remove private responses cached by earlier workers.
+self.addEventListener("activate", (event) => {
+  event.waitUntil(caches.delete("supabase-api-cache"));
+});
 
 // Google Fonts — cache-first, long-lived
 registerRoute(

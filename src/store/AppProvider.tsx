@@ -48,6 +48,11 @@ const seedUser: CurrentUser = {
  * is imported by 149 files.
  */
 export function AppProvider({ children }: { children: ReactNode }) {
+  const auth = useAuthSession();
+  return <AppSessionProvider key={auth.accountId ?? "signed-out"} auth={auth}>{children}</AppSessionProvider>;
+}
+
+function AppSessionProvider({ children, auth }: { children: ReactNode; auth: ReturnType<typeof useAuthSession> }) {
   // I18nProvider wraps AppProvider (main.tsx), so the language the user saved
   // on their profile can only be applied from in here — see refreshUser.
   const { lang, setLang } = useI18n();
@@ -67,7 +72,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const [roles, setRoles] = useState<Role[]>(seedUser.roles);
 
-  const { isAuthed, setIsAuthed, authReady } = useAuthSession();
+  const { isAuthed, setIsAuthed, authReady } = auth;
   const { toast, showToast } = useToast();
 
   const {
@@ -575,8 +580,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       confirmNotifExplainer,
       dismissNotifExplainer,
       signIn: () => setIsAuthed(true),
-      signOut: () => {
+      signOut: async () => {
         const signingOutUserId = viewUser.id;
+        try {
+          if (signingOutUserId) await unregisterPush(signingOutUserId);
+          await authService.logout();
+        } catch {
+          showToast("Couldn't sign out. Check your connection and try again.");
+          return false;
+        }
         clearQueryCache();
         tokenStore.clear();
         resetSocialState();
@@ -610,10 +622,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             sessionStorage.removeItem(key);
           }
         }
-        void (async () => {
-          if (signingOutUserId) await unregisterPush(signingOutUserId);
-          await authService.logout();
-        })().catch((err) => console.error("Error signing out:", err));
+        return true;
       },
     }),
     [

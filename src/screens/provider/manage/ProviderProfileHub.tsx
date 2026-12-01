@@ -165,7 +165,7 @@ export default function ProviderProfileHub() {
           type="button"
           className="btn btn-block row center gap-8"
           style={{ color: "var(--red-600)", background: "var(--red-50)", border: "1px solid var(--red-100)" }}
-          onClick={() => { signOut(); nav("/"); }}
+          onClick={async () => { if (await signOut()) nav("/"); }}
         >
           <LogOut size={18} /> Log out
         </button>

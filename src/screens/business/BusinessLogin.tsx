@@ -41,13 +41,21 @@ export default function BusinessLogin() {
   useEffect(() => {
     if (!awaiting?.sessionId) return;
     let cancelled = false;
+    let approving = false;
 
     async function handleApproved() {
-      if (cancelled || !awaiting) return;
+      if (cancelled || approving || !awaiting) return;
+      approving = true;
+      try {
+        await refreshUser({ throwOnError: true });
+      } catch {
+        approving = false;
+        return;
+      }
+      if (cancelled) return;
       haptics.success();
       entityPasswordService.markSessionUnlocked(awaiting.businessId);
       setContext({ type: "business", id: awaiting.businessId, name: awaiting.businessName });
-      await refreshUser();
       showToast(`Access approved! Signed in to ${awaiting.businessName}`);
       nav(`/business/${awaiting.businessId}/manage`, { replace: true });
     }
@@ -67,6 +75,7 @@ export default function BusinessLogin() {
             filter: `id=eq.${awaiting.sessionId}`,
           },
           (payload: any) => {
+            if (cancelled) return;
             const status = payload?.new?.status;
             if (status === "ACTIVE") {
               void handleApproved();

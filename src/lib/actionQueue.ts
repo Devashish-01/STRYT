@@ -40,7 +40,7 @@ export interface ActionQueueOptions {
   key: string;
   run: (action: QueuedAction) => Promise<void>;
   classify?: (error: unknown) => Verdict;
-  storage?: Pick<Storage, "getItem" | "setItem">;
+  storage?: Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "key" | "length" | "removeItem">>;
   /** Anything queued longer than this is dropped rather than replayed into a situation that has long since changed. */
   maxAgeMs?: number;
   now?: () => number;
@@ -68,43 +68,80 @@ export function createActionQueue(opts: ActionQueueOptions): ActionQueue {
   const now = opts.now ?? (() => Date.now());
   const maxAge = opts.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
   const classify = opts.classify ?? defaultVerdict;
-  const storage = opts.storage ?? (typeof localStorage === "undefined" ? undefined : localStorage);
+  const storage = opts.storage ?? (() => {
+    try { return globalThis.localStorage; } catch { return undefined; }
+  })();
   const listeners = new Set<() => void>();
+  const entryPrefix = `${opts.key}:entry:`;
+  const individuallyStored = typeof storage?.key === "function" && typeof storage.removeItem === "function";
+  const tabId = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
   let seq = 0;
+  let items: readonly QueuedAction[] = [];
+  const unsaved = new Map<string, QueuedAction>();
 
-  function load(): QueuedAction[] {
+  function isAction(value: unknown): value is QueuedAction {
+    const a = value as Partial<QueuedAction> | null;
+    return !!a && typeof a.id === "string" && typeof a.kind === "string" &&
+      typeof a.subject === "string" && typeof a.queuedAt === "number";
+  }
+
+  function legacyActions(): QueuedAction[] {
     try {
       const raw = storage?.getItem(opts.key);
       const parsed: unknown = raw ? JSON.parse(raw) : [];
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter(
-        (a): a is QueuedAction => !!a && typeof a.id === "string" && typeof a.kind === "string" && typeof a.subject === "string" && typeof a.queuedAt === "number",
-      );
-    } catch {
-      return [];
-    }
+      return Array.isArray(parsed) ? parsed.filter(isAction) : [];
+    } catch { return []; }
   }
 
-  let items: readonly QueuedAction[] = load().filter((a) => now() - a.queuedAt <= maxAge);
-
-  function commit(next: readonly QueuedAction[]) {
+  function sync() {
+    const entries = new Map(legacyActions().map((action) => [action.id, action]));
+    if (individuallyStored && storage?.key) {
+      try {
+        for (let i = 0, length = storage.length ?? 0; i < length; i++) {
+          const key = storage.key(i);
+          if (!key?.startsWith(entryPrefix)) continue;
+          const raw = storage.getItem(key);
+          if (!raw) continue;
+          try {
+            const action: unknown = JSON.parse(raw);
+            if (isAction(action)) entries.set(action.id, action);
+          } catch { /* A corrupt entry must not hide the rest. */ }
+        }
+      } catch { /* Read any entries already collected. */ }
+    }
+    for (const action of unsaved.values()) entries.set(action.id, action);
+    const next = [...entries.values()].sort((a, b) => a.queuedAt - b.queuedAt || a.id.localeCompare(b.id));
+    if (next.length === items.length && next.every((action, index) => action.id === items[index].id)) return;
     items = next;
-    try {
-      storage?.setItem(opts.key, JSON.stringify(next));
-    } catch {
-      /* the queue still works for this session; it just won't survive a restart */
-    }
-    listeners.forEach((l) => l());
+    listeners.forEach((listener) => listener());
   }
+
+  function remove(actions: readonly QueuedAction[]) {
+    const gone = new Set(actions.map((action) => action.id));
+    for (const id of gone) unsaved.delete(id);
+    try {
+      if (individuallyStored) for (const id of gone) storage?.removeItem?.(entryPrefix + id);
+      const legacy = legacyActions();
+      const remaining = legacy.filter((action) => !gone.has(action.id));
+      if (remaining.length !== legacy.length) storage?.setItem(opts.key, JSON.stringify(remaining));
+    } catch { /* Storage may be temporarily unavailable. */ }
+    sync();
+  }
+
+  function onStorage(event: StorageEvent) {
+    if (event.key === null || event.key === opts.key || event.key.startsWith(entryPrefix)) sync();
+  }
+  sync();
 
   let flushing: Promise<FlushResult> | null = null;
 
   async function replay(): Promise<FlushResult> {
+    sync();
     const result: FlushResult = { sent: 0, already: 0, failed: [], stalled: false };
     // Expired actions go first, without being run.
-    const fresh = items.filter((a) => now() - a.queuedAt <= maxAge);
-    for (const stale of items.filter((a) => !fresh.includes(a))) result.failed.push({ action: stale, error: new Error("EXPIRED") });
-    if (fresh.length !== items.length) commit(fresh);
+    const expired = items.filter((action) => now() - action.queuedAt > maxAge);
+    for (const action of expired) result.failed.push({ action, error: new Error("EXPIRED") });
+    if (expired.length) remove(expired);
 
     // Snapshot of what to attempt: actions added while replaying wait for the next pass, so order is never reshuffled.
     for (const action of [...items]) {
@@ -120,33 +157,54 @@ export function createActionQueue(opts: ActionQueueOptions): ActionQueue {
         if (verdict === "already") result.already++;
         else result.failed.push({ action, error });
       }
-      commit(items.filter((a) => a.id !== action.id));
+      remove([action]);
     }
     return result;
   }
 
   return {
     enqueue(kind, subject, args = {}) {
+      sync();
       const sig = JSON.stringify(args);
       // Tapping the same button twice while offline must not send it twice.
       if (items.some((a) => a.kind === kind && a.subject === subject && JSON.stringify(a.args) === sig)) return null;
-      const action: QueuedAction = { id: `${now().toString(36)}-${(seq++).toString(36)}`, kind, subject, args, queuedAt: now() };
-      commit([...items, action]);
+      const queuedAt = now();
+      const action: QueuedAction = {
+        id: `${queuedAt.toString(36)}-${tabId}-${(seq++).toString(36).padStart(6, "0")}`, kind, subject, args, queuedAt,
+      };
+      try {
+        if (!storage) unsaved.set(action.id, action);
+        else if (individuallyStored) storage.setItem(entryPrefix + action.id, JSON.stringify(action));
+        else storage.setItem(opts.key, JSON.stringify([...legacyActions(), action]));
+      } catch { unsaved.set(action.id, action); }
+      sync();
       return action;
     },
     list: () => items,
     subjects: () => new Set(items.map((a) => a.subject)),
     flush() {
       // One replay at a time: online + focus + a timer can all ask at once, and a double replay would send everything twice.
-      if (!flushing) flushing = replay().finally(() => { flushing = null; });
+      if (!flushing) {
+        const locks = individuallyStored ? globalThis.navigator?.locks : undefined;
+        const run = locks
+          ? (async (): Promise<FlushResult> => await locks.request(`stryt-outbox:${opts.key}`, replay))()
+          : replay();
+        flushing = run.finally(() => { flushing = null; });
+      }
       return flushing;
     },
     subscribe(listener) {
+      if (listeners.size === 0) globalThis.window?.addEventListener("storage", onStorage);
       listeners.add(listener);
-      return () => { listeners.delete(listener); };
+      sync();
+      return () => {
+        listeners.delete(listener);
+        if (listeners.size === 0) globalThis.window?.removeEventListener("storage", onStorage);
+      };
     },
     clear() {
-      commit([]);
+      sync();
+      remove(items);
     },
   };
 }

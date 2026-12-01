@@ -11,9 +11,6 @@
  *                 SIGNED_OUT) into React state and the legacy tokenStore.
  *  • Realtime   — keep the Supabase Realtime socket's JWT in sync with the
  *                 current session so RLS-protected channels never go silent.
- *  • Healing    — when the Supabase session expires (common for Firebase-bridged
- *                 Google sessions, which lack a server-side refresh chain), try
- *                 a silent Firebase re-auth before accepting the sign-out.
  *  • Foreground — on tab/app resume, proactively refresh the session before any
  *                 API call fires so expired tokens don't cascade into 401s.
  *
@@ -27,13 +24,12 @@
 
 import { useEffect, useState } from "react";
 import { App as CapApp }       from "@capacitor/app";
+import { clearQueryCache } from "@/hooks/useApi";
 import { tokenStore }          from "@/lib/auth";
 import { getSupabase }         from "@/lib/supabaseClient";
 import {
   hasFirebaseWebConfig,
   hasPendingFirebaseRedirect,
-  hasUsedFirebaseSignIn,
-  firebaseSilentRefresh,
   firebaseCompleteRedirect,
 } from "@/lib/firebaseWeb";
 
@@ -60,6 +56,7 @@ export function useAuthSession() {
    * never bounced to the login screen mid-callback.
    */
   const [authReady, setAuthReady] = useState<boolean>(false);
+  const [accountId, setAccountId] = useState<string | undefined>();
 
   useEffect(() => {
     // ── 1. Get the Supabase client ────────────────────────────────────────────
@@ -111,25 +108,6 @@ export function useAuthSession() {
           return;
         }
 
-        // No session on bootstrap. This is the ONE case the live
-        // onAuthStateChange('SIGNED_OUT') healing branch never covers: that
-        // branch only fires when a session that was already active during THIS
-        // page load expires while the app is running. On a fresh page load /
-        // reload, if the Firebase-bridged Supabase session (signInWithIdToken)
-        // already expired BEFORE this reload happened, getSession() resolves
-        // straight to null with no SIGNED_OUT event in between — so without
-        // this, a user with a perfectly valid Firebase session gets bounced to
-        // the login screen on every reload once their ~1h Supabase session
-        // lapses. Try the same silent Firebase re-bridge used for live expiry
-        // before accepting the logout.
-        if (hasFirebaseWebConfig) {
-          const healed = await firebaseSilentRefresh();
-          if (healed) {
-            // onAuthStateChange fires with the new session and sets isAuthed.
-            return;
-          }
-        }
-
         // Do NOT call tokenStore.clear() here. getSession() returns null when
         // the network is unavailable during startup (Supabase can't refresh an
         // expired token). Clearing here would turn a transient network hiccup
@@ -148,8 +126,14 @@ export function useAuthSession() {
     })();
 
     // ── 4. Subscribe to auth state changes ────────────────────────────────────
+    let observedAccountId: string | undefined;
     const { data: { subscription } } = sb.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
+        if (session?.user.id !== observedAccountId || event === "SIGNED_OUT") {
+          observedAccountId = session?.user.id;
+          clearQueryCache();
+          setAccountId(observedAccountId);
+        }
         if (session) {
           // Any sign-in or silent token refresh — keep everything in sync.
           tokenStore.set(session.access_token, session.refresh_token);
@@ -157,25 +141,6 @@ export function useAuthSession() {
           setIsAuthed(true);
 
         } else if (event === "SIGNED_OUT") {
-          // Before accepting the sign-out, attempt to heal the session silently.
-          //
-          // Why: Supabase sessions created via signInWithIdToken (the Firebase
-          // → Supabase bridge) expire after ~1 hour. Supabase has no server-side
-          // refresh token for them (there is no refresh_token in the grant), so
-          // it fires SIGNED_OUT when the access_token expires rather than
-          // silently refreshing it. We intercept that here and re-mint the
-          // session from the still-alive Firebase session without showing a popup.
-          if (hasFirebaseWebConfig) {
-            const healed = await firebaseSilentRefresh();
-            if (healed) {
-              // onAuthStateChange will fire again immediately with the new session.
-              // Do not clear tokens or update state — the next event handles it.
-              setAuthReady(true);
-              return;
-            }
-          }
-
-          // Session could not be healed — this is a confirmed, real sign-out.
           tokenStore.clear();
           sb.realtime.setAuth(null);
           setIsAuthed(false);
@@ -191,23 +156,10 @@ export function useAuthSession() {
     // is frozen. On resume, the stored access token may already be expired. We
     // proactively refresh before any API call fires to prevent 401 cascades.
     //
-    // Strategy: try Supabase's own refresh first (covers phone / email / password
-    // sessions that have a proper refresh_token). If that fails AND Firebase is
-    // configured, fall back to the Firebase silent re-bridge (covers Google
-    // sessions created via the Firebase → Supabase popup bridge).
     let foregroundCleanup: (() => void) | null = null;
+    const handleForeground = () => { void sb.auth.refreshSession().catch(() => {}); };
 
-    const handleForeground = async () => {
-      const { data } = await sb.auth.refreshSession().catch(() => ({ data: null }));
-      if (!data?.session && hasFirebaseWebConfig) {
-        // Supabase couldn't refresh (no refresh_token for id_token sessions) —
-        // attempt Firebase silent re-auth.
-        await firebaseSilentRefresh();
-      }
-      // Both paths trigger onAuthStateChange which updates state and tokenStore.
-    };
-
-    // Capacitor's App plugin fires appStateChange on native; on the web the
+    // Capacitor’s App plugin fires appStateChange on native; on the web the
     // plugin backs this with the Page Visibility API. If registering the
     // listener ever throws, fall back to the raw Page Visibility API directly.
     try {
@@ -231,5 +183,5 @@ export function useAuthSession() {
     };
   }, []);
 
-  return { isAuthed, setIsAuthed, authReady };
+  return { isAuthed, setIsAuthed, authReady, accountId };
 }

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { isNetworkError } from "@/lib/retry";
 import { useNavigate } from "react-router-dom";
 import { AppBar } from "@/components/common";
 import { catalogService, providerService, uploadService } from "@/services";
@@ -51,6 +52,8 @@ export default function ProviderOnboard() {
   // one-provider-per-user unique index means a naive retry hits 23505 forever,
   // so the second attempt has to resume from here rather than re-create.
   const [createdId, setCreatedId] = useState<string | null>(null);
+  const avatarUpload = useRef<{ file: File; url: string } | null>(null);
+  const savedPortfolioFiles = useRef(new Set<File>());
 
   // #5 — this form used to let a signed-out visitor fill in four steps and
   // only fail at submit, with a 401 and no way back. Bounced at the door
@@ -70,9 +73,11 @@ export default function ProviderOnboard() {
 
   // #3 — object URLs are leaked otherwise: every preview holds its file in
   // memory for the life of the document, and onboarding can add six of them.
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
   useEffect(() => () => {
-    photos.forEach((ph) => URL.revokeObjectURL(ph.previewUrl));
-  }, [photos]);
+    photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+  }, []);
   useEffect(() => () => {
     if (photoPreview) URL.revokeObjectURL(photoPreview);
   }, [photoPreview]);
@@ -178,7 +183,13 @@ export default function ProviderOnboard() {
         }
 
         // A clear photograph becomes the provider's profile photo (avatar).
-        const photoUrl = await uploadService.upload(photoFile as File, "provider-photo");
+        const file = photoFile;
+        if (!file) throw new Error("Add a profile photo before submitting.");
+        const previousUpload = avatarUpload.current;
+        const photoUrl = previousUpload?.file === file
+          ? previousUpload.url
+          : await uploadService.upload(file, "provider-photo");
+        avatarUpload.current = { file, url: photoUrl };
         // Onboarding still picks hours via the lightweight day-group + single-range HoursSelector,
         // but writes storage in the new per-day format so the new hours editor / correct "open now"
         // badges apply immediately, without a legacy round-trip.
@@ -210,8 +221,20 @@ export default function ProviderOnboard() {
           // The provider's confirmed/overridden package (PackageConfirmCard,
           // shown below step 3 when it isn't "generic").
           packageKey: effectivePackageKey,
+        }).catch(async (error) => {
+          // A network failure can hide a successful insert. Keep the upload until the outcome is known.
+          if (isNetworkError(error)) throw error;
+          let mine;
+          try { mine = await providerService.mine(); } catch { throw error; }
+          const existing = mine.find((profile) => profile.avatar === photoUrl);
+          if (existing) return existing;
+          await uploadService.remove(photoUrl);
+          avatarUpload.current = null;
+          throw error;
         });
-        providerId = created?.id ?? null;
+        if (!created?.id) throw new Error("Couldn’t confirm that your profile was created.");
+        providerId = created.id;
+        avatarUpload.current = null;
         finalName = created?.displayName || finalName;
         setCreatedId(providerId);
       }
@@ -220,16 +243,21 @@ export default function ProviderOnboard() {
       // fatal to the whole submission — the profile exists and is live, and a
       // photo can be added from the console.
       if (providerId && photos.length > 0) {
-        try {
-          const uploadedUrls = await Promise.all(
-            photos.map((ph) => uploadService.upload(ph.file, "portfolio"))
-          );
-          await Promise.all(
-            uploadedUrls.map((url) => providerService.addPortfolio(providerId as string, { url, caption: "" }))
-          );
-        } catch {
-          showToast(t("pon_partial_upload"));
-        }
+        const target = providerId;
+        const outcomes = await Promise.allSettled(photos
+          .filter(({ file }) => !savedPortfolioFiles.current.has(file))
+          .map(async ({ file }) => {
+            const url = await uploadService.upload(file, "portfolio");
+            try {
+              const item = await providerService.addPortfolio(target, { url, caption: "" });
+              if (!item?.id) throw new Error("Couldn’t confirm that the portfolio photo was saved.");
+              savedPortfolioFiles.current.add(file);
+            } catch (error) {
+              if (!isNetworkError(error)) await uploadService.remove(url);
+              throw error;
+            }
+          }));
+        if (outcomes.some((outcome) => outcome.status === "rejected")) showToast(t("pon_partial_upload"));
       }
 
       // #6 — awaited. addRole used to fire its database write without waiting,

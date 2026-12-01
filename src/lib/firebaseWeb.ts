@@ -98,7 +98,6 @@ async function bridgeToSupabase(idToken: string): Promise<void> {
   const sb = getSupabase();
   const { error } = await sb.auth.signInWithIdToken({ provider: "google", token: idToken });
   if (error) throw error;
-  rememberFirebaseBridge(true);
 }
 
 // ---------------------------------------------------------------------------
@@ -201,32 +200,6 @@ export async function firebaseGoogleSignIn(): Promise<void> {
  * a load that follows that redirect can have one. Checking it costs nothing, and skipping the SDK download for
  * everyone else keeps ~260 KB out of the first load of every page (P11.B).
  */
-const BRIDGED_KEY = "stryt_firebase_bridged";
-
-/**
- * Has this device ever signed in through the Firebase bridge?
- *
- * Only then can a silent refresh find a Firebase session to re-bridge. Without this, every reload by every
- * signed-out visitor downloaded the SDK to ask a question whose answer was always no (P11.B).
- */
-export function hasUsedFirebaseSignIn(): boolean {
-  if (typeof window === "undefined" || !hasFirebaseWebConfig) return false;
-  try {
-    return localStorage.getItem(BRIDGED_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function rememberFirebaseBridge(used: boolean): void {
-  try {
-    if (used) localStorage.setItem(BRIDGED_KEY, "1");
-    else localStorage.removeItem(BRIDGED_KEY);
-  } catch {
-    // Storage blocked: the silent-refresh path is an optimisation, not a requirement.
-  }
-}
-
 export function hasPendingFirebaseRedirect(): boolean {
   if (typeof window === "undefined" || !hasFirebaseWebConfig) return false;
   try {
@@ -265,37 +238,6 @@ export async function firebaseCompleteRedirect(): Promise<boolean> {
 }
 
 /**
- * Silently re-bridge the current Firebase session to Supabase without showing
- * a popup. Call this when Supabase's own session refresh fails (which happens
- * after ~1 hour for id_token-bridged sessions because Supabase has no refresh
- * token chain for them).
- *
- * Returns true if the session was successfully refreshed, false otherwise.
- * Never throws.
- */
-export async function firebaseSilentRefresh(): Promise<boolean> {
-  try {
-    if (!hasFirebaseWebConfig || !hasUsedFirebaseSignIn()) return false;
-    const { auth: sdk } = await loadSdk();
-    const user = (await getFirebaseAuth()).currentUser;
-    if (!user) return false;
-
-    // Supabase signInWithIdToken only accepts Google OAuth ID tokens on this bridge.
-    // Never attempt to bridge phone auth sessions through Google id_token auth.
-    const isGoogle = user.providerData?.some((p) => p.providerId === "google.com");
-    if (!isGoogle) return false;
-
-    // forceRefresh=true ensures we get a token valid for a full hour, not
-    // a cached one that may itself be about to expire.
-    const freshIdToken = await sdk.getIdToken(user, /* forceRefresh */ true);
-    await bridgeToSupabase(freshIdToken);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Sign the user out of Firebase. Call this on explicit user logout to prevent
  * a stale Firebase account from appearing on direct navigation to the site.
  * Never throws.
@@ -306,7 +248,6 @@ export async function firebaseSignOut(): Promise<void> {
     const { auth: sdk } = await loadSdk();
     const auth = await getFirebaseAuth();
     if (auth.currentUser) await sdk.signOut(auth);
-    rememberFirebaseBridge(false);
   } catch {
     // Best-effort; Supabase sign-out already happened.
   }
@@ -377,8 +318,6 @@ export async function firebaseVerifyPhoneOtp(otp: string): Promise<{ idToken: st
   const result = await _phoneConfirmationResult.confirm(otp);
   const user = result.user;
   const idToken = await user.getIdToken();
-  // Deliberately NOT rememberFirebaseBridge(true): that flag drives firebaseSilentRefresh(), which re-bridges
-  // a *Google* id_token. A phone session has its own Supabase refresh-token chain and nothing to re-bridge.
   return { idToken, user };
 }
 

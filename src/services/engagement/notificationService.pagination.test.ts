@@ -1,22 +1,42 @@
 import { describe, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => ({ range: vi.fn() }));
+const db = vi.hoisted(() => ({ range: vi.fn(), or: vi.fn(), order: vi.fn(), limit: vi.fn(), is: vi.fn(), lt: vi.fn() }));
 vi.mock("@/lib/supabaseClient", () => ({
   currentUserId: vi.fn().mockResolvedValue("test-user"),
-  getSupabase: () => ({
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            order: () => ({ range: db.range }),
-          }),
-        }),
-      }),
-    }),
-  }),
+  getSupabase: () => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      order: (...args: unknown[]) => { db.order(...args); return query; },
+      or: (...args: unknown[]) => { db.or(...args); return query; },
+      is: (...args: unknown[]) => { db.is(...args); return query; },
+      lt: (...args: unknown[]) => { db.lt(...args); return query; },
+      range: db.range,
+      limit: db.limit,
+    };
+    return { from: () => query };
+  },
 }));
 
 import { notificationService } from "./notificationService";
+
+describe("notification history cursor", () => {
+  it("uses the ID as the descending tie-breaker on every page", async () => {
+    db.order.mockClear();
+    db.or.mockClear();
+    db.limit.mockResolvedValueOnce({ data: [], error: null });
+    const cursor = { createdAt: "2026-11-01T12:00:00+00:00", id: "n_050" };
+    await notificationService.list(undefined, cursor);
+    expect(db.order.mock.calls).toEqual([
+      ["created_at", { ascending: false, nullsFirst: false }],
+      ["id", { ascending: false }],
+    ]);
+    expect(db.or).toHaveBeenCalledWith(
+      'created_at.lt."2026-11-01T12:00:00+00:00",and(created_at.eq."2026-11-01T12:00:00+00:00",id.lt."n_050"),created_at.is.null',
+    );
+    expect(db.limit).toHaveBeenCalledWith(50);
+  });
+});
 
 describe("getUnreadBreakdown", () => {
   it("counts every scope when unread notifications exceed one page", async () => {

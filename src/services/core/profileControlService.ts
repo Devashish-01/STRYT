@@ -86,7 +86,8 @@ export const profileControlService = {
         .select("id")
         .eq("user_id", uid)
         .eq("target_type", "CUSTOMER")
-        .eq("status", "PENDING")
+        .in("status", ["PENDING", "REVIEWING"])
+        .limit(1)
         .maybeSingle();
       if (existing) {
         throw new Error("Account deletion is already scheduled. Open the deletion screen to cancel or wait for purge.");
@@ -144,55 +145,11 @@ export const profileControlService = {
 
   /** Cancel a scheduled CUSTOMER deletion during the grace period. */
   async cancelDeletion(): Promise<void> {
-    const sb = getSupabase();
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session || !session.user) throw new Error("Authentication required");
-
-    const { data: pending } = await sb
-      .from("profile_deletion_requests")
-      .select("id, prev_visibility")
-      .eq("user_id", session.user.id)
-      .eq("target_type", "CUSTOMER")
-      .eq("status", "PENDING")
-      .maybeSingle();
-
-    const { error } = await sb
-      .from("profile_deletion_requests")
-      .delete()
-      .eq("user_id", session.user.id)
-      .eq("target_type", "CUSTOMER")
-      .eq("status", "PENDING");
-    throwIfError(error);
-
-    // Restore what was visible when the deletion was scheduled (DEL-5). Requests written before 20260981 carry no
-    // snapshot, and fall back to the old behaviour of switching everything back on.
-    const prev = ((pending as any)?.prev_visibility ?? null) as PrevVisibility | null;
-
-    const { error: userErr } = await sb
-      .from("users")
-      .update({ customer_enabled: prev ? prev.customerEnabled : true })
-      .eq("id", session.user.id);
-    throwIfError(userErr);
-
-    // DEL-1: Re-enable discoverability on owned businesses & providers when deletion is cancelled
-    if (prev) {
-      for (const [id, wasEnabled] of Object.entries(prev.businesses ?? {})) {
-        await sb.from("businesses").update({ owner_enabled: wasEnabled }).eq("id", id).eq("owner_user_id", session.user.id);
-      }
-      for (const [id, wasEnabled] of Object.entries(prev.providers ?? {})) {
-        await sb.from("providers").update({ owner_enabled: wasEnabled }).eq("id", id).eq("user_id", session.user.id);
-      }
-    } else {
-      await sb
-        .from("businesses")
-        .update({ owner_enabled: true })
-        .eq("owner_user_id", session.user.id);
-
-      await sb
-        .from("providers")
-        .update({ owner_enabled: true })
-        .eq("user_id", session.user.id);
+    const { error } = await getSupabase().rpc("cancel_customer_deletion");
+    if (error?.message.includes("ACCOUNT_DELETION_CANNOT_CANCEL")) {
+      throw new Error("This deletion is no longer in its cancellation period.");
     }
+    throwIfError(error);
   },
 
   /**

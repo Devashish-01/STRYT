@@ -286,7 +286,8 @@ Deno.serve(async (req: Request) => {
       const { data: fcmTokens } = await admin
         .from("fcm_tokens")
         .select("token, platform")
-        .eq("user_id", userId);
+        .eq("user_id", userId)
+        .eq("platform", "android");
 
       if (fcmTokens && fcmTokens.length > 0) {
         try {

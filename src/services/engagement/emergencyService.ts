@@ -136,9 +136,9 @@ export const emergencyService = {
     throwIfError(error);
   },
 
-  async stopShare(): Promise<void> {
+  async stopShare(shareId: string): Promise<void> {
     const sb = getSupabase();
-    const { error } = await sb.rpc("stop_live_share");
+    const { error } = await sb.rpc("stop_live_share", { p_share_id: shareId });
     throwIfError(error);
   },
 
@@ -164,7 +164,7 @@ export const emergencyService = {
   async getShare(shareId: string): Promise<LiveShareView | null> {
     const sb = getSupabase();
     const { data, error } = await sb.rpc("get_live_share", { p_share_id: shareId }).maybeSingle();
-    if (error) return null;
+    throwIfError(error);
     if (!data) return null;
     const r = data as any;
     return {
@@ -191,7 +191,8 @@ export const emergencyService = {
       .eq("sharer_user_id", uid)
       .eq("status", "ACTIVE")
       .maybeSingle();
-    if (error || !data) return null;
+    throwIfError(error);
+    if (!data) return null;
     const row = data as { id: string; expires_at: string };
     return { id: row.id, expiresAt: row.expires_at };
   },

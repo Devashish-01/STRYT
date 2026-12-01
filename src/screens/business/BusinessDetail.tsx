@@ -90,14 +90,19 @@ type BusinessDetailProps = {
 
 type BusinessTabKey = "catalog" | "posts" | "work" | "about" | "reviews" | "mine";
 
-export default function BusinessDetail({ view = "public", ownerActions, toolbarActions, footer }: BusinessDetailProps) {
+export default function BusinessDetail(props: BusinessDetailProps) {
   const { id = "" } = useParams();
+  const { user } = useApp();
+  return <BusinessDetailContent key={JSON.stringify([user.id, id, props.view])} id={id} {...props} />;
+}
+
+function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActions, footer }: BusinessDetailProps & { id: string }) {
   const nav = useNavigate();
   const {
     user,
     isBookmarked, toggleBookmark, showToast,
     isFollowing, toggleFollow, notifySubs, toggleNotify,
-    queuesJoined, joinQueue, isGuest, manageableBusinessIds,
+    isGuest, manageableBusinessIds,
   } = useApp();
   const { t, tf, lang } = useI18n();
   const ambient = useAmbientTheme(user.lat, user.lng, "customer");
@@ -327,7 +332,7 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
   const activeQueueEntry = (myQueueEntries ?? []).find(
     (q) => q.businessId === b.id && (q.status === "WAITING" || q.status === "CALLED")
   );
-  const inQueue = view === "public" && (!!activeQueueEntry || queuesJoined.includes(b.id));
+  const inQueue = view === "public" && !!activeQueueEntry;
   const notifyKey = `OPENS:${b.id}`;
   const notifying = notifySubs.includes(notifyKey);
   const cartCount = Object.values(cart).reduce((a, c) => a + c, 0);
@@ -861,7 +866,7 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
                     try {
                       const label = partySize === 1 ? "1 person" : `${partySize} people`;
                       await businessService.joinQueueToken(b.id, safeName(user.name, "Customer"), label);
-                      joinQueue(b.id);
+                      showToast("You're in the queue — we’ll ping you");
                       setJoiningQueue(false);
                       setPartySize(1);
                       refetchMyQueues();

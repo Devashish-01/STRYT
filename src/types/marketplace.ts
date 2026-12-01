@@ -122,6 +122,7 @@ export interface Business {
   ownerEnabled?: boolean;
   deletedAt?: string | null;
   upiId?: string;
+  upiQrPath?: string | null;
   /** When appointment payment is collected — before accept, or the current default (accept first, pay around service). */
   paymentTiming?: "AT_BOOKING" | "AT_APPOINTMENT";
   /** Upfront deposit percentage (0–100) collected at booking when paymentTiming is AT_BOOKING; 0/undefined = full amount up front. */

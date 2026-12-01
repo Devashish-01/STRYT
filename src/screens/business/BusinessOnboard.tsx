@@ -118,9 +118,11 @@ export default function BusinessOnboard() {
 
   // #6 — object URLs are leaked otherwise: each preview pins its full-size file
   // in memory for the life of the document.
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
   useEffect(() => () => {
-    photos.forEach((ph) => URL.revokeObjectURL(ph.previewUrl));
-  }, [photos]);
+    photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+  }, []);
 
   function addPhoto(file: File) {
     // #6 — both of these used to be unchecked, and Supabase's rejection was
@@ -238,9 +240,14 @@ export default function BusinessOnboard() {
     try {
       let uploadedUrls = uploadedRef.current;
       if (photos.length > 0 && uploadedUrls.length === 0) {
-        uploadedUrls = await Promise.all(
+        const uploads = await Promise.allSettled(
           photos.map((ph) => uploadService.upload(ph.file, "business-photo"))
         );
+        const urls = uploads.flatMap((upload) => upload.status === "fulfilled" ? [upload.value] : []);
+        uploadedRef.current = urls;
+        const failure = uploads.find((upload) => upload.status === "rejected");
+        if (failure) throw failure.reason;
+        uploadedUrls = urls;
         // Remembered so a retry after a failed insert reuses these rather than
         // uploading a second copy of every photo.
         uploadedRef.current = uploadedUrls;

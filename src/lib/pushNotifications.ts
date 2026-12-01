@@ -20,6 +20,8 @@ let currentNativeToken: string | null = null;
 
 export async function registerPush(userId: string, options: { requestPermission?: boolean } = {}): Promise<void> {
   if (Capacitor.isNativePlatform()) {
+    // This transport sends Android FCM tokens. iOS needs an APNs integration.
+    if (Capacitor.getPlatform() !== "android") return;
     if (!FCM_READY) return; // see FCM_READY comment above — prevents a native crash
     try {
       let permStatus = await PushNotifications.checkPermissions();
@@ -37,16 +39,18 @@ export async function registerPush(userId: string, options: { requestPermission?
       await PushNotifications.removeAllListeners();
 
       PushNotifications.addListener("registration", async (token) => {
-        currentNativeToken = token.value;
         const sb = getSupabase();
-        await sb.from("fcm_tokens").upsert(
-          {
-            user_id: userId,
-            token: token.value,
-            platform: Capacitor.getPlatform() === "ios" ? "ios" : "android",
-          },
-          { onConflict: "user_id,token" }
-        );
+        const { data } = await sb.auth.getSession();
+        if (data.session?.user.id !== userId) return;
+        const { error } = await sb.rpc("bind_native_push_token", {
+          p_token: token.value,
+          p_platform: "android",
+        });
+        if (error) {
+          console.warn("Native push binding failed:", error.code);
+          return;
+        }
+        currentNativeToken = token.value;
 
         // NOTE: the battery-optimization prompt used to fire here, for every
         // Android user, justified as "keeps notifications reliable". It has
@@ -164,17 +168,23 @@ export async function clearDeliveredNotifications(): Promise<void> {
 
 export async function unregisterPush(userId: string): Promise<void> {
   if (Capacitor.isNativePlatform()) {
-    try {
-      if (currentNativeToken) {
-        const sb = getSupabase();
-        const { error } = await sb.from("fcm_tokens").delete().eq("user_id", userId).eq("token", currentNativeToken);
+    const token = currentNativeToken;
+    currentNativeToken = null;
+    // Revoke the installation's native subscription even when the server-side deletion fails.
+    const tasks = [
+      PushNotifications.removeAllListeners(),
+      PushNotifications.removeAllDeliveredNotifications(),
+      PushNotifications.unregister(),
+    ];
+    if (token) {
+      tasks.push((async () => {
+        const { error } = await getSupabase().from("fcm_tokens").delete().eq("user_id", userId).eq("token", token);
         if (error) throw error;
-      }
-      currentNativeToken = null;
-      await PushNotifications.removeAllListeners();
-      await PushNotifications.removeAllDeliveredNotifications();
-    } catch (e) {
-      console.warn("Native token removal failed:", e);
+      })());
+    }
+    const results = await Promise.allSettled(tasks);
+    for (const result of results) {
+      if (result.status === "rejected") console.warn("Native push cleanup failed:", result.reason);
     }
     return;
   }

@@ -8,7 +8,7 @@ import { useQueryWithRealtime } from "@/hooks/useApi";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { ListSkeleton, ErrorView } from "@/components/states";
 import { useApp } from "@/store";
-import type { AppointmentRecord } from "@/types";
+import type { AppointmentRecord, CatalogItem } from "@/types";
 import { AppointmentSheet, type BookingPackage } from "@/components/AppointmentSheet";
 import { evaluateProviderAvailability, DEFAULT_WORKING_HOURS } from "@/utils/availability";
 import { Calendar, Image as ImageIcon, X as XIcon, CheckCircle2, RotateCcw, CalendarClock, CreditCard, Plus, Store, Star, MapPin, ChevronRight } from "@/components/Icons";
@@ -18,7 +18,7 @@ import { PaymentStatusCard } from "@/components/PaymentStatusCard";
 import { PhotoPreviewModal } from "@/components/appointments/PhotoPreviewModal";
 import { CancelAttributionNote } from "@/components/appointments/CancelAttributionNote";
 import { CompactOrderCard } from "@/components/appointments/CompactOrderCard";
-import { amountDue, isAutoOrderNote } from "@/lib/orderLines";
+import { amountDue, isAutoOrderNote, summarizeLines } from "@/lib/orderLines";
 import { isLiveOrder, isOrderActivity } from "@/lib/orderLists";
 import { loadDismissedCards, persistDismissedCards } from "@/lib/dismissedCards";
 import { APPOINTMENT_STATUS_BADGE } from "@/lib/statusBadges";
@@ -98,6 +98,22 @@ function vocabForRow(apt: AppointmentRecord) {
   const key = apt.targetPackageKey;
   const resolved = key && (PACKAGE_KEYS as string[]).includes(key) ? (key as BusinessPackageKey) : "generic";
   return BUSINESS_PACKAGES[resolved].vocabulary;
+}
+
+function refreshOrderItems(appointment: AppointmentRecord, catalog: readonly CatalogItem[]): AppointmentRecord {
+  if (!appointment.items?.length) {
+    if (appointment.packageId === "cart") throw new Error("Open the shop to choose the items again.");
+    return appointment;
+  }
+  const lines = appointment.items.map((line) => {
+    const item = catalog.find((entry) => entry.id === line.catalogItemId);
+    if (!item || item.stockStatus === "OUT_OF_STOCK" ||
+        (item.inventoryType === "FINITE" && item.quantity != null && item.quantity < line.quantity)) {
+      throw new Error(`${line.name} is no longer available in that quantity. Open the shop to choose another item.`);
+    }
+    return { ...line, name: item.name, price: item.salePrice ?? item.price };
+  });
+  return { ...appointment, items: lines, packageName: summarizeLines(lines) };
 }
 
 interface RebookTarget {
@@ -220,7 +236,7 @@ export default function MyAppointments() {
         if (!b) throw new Error("Shop unavailable");
         const availableNow = evaluateProviderAvailability(b.hours, b.isAvailableNow, b.availableUntil).isOpenNow;
         setRebook({
-          apt,
+          apt: mode === "AGAIN" ? refreshOrderItems(apt, b.catalog ?? []) : apt,
           mode,
           availabilityNote: b.hours || DEFAULT_WORKING_HOURS,
           packages: (b.catalog ?? []).map((it) => ({ id: it.id, name: it.name, price: it.salePrice ?? it.price })),
@@ -241,7 +257,7 @@ export default function MyAppointments() {
         if (!p) throw new Error("Provider unavailable");
         const availableNow = evaluateProviderAvailability(p.availabilityNote, p.isAvailableNow, p.availableUntil).isOpenNow;
         setRebook({
-          apt,
+          apt: mode === "AGAIN" ? refreshOrderItems(apt, p.catalog ?? []) : apt,
           mode,
           availabilityNote: p.availabilityNote,
           packages: (p.catalog ?? []).map((it) => ({ id: it.id, name: it.name, price: it.salePrice ?? it.price })),
@@ -613,10 +629,11 @@ export default function MyAppointments() {
           targetType={rebook.apt.targetType}
           availabilityNote={rebook.availabilityNote}
           packages={rebook.packages}
+          items={rebook.apt.items}
           availableNow={rebook.availableNow}
           initialPackage={
             rebook.apt.packageId || rebook.apt.packageName
-              ? rebook.packages.find((p) => p.id === rebook.apt.packageId || p.name === rebook.apt.packageName) || {
+              ? (rebook.mode === "AGAIN" && rebook.packages.find((p) => p.id === rebook.apt.packageId || p.name === rebook.apt.packageName)) || {
                   id: rebook.apt.packageId || "pkg_custom",
                   name: rebook.apt.packageName || "",
                   price: rebook.apt.packagePrice ?? 0,
@@ -624,6 +641,7 @@ export default function MyAppointments() {
               : undefined
           }
           initialNotes={rebook.apt.notes ?? undefined}
+          originalPhotoUrl={rebook.mode === "RESCHEDULE" ? rebook.apt.photoUrl : undefined}
           paymentTiming={rebook.paymentTiming}
           payeeUpiId={rebook.payeeUpiId}
           depositPercent={rebook.depositPercent}

@@ -70,7 +70,7 @@ it into a "minutes away" figure for the customer. Only the latest position is ke
 (no trail) and a database trigger erases it when the delivery or run ends. Customers
 never receive coordinates (`my_delivery_progress`, `get_tracking`).
 
-**Sharing — declare this explicitly:** precise location is shared **with other
+**Recipients to describe in the privacy policy and in-app disclosure:** precise location is shared **with other
 users the person chooses** — the contacts they start a My People live share
 with, and — for a delivery partner — the shop they are delivering for. The customer is
 shown an arrival time, not a location. It is **not** shared with advertisers, data brokers, or analytics providers.
@@ -289,7 +289,9 @@ Say no, and mean it — these are the ones that get apps pulled:
 | §9 | The deletion sentence was false until the P15-001 fix | Documents outlived accounts |
 | §10 | Sentry row; Vercel marked website-only | As above |
 
-## What changed on 20 September (filed in Play Console)
+## Historical filing on 20 September
+
+Use the current table in section 2 for this release. Phone is required for onboarding and email is optional. Compare the live Console answers with the current build before submitting.
 
 | Section | Change | Why |
 |---|---|---|

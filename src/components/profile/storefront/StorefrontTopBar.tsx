@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ArrowLeft, BadgeCheck, Bookmark, DotsThree, Heart, Share2 } from "@/components/Icons";
 import type { AmbientTheme } from "@/features/ambient/useAmbientTheme";
+import { useSmartBack } from "@/hooks/useSmartBack";
 import { useI18n } from "@/lib/i18n";
 
 interface StorefrontTopBarProps {
@@ -41,7 +42,7 @@ export default function StorefrontTopBar({
   ownerToolbarActions,
   isDesktop = false,
 }: StorefrontTopBarProps) {
-  const nav = useNavigate();
+  const goBack = useSmartBack("/explore");
   const { t } = useI18n();
 
   return (
@@ -62,10 +63,7 @@ export default function StorefrontTopBar({
               type="button"
               className="icon-btn pf-top-icon-btn"
               aria-label={backAriaLabel ?? t("back_word")}
-              onClick={() => {
-                if (window.history.length > 1) nav(-1);
-                else nav("/explore");
-              }}
+              onClick={goBack}
             >
               <ArrowLeft size={18} />
             </button>

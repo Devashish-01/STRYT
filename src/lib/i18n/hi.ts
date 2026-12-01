@@ -297,7 +297,7 @@ const strings: Record<string, string> = {
     dlv_trk_share: "ट्रैकिंग लिंक साझा करें",
     dlv_trk_link_copied: "ट्रैकिंग लिंक कॉपी हो गया",
     dlv_trk_link_failed: "ट्रैकिंग लिंक नहीं बन सका",
-    dlv_trk_view_map: "लाइव मैप ट्रैकिंग देखें",
+    dlv_trk_view_progress: "डिलीवरी की प्रगति देखें",
     dlv_trk_store_tooltip: "पिकअप स्टोर",
     dlv_trk_dest_tooltip: "आपका पता",
     dlv_trk_distance_away: "दूर",

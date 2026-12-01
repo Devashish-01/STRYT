@@ -132,7 +132,7 @@ export interface AppState {
   // custom lists
   lists: UserList[];
   createList: (name: string, emoji: string) => Promise<string>;
-  addToList: (listId: string, type: BookmarkTarget, id: string) => void;
+  addToList: (listId: string, type: BookmarkTarget, id: string) => Promise<boolean>;
   deleteList: (listId: string) => Promise<void>;
   removeFromList: (listId: string, type: BookmarkTarget, id: string) => Promise<void>;
   isInAnyList: (type: BookmarkTarget, id: string) => boolean;
@@ -160,7 +160,7 @@ export interface AppState {
   isAuthed: boolean;
   authReady: boolean;
   signIn: () => void;
-  signOut: () => void;
+  signOut: () => Promise<boolean>;
 
   // guest mode — a signed-out visitor browsing before they commit. See
   // GUEST_MODE_PLAN.md. `isGuest` is derived (authReady && !isAuthed), never

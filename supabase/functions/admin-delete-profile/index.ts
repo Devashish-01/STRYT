@@ -64,20 +64,22 @@ async function removeVerificationDocs(
   const bucket = sb.storage.from("verification-docs");
   const toRemove: string[] = [];
 
-  if (opts.ownerId) {
-    const { data: top, error: topErr } = await bucket.list(opts.ownerId, { limit: 1000 });
-    if (topErr) throw new Error(`verification-docs: could not list ${opts.ownerId}: ${topErr.message}`);
-    for (const entry of top ?? []) {
-      if (entry.id) {
-        // A file sitting directly under the user's folder.
-        toRemove.push(`${opts.ownerId}/${entry.name}`);
-        continue;
+  const pageSize = 100;
+  const folders = opts.ownerId ? [opts.ownerId] : [];
+  while (folders.length) {
+    const folder = folders.pop()!;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await bucket.list(folder, {
+        limit: pageSize, offset, sortBy: { column: "name", order: "asc" },
+      });
+      if (error) throw new Error(`verification-docs: could not list ${folder}: ${error.message}`);
+      const entries = data ?? [];
+      for (const entry of entries) {
+        const path = `${folder}/${entry.name}`;
+        if (entry.id) toRemove.push(path);
+        else folders.push(path);
       }
-      // A folder — one per upload kind.
-      const dir = `${opts.ownerId}/${entry.name}`;
-      const { data: files, error } = await bucket.list(dir, { limit: 1000 });
-      if (error) throw new Error(`verification-docs: could not list ${dir}: ${error.message}`);
-      for (const f of files ?? []) toRemove.push(`${dir}/${f.name}`);
+      if (entries.length < pageSize) break;
     }
   }
 
@@ -88,9 +90,11 @@ async function removeVerificationDocs(
     }
   }
 
-  if (toRemove.length === 0) return 0;
-  const { error } = await bucket.remove(toRemove);
-  if (error) throw new Error(`verification-docs: could not remove ${toRemove.length} file(s): ${error.message}`);
+  for (let offset = 0; offset < toRemove.length; offset += pageSize) {
+    const paths = toRemove.slice(offset, offset + pageSize);
+    const { error } = await bucket.remove(paths);
+    if (error) throw new Error(`verification-docs: could not remove ${paths.length} file(s): ${error.message}`);
+  }
   return toRemove.length;
 }
 // <<< verification-docs cleanup

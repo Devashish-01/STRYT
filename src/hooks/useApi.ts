@@ -20,53 +20,85 @@ interface QueryState<T> {
 // silently replaces both the screen and the cache entry when it resolves —
 // this is what makes navigating back to an already-visited screen feel
 // instant instead of re-showing a skeleton every time.
-const queryCache = new Map<string, unknown>();
+const MAX_QUERY_ENTRIES = 160;
+const QUERY_TTL_MS = 5 * 60_000;
+const queryCache = new Map<string, { value: unknown; expiresAt: number }>();
+const cacheWriters = new Map<string, symbol>();
+
+function getCacheEntry(key: string) {
+  const entry = queryCache.get(key);
+  if (!entry) return undefined;
+  queryCache.delete(key);
+  if (entry.expiresAt <= Date.now()) return undefined;
+  queryCache.set(key, entry);
+  return entry;
+}
+
+function setCacheEntry(key: string, value: unknown) {
+  queryCache.delete(key);
+  queryCache.set(key, { value, expiresAt: Date.now() + QUERY_TTL_MS });
+  if (queryCache.size > MAX_QUERY_ENTRIES) {
+    const oldest = queryCache.keys().next().value;
+    if (oldest !== undefined) queryCache.delete(oldest);
+  }
+}
 let queryCacheEpoch = 0;
 
 /** Remove data fetched for the previous account before another user signs in. */
 export function clearQueryCache(): void {
   queryCacheEpoch += 1;
   queryCache.clear();
+  cacheWriters.clear();
 }
 
 /** Drop a cached entry (e.g. after a mutation). Optional bust clears in-flight
  *  coalesced GETs in businessService/providerService so refetch is fresh. */
 export function invalidateQueryCache(key: string, bustInflight?: () => void) {
   queryCache.delete(key);
+  cacheWriters.delete(key);
   bustInflight?.();
 }
 
 /** Drop every cached entry whose key starts with `prefix` (e.g. "notif:"). */
 export function invalidateQueryCacheByPrefix(prefix: string) {
-  for (const key of Array.from(queryCache.keys())) {
+  for (const key of queryCache.keys()) {
     if (key.startsWith(prefix)) queryCache.delete(key);
+  }
+  for (const key of cacheWriters.keys()) {
+    if (key.startsWith(prefix)) cacheWriters.delete(key);
   }
 }
 
 /** Read a query cache entry synchronously if present (distinguishing cached undefined via hasQueryCache). */
 export function hasQueryCache(key: string): boolean {
-  return queryCache.has(key);
+  return getCacheEntry(key) !== undefined;
 }
 
 /** Read a query cache entry synchronously without triggering a fetch. */
 export function peekQueryCache<T>(key: string): T | undefined {
-  return queryCache.get(key) as T | undefined;
+  return getCacheEntry(key)?.value as T | undefined;
 }
 
 /** Find the first match across cached entries sharing a prefix (e.g. "my-businesses:"). */
 export function findInQueryCacheByPrefix<T>(prefix: string, picker: (value: unknown) => T | undefined): T | undefined {
-  for (const [key, value] of queryCache.entries()) {
+  for (const key of Array.from(queryCache.keys())) {
     if (!key.startsWith(prefix)) continue;
-    const hit = picker(value);
+    const entry = getCacheEntry(key);
+    if (!entry) continue;
+    const hit = picker(entry.value);
     if (hit !== undefined) return hit;
   }
   return undefined;
 }
 
 export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = [], cacheKey?: string): QueryState<T> {
-  const initialHit = cacheKey && queryCache.has(cacheKey);
-  const [data, setData] = useState<T | undefined>(initialHit ? (queryCache.get(cacheKey!) as T) : undefined);
-  const [loading, setLoading] = useState(!initialHit);
+  const epoch = queryCacheEpoch;
+  const [data, setData] = useState<T | undefined>(() => cacheKey ? peekQueryCache<T>(cacheKey) : undefined);
+  const [loading, setLoading] = useState(() => !cacheKey || !hasQueryCache(cacheKey));
+  const [resultKey, setResultKey] = useState(cacheKey);
+  const [resultEpoch, setResultEpoch] = useState(epoch);
+  const request = useRef(0);
+  const cancelRequests = useCallback(() => { request.current += 1; }, []);
   const [error, setError] = useState<ApiError | null>(null);
   const fnRef = useRef(fn);
   fnRef.current = fn;
@@ -80,32 +112,47 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = [], cacheKey
   const { showToast } = useApp();
 
   const run = useCallback((isInitial = false) => {
-    let active = true;
+    const requestId = ++request.current;
     const requestEpoch = queryCacheEpoch;
     const key = keyRef.current;
-    const hit = key ? queryCache.has(key) : false;
-    if (hit) {
+    const fetchData = fnRef.current;
+    const isCurrent = () => requestId === request.current && requestEpoch === queryCacheEpoch && key === keyRef.current;
+    const entry = key ? getCacheEntry(key) : undefined;
+    setResultKey(key);
+    setResultEpoch(requestEpoch);
+    if (entry) {
       // Revalidate silently — the screen already has (possibly stale) data
       // to show, so there's no reason to blank it out while refetching.
-      setData(queryCache.get(key!) as T);
+      setData(entry.value as T);
       setLoading(false);
     } else {
+      setData(undefined);
       setLoading(true);
     }
     setError(null);
 
     const execute = () => {
-      fnRef
-        .current()
+      if (!isCurrent()) return;
+      const writer = Symbol();
+      if (key) {
+        cacheWriters.delete(key);
+        cacheWriters.set(key, writer);
+        if (cacheWriters.size > MAX_QUERY_ENTRIES) {
+          const oldest = cacheWriters.keys().next().value;
+          if (oldest !== undefined) cacheWriters.delete(oldest);
+        }
+      }
+      Promise.resolve()
+        .then(fetchData)
         .then((res) => {
-          if (active && requestEpoch === queryCacheEpoch) {
+          if (isCurrent()) {
             setData(res);
-            if (key) queryCache.set(key, res);
+            if (key && cacheWriters.get(key) === writer) setCacheEntry(key, res);
           }
         })
         .catch((e) => {
           const err = e instanceof ApiError ? e : new ApiError(0, { code: "INTERNAL", message: String(e) });
-          if (active) {
+          if (isCurrent()) {
             setError(err);
             // Distinguish "you got signed out" from generic network noise — a 401
             // mid-session otherwise looks like a random loading failure.
@@ -119,7 +166,8 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = [], cacheKey
           }
         })
         .finally(() => {
-          if (active) setLoading(false);
+          if (key && cacheWriters.get(key) === writer) cacheWriters.delete(key);
+          if (isCurrent()) setLoading(false);
         });
     };
 
@@ -127,29 +175,30 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = [], cacheKey
     // to show yet (avoids a same-tick flash of the skeleton on a fast
     // connection). Once there's something on screen — cached data, or any
     // refetch — there's no reason to add latency, so it runs immediately.
-    if (isInitial && !hit) {
-      const timer = setTimeout(execute, 150);
-      return () => {
-        active = false;
-        clearTimeout(timer);
-      };
-    } else {
-      execute();
-      return () => {
-        active = false;
-      };
-    }
+    if (isInitial && !entry) return setTimeout(execute, 150);
+    execute();
+    return undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    const cleanup = run(isFirstRun.current);
+    const timer = run(isFirstRun.current);
     isFirstRun.current = false;
-    return cleanup;
+    return () => {
+      cancelRequests();
+      if (timer !== undefined) clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+  }, [cacheKey, epoch, cancelRequests, ...deps]);
 
-  return { data, loading, error, refetch: () => run(false) };
+  const refetch = useCallback(() => { run(false); }, [run]);
+  const relevant = resultKey === cacheKey && resultEpoch === epoch;
+  return {
+    data: relevant ? data : undefined,
+    loading: !relevant || loading,
+    error: relevant ? error : null,
+    refetch,
+  };
 }
 
 export function useQueryWithRealtime<T>(
@@ -160,16 +209,6 @@ export function useQueryWithRealtime<T>(
   cacheKey?: string
 ): QueryState<T> {
   const state = useQuery(fn, deps, cacheKey);
-  // useQuery returns `refetch: () => run(false)` — a fresh closure on every
-  // render. With `refetch` in the effect's dependency array below, the channel
-  // was torn down and re-subscribed on EVERY render, so a screen that
-  // re-rendered while data streamed in spent its life reconnecting and could
-  // miss the events arriving in the gap (CUSTOMER_QUEUE #Q8, MY_APPOINTMENTS
-  // #A8).
-  //
-  // Held in a ref instead: the subscription depends only on what actually
-  // identifies it — table and filter — while still calling the newest refetch.
-  // Same idiom as fnRef/optsRef in useMutation below.
   const refetchRef = useRef(state.refetch);
   refetchRef.current = state.refetch;
 

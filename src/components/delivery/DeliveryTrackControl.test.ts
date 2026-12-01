@@ -112,10 +112,10 @@ describe("DeliveryTrackControl once a rider is involved", () => {
     expect(render({ orderStatus: "ACCEPTED", readyAt: "x" })).toContain("trk_h_arrived");
   });
 
-  it("renders the View Live Map Tracking button when en route or arrived", () => {
+  it("renders the View delivery progress button when en route or arrived", () => {
     mocks.progress = delivery({ status: "EN_ROUTE", agentRevealed: true, agentName: "Suresh" });
     const html = render({ orderStatus: "ACCEPTED", readyAt: "x" });
-    expect(html).toContain("dlv_trk_view_map");
+    expect(html).toContain("dlv_trk_view_progress");
   });
 
   it("marks a delivered order delivered, with every step ticked and no rider card or call buttons", () => {

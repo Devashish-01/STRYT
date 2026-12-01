@@ -68,6 +68,11 @@ type ProviderTabKey = "about" | "posts" | "portfolio" | "reviews";
 
 export default function ProviderDetail() {
   const { id = "" } = useParams();
+  const { user } = useApp();
+  return <ProviderDetailContent key={JSON.stringify([user.id, id])} id={id} />;
+}
+
+function ProviderDetailContent({ id }: { id: string }) {
   const nav = useNavigate();
   const {
     user,

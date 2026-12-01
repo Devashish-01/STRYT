@@ -37,18 +37,6 @@ export function friendlyDeliveryError(e: unknown): unknown {
   return e;
 }
 
-/** Live position packet broadcast from rider to customers over Realtime WebSocket */
-export interface LiveRiderPosition {
-  lat: number;
-  lng: number;
-  heading?: number | null;
-  speed?: number | null;
-  accuracy?: number | null;
-  timestamp: number;
-}
-
-/** Active broadcast channels cached per appointment to reuse connections */
-const liveBroadcastChannels = new Map<string, any>();
 
 /** Where a delivery stands on leave-at-the-door proof. The photo is only present for the rider, or once delivered. */
 export interface DeliveryProofInfo {
@@ -254,16 +242,8 @@ export interface CustomerDeliveryProgress {
   businessPhone?: string | null;
   /** The rider has collected the order from the shop. */
   pickedUp?: boolean;
-  agentLat?: number | null;
-  agentLng?: number | null;
-  agentHeading?: number | null;
-  agentPositionAt?: string | null;
-  storeLat?: number | null;
-  storeLng?: number | null;
   storeName?: string | null;
   storeAddress?: string | null;
-  destLat?: number | null;
-  destLng?: number | null;
   destAddress?: string | null;
 }
 
@@ -544,7 +524,12 @@ export const deliveryService = {
    */
   async myProgress(appointmentId: string): Promise<CustomerDeliveryProgress | null> {
     const sb = getSupabase();
-    const { data, error } = await sb.rpc("my_delivery_progress", { p_appointment_id: appointmentId });
+    const request = () => sb.rpc("my_delivery_progress", { p_appointment_id: appointmentId });
+    const fields = "id,status,live_status,handoff_code,handoff_verified,agent_name,agent_phone,agent_avatar,agent_revealed,eta_text,stops_before,cancel_reason,cancel_note,eta_minutes,business_phone,picked_up";
+    const read = (columns: string) => request().select(columns);
+    let result = await read(fields + ",store_name,store_address,dest_address");
+    if (result.error?.code === "42703") result = await read(fields);
+    const { data, error } = result;
     if (error) throw toApiError(error);
     // Cast: the columns added in 20261003 are not in the generated types until they are regenerated.
     const r: any = Array.isArray(data) ? data[0] : data;
@@ -568,16 +553,8 @@ export const deliveryService = {
       etaMinutes: r.eta_minutes == null ? null : Number(r.eta_minutes),
       businessPhone: r.business_phone ?? null,
       pickedUp: !!r.picked_up,
-      agentLat: r.agent_lat ?? null,
-      agentLng: r.agent_lng ?? null,
-      agentHeading: r.agent_heading ?? null,
-      agentPositionAt: r.agent_position_at ?? null,
-      storeLat: r.store_lat ?? null,
-      storeLng: r.store_lng ?? null,
       storeName: r.store_name ?? null,
       storeAddress: r.store_address ?? null,
-      destLat: r.dest_lat ?? null,
-      destLng: r.dest_lng ?? null,
       destAddress: r.dest_address ?? null,
     };
   },
@@ -925,62 +902,4 @@ export const deliveryService = {
     };
   },
 
-  /**
-   * Broadcast high-frequency rider coordinates directly over Supabase Realtime WebSocket channel.
-   * Enables <200ms sub-second updates for customers watching live tracking.
-   */
-  broadcastLivePosition(appointmentId: string, position: LiveRiderPosition): void {
-    if (!appointmentId) return;
-    try {
-      const sb = getSupabase();
-      const topic = `delivery_track:${appointmentId}`;
-      let ch = liveBroadcastChannels.get(topic);
-      if (!ch) {
-        ch = sb.channel(topic);
-        ch.subscribe((status: string) => {
-          if (status === "SUBSCRIBED") {
-            void ch.send({
-              type: "broadcast",
-              event: "pos",
-              payload: position,
-            });
-          }
-        });
-        liveBroadcastChannels.set(topic, ch);
-      } else {
-        void ch.send({
-          type: "broadcast",
-          event: "pos",
-          payload: position,
-        });
-      }
-    } catch {
-      // Non-blocking: background fixes continue without throwing
-    }
-  },
-
-  /**
-   * Subscribe to live rider broadcast coordinates for an appointment.
-   * Returns an unsubscribe function.
-   */
-  subscribeLivePosition(appointmentId: string, onPosition: (pos: LiveRiderPosition) => void): () => void {
-    if (!appointmentId) return () => {};
-    try {
-      const sb = getSupabase();
-      const topic = `delivery_track:${appointmentId}`;
-      const ch = sb.channel(topic)
-        .on("broadcast", { event: "pos" }, (msg: { payload: LiveRiderPosition }) => {
-          if (msg?.payload && typeof msg.payload.lat === "number" && typeof msg.payload.lng === "number") {
-            onPosition(msg.payload);
-          }
-        })
-        .subscribe();
-
-      return () => {
-        void sb.removeChannel(ch);
-      };
-    } catch {
-      return () => {};
-    }
-  },
 };

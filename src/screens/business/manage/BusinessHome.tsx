@@ -1,3 +1,4 @@
+import { uploadService } from "@/services/core/uploadService";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ChevronRight, LayoutDashboard, Plus } from "@/components/Icons";
@@ -285,7 +286,7 @@ export default function BusinessHome() {
       <ManageNav bizId={id} />
       <ConsoleToolsSheet open={toolsOpen} onClose={() => setToolsOpen(false)}
         items={businessToolLinks(id, tools, !!queue?.hasEverUsedQueue)}
-        onSignOut={() => { signOut(); nav("/"); }} />
+        onSignOut={async () => { if (await signOut()) nav("/"); }} />
       {switcherOpen && <AccountSwitcher onClose={() => setSwitcherOpen(false)} />}
       {share && (
         <ShareCard
@@ -295,7 +296,7 @@ export default function BusinessHome() {
             // Reached only through BusinessAccessGuard, so the viewer manages this shop by definition.
             viewerManages: true,
             upiId: business?.upiId || undefined,
-            paymentQrUrl: localStorage.getItem(`stryt_upi_qr_${id}`) || undefined,
+            paymentQrUrl: uploadService.publicUrl(business?.upiQrPath),
             title: business?.name || "Business",
             subtitle: `${business?.subCategory || "Local business"} · ${business?.city || "STRYT"}`,
             image: business?.coverImage || "",

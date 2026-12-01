@@ -117,9 +117,8 @@ export default function BusinessProfileHub({ preview = false }: { preview?: bool
             type="button"
             className="btn btn-outline"
             style={{ color: "var(--red-600)" }}
-            onClick={() => {
-              signOut();
-              openSetting("/");
+            onClick={async () => {
+              if (await signOut()) openSetting("/");
             }}
           >
             <LogOut size={18} aria-hidden="true" />

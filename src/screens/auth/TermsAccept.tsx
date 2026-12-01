@@ -82,9 +82,8 @@ export default function TermsAccept() {
         <button
           type="button"
           className="login-ghost"
-          onClick={() => {
-            signOut();
-            nav("/");
+          onClick={async () => {
+            if (await signOut()) nav("/");
           }}
         >
           {t("gate_terms_signout")}

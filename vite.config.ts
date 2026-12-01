@@ -42,7 +42,7 @@ export default defineConfig({
       },
     },
     VitePWA({
-      registerType: "autoUpdate",
+      registerType: "prompt",
       // injectManifest (not generateSW): our own src/sw.js owns push +
       // notificationclick AND the Workbox caching. generateSW produced a
       // caching-only SW with no push handler, which then fought our separately

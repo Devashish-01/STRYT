@@ -60,6 +60,7 @@ export interface AppointmentSheetProps {
   depositPercent?: number;
   /** When rescheduling: the existing appointment being replaced. */
   rescheduledFromId?: string;
+  originalPhotoUrl?: string;
   /** When rescheduling: human-readable label of the slot being moved. */
   rescheduledFromLabel?: { dateLabel: string; timeLabel: string };
   /** True when the customer is beyond the business's broadcast radius. */
@@ -101,6 +102,7 @@ export function AppointmentSheet({
   payeeUpiId,
   depositPercent = 0,
   rescheduledFromId,
+  originalPhotoUrl,
   rescheduledFromLabel,
   outOfRange = false,
   deliveryEnabled = false,
@@ -129,7 +131,7 @@ export function AppointmentSheet({
   // Gated on the shop's own opt-in, not just the global flag: a business that
   // hasn't turned delivery on can't fulfil it, and appointment_create rejects
   // DELIVERY for such a shop anyway (DELIVERY_NOT_OFFERED).
-  const canOfferDelivery = DELIVERY_AGENT_ENABLED && targetType === "BUSINESS" && deliveryEnabled;
+  const canOfferDelivery = !isReschedule && DELIVERY_AGENT_ENABLED && targetType === "BUSINESS" && deliveryEnabled;
   const [fulfillmentType, setFulfillmentType] = useState<"IN_STORE" | "DELIVERY">(
     initialFulfillmentType === "DELIVERY" && canOfferDelivery ? "DELIVERY" : "IN_STORE"
   );
@@ -273,7 +275,7 @@ export function AppointmentSheet({
   // Spots the customer may take right now: capped by the service's max party
   // size and by what's actually left in the chosen slot.
   const partyCeiling = Math.max(1, Math.min(maxPartySize, selectedSlot ? selectedSlot.remaining : maxPartySize));
-  const canPickParty = maxPartySize > 1;
+  const canPickParty = !isReschedule && maxPartySize > 1;
 
   // Declared AFTER canPickParty, which it reads. It used to sit above it and
   // hit the temporal dead zone — a runtime throw on the ordinary path of
@@ -417,7 +419,7 @@ export function AppointmentSheet({
       }
     }
     setSubmitting(true);
-    let uploadedUrl: string | undefined = undefined;
+    let uploadedUrl = originalPhotoUrl;
     try {
       if (photoFile) {
         if (cachedPhotoUrl) {
@@ -569,6 +571,9 @@ export function AppointmentSheet({
         {/* Scrollable Content Body */}
         <div style={{ flex: 1, overflowY: "auto", padding: "16px 20px 80px" }}>
           {/* Reschedule mode — reference card showing what's being replaced. */}
+          {isReschedule && (
+            <p className="small muted">Only the time changes. The original items, delivery details, and payment stay with the booking.</p>
+          )}
           {isReschedule && rescheduledFromLabel && (
             <div className="card card-condensed" style={{ background: "var(--ink-50)", border: "1px solid var(--ink-200)", marginBottom: 16 }}>
               <div className="row gap-8 center-v">
@@ -784,7 +789,7 @@ export function AppointmentSheet({
                 </div>
               </div>
             </div>
-          ) : packages.length > 0 ? (
+          ) : !isReschedule && packages.length > 0 ? (
             <div className="field" style={{ marginBottom: 16 }}>
               <label className="tiny semi muted" style={{ display: "block", marginBottom: 8 }}>
                 {vocabulary.itemSectionHeading || (vocabulary.noun === "order" ? "Select an Item" : "Choose a package / service")}
@@ -1087,13 +1092,14 @@ export function AppointmentSheet({
               rows={2}
               placeholder={vocabulary.notesPlaceholder || (vocabulary.noun === "order" ? "Add size, color, alteration, or pickup preferences..." : "Describe your requirement or service details...")}
               value={notes}
+              readOnly={isReschedule}
               onChange={(e) => setNotes(e.target.value)}
               style={{ fontSize: 13, padding: 10, resize: "none" }}
             />
           </div>
 
           {/* Attach Photograph */}
-          <div className="field" style={{ marginBottom: 14 }}>
+          {!isReschedule && <div className="field" style={{ marginBottom: 14 }}>
             <label className="tiny semi muted" style={{ display: "block", marginBottom: 6 }}>
               Attach Reference Photograph (Optional)
             </label>
@@ -1143,7 +1149,7 @@ export function AppointmentSheet({
                 <input type="file" accept="image/*" onChange={handlePhotoSelect} style={{ display: "none" }} />
               </label>
             )}
-          </div>
+          </div>}
         </div>
 
         {/* Sticky Footer */}

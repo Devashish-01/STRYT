@@ -10,7 +10,10 @@ const rpc = vi.fn();
 vi.mock("@/lib/supabaseClient", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/supabaseClient")>()),
   currentUserId: async () => null,
-  getSupabase: () => ({ rpc }),
+  getSupabase: () => ({
+    rpc,
+    from: () => ({ select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }) }),
+  }),
 }));
 
 // Mock localStorage for Node test environment
@@ -27,7 +30,7 @@ describe("appointmentService booking gaps coverage (B3 to B10)", () => {
   beforeEach(() => {
     localStorage.clear();
     rpc.mockReset();
-    vi.clearAllMocks();
+    vi.restoreAllMocks();
   });
 
   describe("Gap B3: Multi-spot party size pricing & record integrity", () => {
