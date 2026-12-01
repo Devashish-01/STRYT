@@ -1,4 +1,5 @@
 import GoogleSignIn from "@/components/GoogleSignIn";
+import { Capacitor } from "@capacitor/core";
 import { APK_DOWNLOAD_URL, APK_FILENAME } from "@/lib/apkDownload";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, MapPin, Store, Sparkles } from "@/components/Icons";
@@ -126,9 +127,11 @@ export default function Splash() {
             <Link to={LEGAL_ROUTES.privacy}>{t("login_link_privacy")}</Link>
           </p>
 
-          <a className="login-apk" href={APK_DOWNLOAD_URL} download={APK_FILENAME}>
-            {t("login_get_android")}
-          </a>
+          {!Capacitor.isNativePlatform() && (
+            <a className="login-apk" href={APK_DOWNLOAD_URL} download={APK_FILENAME}>
+              {t("login_get_android")}
+            </a>
+          )}
         </div>
       </div>
 

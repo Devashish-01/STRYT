@@ -49,7 +49,7 @@ STRYT transforms how you discover, connect, and transact with local shops, skill
 
 🛵 HOME DELIVERY FROM LOCAL SHOPS
 • Order from shops that deliver and follow your order from "packing" to "on the way", with a live estimate of when it arrives.
-• A hand-over code keeps your order safe: only the person who has the code receives it.
+• A 6-digit hand-over code protects your delivery; for eligible prepaid orders, shops may also allow leave-at-door delivery with photo proof.
 • Shops get a simple console to accept, pack and assign orders; delivery partners get one screen that always shows the next step.
 • A delivery partner's location is used only while they are delivering. Customers see progress and an arrival time — never a location.
 
@@ -60,7 +60,7 @@ STRYT transforms how you discover, connect, and transact with local shops, skill
 🔒 PRIVACY & SECURITY FIRST:
 • No annoying advertisements or intrusive ad trackers.
 • Your location is used only for nearby discovery, user-initiated live sharing, and — for delivery partners — tracking a delivery while it is under way. We never sell your personal data or track your movement history.
-• End-to-end encrypted transit (HTTPS/TLS) across all communications.
+• Encrypted in transit using HTTPS/TLS across all communications.
 • Easily manage your data or request account deletion at any time directly in-app or via our transparent web portal.
 
 Download STRYT today and rediscover the pulse of your street!

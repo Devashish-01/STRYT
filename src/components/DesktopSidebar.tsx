@@ -1,4 +1,5 @@
 import { useNavigate, useLocation, NavLink } from "react-router-dom";
+import { Capacitor } from "@capacitor/core";
 import { APK_DOWNLOAD_URL, APK_FILENAME } from "@/lib/apkDownload";
 import { useApp } from "@/store";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
@@ -85,9 +86,8 @@ export default function DesktopSidebar() {
   }, "Sign in to ask your street");
 
   // Log out function
-  const handleLogOut = () => {
-    signOut();
-    nav("/");
+  const handleLogOut = async () => {
+    if (await signOut()) nav("/");
   };
 
   // Build items based on active role
@@ -245,12 +245,13 @@ export default function DesktopSidebar() {
           </button>
         )}
 
-        {/* Download Android APK Button */}
-        <a href={APK_DOWNLOAD_URL} download={APK_FILENAME} className="sidebar-download-btn">
-
-          <span>🤖</span>
-          <span>Download Android App</span>
-        </a>
+        {/* Download Android APK Button — web only; never shown inside the native app */}
+        {!Capacitor.isNativePlatform() && (
+          <a href={APK_DOWNLOAD_URL} download={APK_FILENAME} className="sidebar-download-btn">
+            <span>🤖</span>
+            <span>Download Android App</span>
+          </a>
+        )}
       </div>
 
       {/* Log out Footer — a guest has no session to end. */}

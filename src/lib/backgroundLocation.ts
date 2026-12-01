@@ -38,10 +38,8 @@ export interface ForegroundNotice {
 }
 
 /**
- * What the notification says during a My People live share — the only background-location use declared to
- * Google Play for v1.0. It must describe that feature: a reviewer watches this notification in the demo video,
- * and it used to read "Sharing live location for active deliveries", a feature that is off in this release.
- * Keep it in step with archive/docs/launch/play-console/BACKGROUND_LOCATION_VIDEO_SCRIPT.md.
+ * Persistent foreground-service notification shown while My People live share is active.
+ * Keep the wording aligned with archive/docs/launch/play-console/BACKGROUND_LOCATION_VIDEO_SCRIPT.md.
  */
 export const LIVE_SHARE_NOTICE: ForegroundNotice = {
   title: "STRYT live location",

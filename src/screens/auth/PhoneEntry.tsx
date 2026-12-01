@@ -79,7 +79,7 @@ export default function PhoneEntry() {
           {/* Trust badges */}
           <div style={{ display:"flex", flexDirection:"column", gap:20 }}>
             {[
-              { emoji:"🔒", title:"Secure sign-in", text:"Your data is protected end-to-end" },
+              { emoji:"🔒", title:"Secure sign-in", text:"Your connection is encrypted in transit (HTTPS/TLS)" },
               { emoji:"⚡", title:"One-tap access", text:"Continue with Google in seconds" },
               { emoji:"🏘️", title:"Local-first", text:"Everything stays close to home" },
             ].map(({ emoji, title, text }) => (
