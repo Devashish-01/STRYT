@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Camera, MapPin, Navigation, Loader, Search, X, User, Phone, Lock, CheckCircle } from "@/components/Icons";
 import { useApp } from "@/store";
@@ -64,6 +64,7 @@ export default function ProfileEdit() {
   const [locating, setLocating]   = useState(false);
   const [saving, setSaving]       = useState(false);
   const [localPreview, setLocalPreview] = useState<string | null>(null);
+  useEffect(() => () => { if (localPreview) URL.revokeObjectURL(localPreview); }, [localPreview]);
 
   // Location search state
   const [locQuery, setLocQuery]     = useState("");

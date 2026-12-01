@@ -23,6 +23,8 @@ export default function Lists() {
   const [params, setParams] = useSearchParams();
   const open = params.get("list");
   const setOpen = (id: string | null) => setParams(id ? { list: id } : {});
+  const { showToast } = useApp();
+  const [savingList, setSavingList] = useState(false);
   const [creating, setCreating] = useState(false);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [name, setName] = useState("");
@@ -215,7 +217,18 @@ export default function Lists() {
             <input className="input" placeholder={t("list_name_placeholder")} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
             <div className="row gap-8" style={{ marginTop: 10 }}>
               <button className="btn btn-ghost grow btn-sm" onClick={() => { setCreating(false); setName(""); }}>{t("cancel_action")}</button>
-              <button className="btn btn-primary grow btn-sm" disabled={name.trim().length < 2} onClick={() => { createList(name.trim(), emoji); setName(""); setCreating(false); }}>{t("create_word")}</button>
+              <button className="btn btn-primary grow btn-sm" disabled={savingList || name.trim().length < 2} onClick={async () => {
+                setSavingList(true);
+                try {
+                  await createList(name.trim(), emoji);
+                  setName("");
+                  setCreating(false);
+                } catch {
+                  showToast("Couldn’t create the list. Try again.");
+                } finally {
+                  setSavingList(false);
+                }
+              }}>{t("create_word")}</button>
             </div>
           </div>
         )}

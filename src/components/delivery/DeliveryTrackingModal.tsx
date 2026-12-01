@@ -4,7 +4,7 @@ import { SafeImg } from "@/components/common";
 import { Phone, Share2, X, ShieldCheck, Copy, Check, MapPin } from "@/components/Icons";
 import { useI18n } from "@/lib/i18n";
 import { useApp } from "@/store";
-import { deliveryService, type CustomerDeliveryProgress, type LiveRiderPosition } from "@/services/engagement/deliveryService";
+import { deliveryService, type CustomerDeliveryProgress } from "@/services/engagement/deliveryService";
 import { trackingUrl } from "@/lib/trackingLink";
 import { errorMessage } from "@/lib/errorMessage";
 import { JourneySteps } from "@/components/delivery/JourneySteps";
@@ -12,7 +12,6 @@ import { JourneyRoad } from "@/components/delivery/JourneyRoad";
 import { ORDER_STAGES, orderStageIndex } from "@/lib/deliveryStage";
 import { etaDisplay, journeyFraction, milestoneIndex, stageCopy } from "@/lib/orderJourney";
 import type { AppointmentRecord } from "@/types";
-import DeliveryLiveMap from "./DeliveryLiveMap";
 
 export interface DeliveryTrackingModalProps {
   isOpen: boolean;
@@ -43,31 +42,26 @@ export default function DeliveryTrackingModal({
     setLiveProgress(progress);
   }, [progress]);
 
-  // Sub-second Realtime WebSocket stream from rider
-  const [livePos, setLivePos] = useState<LiveRiderPosition | null>(null);
-
-  useEffect(() => {
-    if (!isOpen || !appointmentId) return;
-    const unsub = deliveryService.subscribeLivePosition(appointmentId, (pos) => {
-      setLivePos(pos);
-    });
-    return unsub;
-  }, [isOpen, appointmentId]);
-
   // Active modal polling (every 5 seconds) to catch stage transitions (PICKED_UP, ARRIVED, DELIVERED)
   const isFinished = liveProgress?.status === "DELIVERED" || liveProgress?.status === "CANCELLED";
   useEffect(() => {
     if (!isOpen || !appointmentId || isFinished) return;
+    let active = true;
+    let pending = false;
     const interval = setInterval(async () => {
+      if (pending) return;
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      pending = true;
       try {
         const fresh = await deliveryService.myProgress(appointmentId);
-        if (fresh) setLiveProgress(fresh);
+        if (active && fresh) setLiveProgress(fresh);
       } catch {
-        // Offline / silent fail
+        // Keep the last known progress when offline.
+      } finally {
+        pending = false;
       }
     }, 5000);
-    return () => clearInterval(interval);
+    return () => { active = false; clearInterval(interval); };
   }, [isOpen, appointmentId, isFinished]);
 
   if (!isOpen) return null;
@@ -84,11 +78,6 @@ export default function DeliveryTrackingModal({
   const here = milestoneIndex(stageIdx);
   const fraction = journeyFraction(stage, arrived, d?.etaMinutes, null);
   const code = (d?.status === "EN_ROUTE" || d?.status === "ARRIVED") && d.handoffCode && !d.handoffVerified ? d.handoffCode : null;
-
-  // Real-time coordinates take precedence over polled coordinates
-  const effectiveLat = livePos?.lat ?? d?.agentLat;
-  const effectiveLng = livePos?.lng ?? d?.agentLng;
-  const effectiveHeading = livePos?.heading ?? d?.agentHeading;
 
   async function handleShare() {
     if (sharing) return;
@@ -134,29 +123,9 @@ export default function DeliveryTrackingModal({
         flexDirection: "column",
         background: "var(--surface)",
         overflow: "hidden",
-        touchAction: "none",
+        touchAction: "pan-y",
       }}
     >
-      {/* 1. Full-Screen Interactive Live Map Background */}
-      <div style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 }}>
-        <DeliveryLiveMap
-          riderLat={effectiveLat}
-          riderLng={effectiveLng}
-          riderHeading={effectiveHeading}
-          riderName={d?.agentName}
-          storeLat={d?.storeLat}
-          storeLng={d?.storeLng}
-          storeName={d?.storeName}
-          destLat={d?.destLat}
-          destLng={d?.destLng}
-          destAddress={d?.destAddress}
-          status={d?.status}
-          etaMinutes={d?.etaMinutes}
-          bottomSheetOffsetPx={280}
-          interactive={true}
-        />
-      </div>
-
       {/* 2. Floating Top Header */}
       <div
         style={{
@@ -186,7 +155,7 @@ export default function DeliveryTrackingModal({
             border: "1px solid var(--line)",
             cursor: "pointer",
           }}
-          aria-label="Close tracking map"
+          aria-label="Close delivery tracking"
         >
           <X size={18} />
         </button>
@@ -235,10 +204,6 @@ export default function DeliveryTrackingModal({
         </button>
       </div>
 
-      {/* Flexible Spacer */}
-      <div style={{ flex: 1, pointerEvents: "none" }} />
-
-      {/* 3. Zepto / Zomato Inspired Floating Bottom Sheet */}
       <div
         style={{
           position: "relative",
@@ -253,12 +218,11 @@ export default function DeliveryTrackingModal({
           gap: 12,
           padding: "14px 18px",
           paddingBottom: "calc(16px + var(--safe-area-bottom, 0px))",
-          maxHeight: "58vh",
+          flex: 1,
+          minHeight: 0,
           overflowY: "auto",
         }}
       >
-        {/* Handle Indicator */}
-        <div style={{ width: 40, height: 4, borderRadius: 2, background: "var(--ink-200)", margin: "-4px auto 4px auto", flexShrink: 0 }} />
 
         {/* Hero ETA Header */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>

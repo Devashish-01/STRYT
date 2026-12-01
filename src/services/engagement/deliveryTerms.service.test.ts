@@ -29,6 +29,7 @@ const createArgs = () => rpc.mock.calls.filter(([fn]) => fn === "appointment_cre
 beforeEach(() => {
   rpc.mockReset();
   from.mockReset();
+  from.mockImplementation(() => ({ select: () => ({ eq: () => ({ order: async () => ({ data: [], error: null }) }) }) }));
 });
 
 describe("appointmentService.create — ASAP delivery", () => {

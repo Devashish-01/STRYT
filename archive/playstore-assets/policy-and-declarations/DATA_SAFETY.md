@@ -1,4 +1,6 @@
-# Play Console — Data safety form (copy/paste)
+# Historical Data safety worksheet
+
+Use the [current Play Console worksheet](../../docs/launch/play-console/DATA_SAFETY.md) for Android submissions.
 
 **App:** STRYT · `in.stryt.app`
 **Prepared:** 4 August 2026 · derived from the shipping code, not from memory

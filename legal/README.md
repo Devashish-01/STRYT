@@ -33,7 +33,7 @@ Indian Contract Act 1872; Information Technology Act 2000 and the IT (Intermedia
 - **"AI" is statistics.** The price suggestion is SQL aggregation of recent quotes; the deployed `ai-assist` function calls no external LLM and does not process user free-text. (A Gemini key is referenced in config but not wired into the deployed function.)
 - **Auth** is Google Sign-In via Firebase only; guests are capped to ~1 km.
 - **Sensitive data:** optional KYC/verification documents are uploaded and stored; exact location is used but only the **last-known** point is stored (no history); privacy-by-default (real name/contact/location private).
-- **Deletion** = 30-day recoverable grace period, then anonymise user record + delete Auth identity + purge storage/KYC files; blocked while active deals or "held"-status payment records exist; admin actions audit-logged; full customer deletion needs Super Admin + typed confirmation.
+- **Deletion** = 30-day recoverable grace period, then anonymise user record + delete Auth identity + purge storage/KYC files; blocked while active deals exist; admin actions audit-logged; full customer deletion needs Super Admin + typed confirmation.
 - **Integrations:** Supabase (data/auth/storage), Google/Firebase (auth + FCM push), Mapbox (primary geocoding/place search), OpenStreetMap/Nominatim (fallback geocoding + map tiles), Vercel (hosting + anonymous analytics), SMTP/Gmail (support email to support@stryt.in), Web Push. Domain: **stryt.in**.
 
 ## ⚠️ Must be completed before publication (fill-ins)

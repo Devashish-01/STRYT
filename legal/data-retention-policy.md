@@ -33,7 +33,7 @@ We keep your account and content while your account is active so the Platform wo
 
 3.1 **Self-service deletion + grace period.** You can delete your account from Settings without contacting support or waiting for an administrator. Your account then enters a **30-day grace period** during which it is hidden from other Users but **recoverable in one tap**. After the grace period, deletion completes automatically. (Admins may still force-delete early for safety or legal reasons.)
 
-3.2 **Guardrails.** Deletion cannot complete while you have **active Deals/Agreements** (not completed, cancelled, or disputed) or any payment record in a **"held" status** in the Deal tracker. These must be resolved first. (These are internal status checks; STRYT holds no money — see Terms Section 13.)
+3.2 **Guardrails.** Deletion cannot complete while you have **active Deals/Agreements** (not completed, cancelled, or disputed). These must be resolved first. (These are internal status checks; STRYT holds no money — see Terms Section 13.)
 
 3.3 **What permanent deletion does.** When deletion proceeds (automatically after the grace period, or earlier via an authorised admin force-delete), STRYT:
 - **anonymises your user record** — for example replacing your name with "Deleted User", zeroing your phone number, clearing your avatar, and marking the account disabled with a deletion timestamp;
@@ -54,7 +54,7 @@ We keep your account and content while your account is active so the Platform wo
 
 ## 4. Business / Provider deletion
 
-4.1 A Business or Provider profile can be deleted (by the owner, subject to the same active-deal/held-payment guardrails, or by an Admin). On deletion, STRYT purges the profile's catalogue/portfolio/offers/packages/stories and its uploaded photos and KYC documents, and either hard-deletes the profile or, if that is not possible due to linked records, **anonymises and suspends** it (e.g. name set to "Deleted Business"/"Deleted Provider", contact zeroed, photos cleared).
+4.1 A Business or Provider profile can be deleted (by the owner, subject to the same active-deal guardrails, or by an Admin). On deletion, STRYT purges the profile's catalogue/portfolio/offers/packages/stories and its uploaded photos and KYC documents, and either hard-deletes the profile or, if that is not possible due to linked records, **anonymises and suspends** it (e.g. name set to "Deleted Business"/"Deleted Provider", contact zeroed, photos cleared).
 
 4.2 Deleting a Business/Provider profile does not delete the owner's Customer account; the owner can continue as a Customer.
 

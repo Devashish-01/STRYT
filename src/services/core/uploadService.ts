@@ -70,6 +70,19 @@ async function compressImage(file: File): Promise<File> {
 const PRIVATE_BUCKET = "verification-docs";
 
 export const uploadService = {
+  publicUrl(path: string | null | undefined): string | undefined {
+    if (!path) return undefined;
+    return getSupabase().storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+  },
+
+  publicPath(url: string): string | null {
+    const marker = `/storage/v1/object/public/${BUCKET}/`;
+    const at = url.indexOf(marker);
+    if (at === -1) return null;
+    try { return decodeURIComponent(url.slice(at + marker.length).split("?")[0]); }
+    catch { return null; }
+  },
+
   // Upload the file to Supabase Storage and return the public URL.
   async upload(file: unknown, kind = "photo") {
     const uid = await currentUserId();

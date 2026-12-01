@@ -257,7 +257,6 @@ export {
   hasFirebaseWebConfig,
   firebaseGoogleSignIn,
   firebaseCompleteRedirect,
-  firebaseSilentRefresh,
   firebaseSignOut,
   firebaseSendPhoneOtp,
   firebaseVerifyPhoneOtp,

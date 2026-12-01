@@ -842,16 +842,8 @@ export const notificationActions: Record<string, NotificationAction> = {
     if (!(meta?.agreementId)) return;
     nav(`/agreement/${meta.agreementId}`);
   },
-  JOIN_DEAL: async (ctx) => {
-    const { meta, nav, showToast, t } = ctx;
-    if (!(meta?.requestId)) return;
-    try {
-      await requestService.meToo(meta.requestId);
-      showToast(t("notif_prop_joined_deal_toast", "Joined group deal!"));
-    } catch {
-      // Navigate to request detail
-      nav(`/request/${meta.requestId}`);
-    }
+  JOIN_DEAL: ({ meta, nav }) => {
+    if (meta?.requestId) nav(`/request/${meta.requestId}`);
   },
   VIEW_REQUEST: viewRequest,
   SEND_QUOTE: viewRequest,

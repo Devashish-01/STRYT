@@ -85,14 +85,7 @@ Some limited data survives deletion. This is normal and is explained in full in
 
 ## 5. Before you can delete
 
-Deletion cannot complete while you have:
-
-- an **active Deal or Agreement** that is not completed, cancelled, or disputed;
-  or
-- a payment record in a **"held"** status in the Deal tracker.
-
-Resolve those first, then retry. (These are status checks inside STRYT — STRYT
-never holds your money. See [Terms & Conditions](terms-and-conditions.md) §13.)
+Resolve active Deals or Agreements before deletion. Completed, cancelled, or disputed deals do not block deletion.
 
 ---
 

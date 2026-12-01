@@ -14,8 +14,10 @@ export default function AddToListSheet({
   id: string;
   onClose: () => void;
 }) {
-  const { lists, addToList, createList } = useApp();
+  const { lists, addToList, createList, showToast } = useApp();
   const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [newListId, setNewListId] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState("🌟");
 
@@ -36,7 +38,15 @@ export default function AddToListSheet({
                 key={l.id}
                 className="card row gap-12"
                 style={{ padding: 13, textAlign: "left", border: has ? "1.5px solid var(--brand-400)" : "1px solid var(--line)" }}
-                onClick={() => { if (!has) addToList(l.id, type, id); onClose(); }}
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    if (has || await addToList(l.id, type, id)) onClose();
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
               >
                 <span style={{ fontSize: 24 }}>{l.emoji}</span>
                 <div className="grow">
@@ -71,15 +81,22 @@ export default function AddToListSheet({
                 </button>
               ))}
             </div>
-            <input className="input" placeholder="List name (e.g. Weekend plans)" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+            <input className="input" placeholder="List name (e.g. Weekend plans)" value={name} disabled={!!newListId} onChange={(e) => setName(e.target.value)} autoFocus />
             <button
               className="btn btn-primary btn-block"
               style={{ marginTop: 10 }}
-              disabled={name.trim().length < 2}
+              disabled={busy || (!newListId && name.trim().length < 2)}
               onClick={async () => {
-                const lid = await createList(name.trim(), emoji);
-                addToList(lid, type, id);
-                onClose();
+                setBusy(true);
+                try {
+                  const listId = newListId ?? await createList(name.trim(), emoji);
+                  setNewListId(listId);
+                  if (await addToList(listId, type, id)) onClose();
+                } catch {
+                  showToast("Couldn’t create the list. Try again.");
+                } finally {
+                  setBusy(false);
+                }
               }}
             >
               Create & save

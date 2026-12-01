@@ -105,7 +105,8 @@ export const userService = {
         .select("created_at")
         .eq("user_id", uid)
         .eq("target_type", "CUSTOMER")
-        .eq("status", "PENDING")
+        .in("status", ["PENDING", "REVIEWING"])
+        .order("created_at", { ascending: false }).limit(1)
         .maybeSingle();
 
       if (delReq) {

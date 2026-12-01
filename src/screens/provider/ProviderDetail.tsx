@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useSmartBack } from "@/hooks/useSmartBack";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft, Heart, Bookmark, Share2, Phone, BadgeCheck, MapPin, Clock,
@@ -41,6 +42,7 @@ const Handshake = HandshakeIcon as any;
 export default function ProviderDetail() {
   const { id = "" } = useParams();
   const nav = useNavigate();
+  const goBack = useSmartBack();
   const {
     user,
     isBookmarked, toggleBookmark, showToast,
@@ -195,7 +197,7 @@ export default function ProviderDetail() {
           }}
         >
           <div className="row between">
-            <button className="icon-btn" aria-label={t("back_word")} style={{ background: "rgba(255,255,255,0.18)", color: "#fff" }} onClick={(e) => { e.stopPropagation(); nav(-1); }}><ArrowLeft size={20} /></button>
+            <button className="icon-btn" aria-label={t("back_word")} style={{ background: "rgba(255,255,255,0.18)", color: "#fff" }} onClick={(e) => { e.stopPropagation(); goBack(); }}><ArrowLeft size={20} /></button>
             <div className="row gap-8">
               {/* Call stays available to guests — it's the provider's own
                   published number, and recordInteraction's lead insert is

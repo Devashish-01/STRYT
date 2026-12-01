@@ -12,8 +12,11 @@ import { Capacitor } from "@capacitor/core";
  * Plugins are imported dynamically so a missing/uninstalled optional plugin
  * (e.g. on web) can never crash bootstrap.
  */
+let initialized = false;
+
 export async function initNativeApp(): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
+  if (initialized || !Capacitor.isNativePlatform()) return;
+  initialized = true;
 
   // ── Kill any leftover service worker inside the WebView ──────────────────
   // Older builds registered a SW (a caching-only Workbox SW + a hand-written
@@ -36,11 +39,7 @@ export async function initNativeApp(): Promise<void> {
   })();
 
   // ── OTA updater: confirm this bundle booted successfully ─────────────────
-  // @capgo/capacitor-updater auto-rolls back to the previous bundle if
-  // notifyAppReady() isn't called within appReadyTimeout (10s default) of
-  // launch — its safety net against a bad OTA update bricking the app. Call it
-  // as early as possible (before React even mounts) so a slow first render
-  // never eats into that budget and triggers a false rollback.
+  // React calls this after the app shell commits, so a failed initial render leaves rollback available.
   try {
     const { CapacitorUpdater } = await import("@capgo/capacitor-updater");
     await CapacitorUpdater.notifyAppReady();

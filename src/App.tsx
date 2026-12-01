@@ -8,6 +8,7 @@ import BottomNav from "./components/BottomNav";
 import OfflineBanner from "./components/OfflineBanner";
 import NotificationPermissionExplainer from "./components/NotificationPermissionExplainer";
 import { LiveShareProvider } from "./features/live-share/LiveShareProvider";
+import { initNativeApp } from "./lib/nativeApp";
 import LiveShareBanner from "./features/live-share/LiveShareBanner";
 import DesktopSidebar from "./components/DesktopSidebar";
 import BusinessAccessGuard from "./components/BusinessAccessGuard";
@@ -545,6 +546,7 @@ function ConsoleLeadsRedirect({ kind }: { kind: "business" | "provider" }) {
 }
 
 export default function App() {
+  useEffect(() => { void initNativeApp(); }, []);
   const [sidebarAccess, publishSidebarAccess] = useState<SidebarBusinessAccess | null>(null);
   const location = useLocation();
   const {

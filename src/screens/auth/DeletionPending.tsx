@@ -229,9 +229,8 @@ export default function DeletionPending() {
           )}
 
           <button
-            onClick={() => {
-              signOut();
-              nav("/", { replace: true });
+            onClick={async () => {
+              if (await signOut()) nav("/", { replace: true });
             }}
             disabled={purging}
             className="row center gap-6"

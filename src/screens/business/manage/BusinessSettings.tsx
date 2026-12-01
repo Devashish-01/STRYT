@@ -52,7 +52,7 @@ export default function BusinessSettings() {
   const [showPhone, setShowPhone] = useState(true);
   const [showEmail, setShowEmail] = useState(false);
   const [locPublic, setLocPublic] = useState(false);
-  const [customQrUrl, setCustomQrUrl] = useState(() => localStorage.getItem("stryt_upi_qr_" + id) || "");
+  const customQrUrl = uploadService.publicUrl(business?.upiQrPath);
   const [uploadingQr, setUploadingQr] = useState(false);
   const [paymentTiming, setPaymentTiming] = useState<"AT_BOOKING" | "AT_APPOINTMENT">("AT_APPOINTMENT");
   const [savingTiming, setSavingTiming] = useState(false);
@@ -82,9 +82,12 @@ export default function BusinessSettings() {
     if (!file) return;
     setUploadingQr(true);
     try {
-      const url = await uploadService.upload(file, "verification");
-      localStorage.setItem("stryt_upi_qr_" + id, url);
-      setCustomQrUrl(url);
+      const url = await uploadService.upload(file, "business-payment-qr");
+      const path = uploadService.publicPath(url);
+      if (!path) throw new Error("Couldn’t identify the payment QR upload.");
+      await businessService.update(id, { upiQrPath: path });
+      refetchBiz();
+      if (customQrUrl) void uploadService.remove(customQrUrl);
       showToast(t("bset_qr_uploaded"));
     } catch {
       showToast(t("bset_qr_upload_failed"));
@@ -93,10 +96,18 @@ export default function BusinessSettings() {
     }
   }
 
-  function clearCustomQr() {
-    localStorage.removeItem("stryt_upi_qr_" + id);
-    setCustomQrUrl("");
-    showToast(t("bset_qr_reverted"));
+  async function clearCustomQr() {
+    setUploadingQr(true);
+    try {
+      await businessService.update(id, { upiQrPath: null });
+      refetchBiz();
+      if (customQrUrl) void uploadService.remove(customQrUrl);
+      showToast(t("bset_qr_reverted"));
+    } catch {
+      showToast(t("bset_qr_upload_failed"));
+    } finally {
+      setUploadingQr(false);
+    }
   }
 
   useEffect(() => {
@@ -568,7 +579,7 @@ export default function BusinessSettings() {
                       <ImageIcon size={13} /> Change
                       <input type="file" accept="image/*" style={{ display: "none" }} onChange={handleQrUpload} />
                     </label>
-                    <button className="btn btn-outline btn-sm row gap-6" onClick={clearCustomQr}><X size={13} /> {t("bset_remove")}</button>
+                    <button className="btn btn-outline btn-sm row gap-6" onClick={clearCustomQr} disabled={uploadingQr}><X size={13} /> {t("bset_remove")}</button>
                   </div>
                 </div>
               ) : (

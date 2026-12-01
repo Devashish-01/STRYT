@@ -502,7 +502,7 @@ Without limiting the Acceptable Use Policy, you must not:
 
 38.1 **By you.** You may request deletion of your Account from Settings. Your Account enters a **30-day grace period** during which it is hidden from others but recoverable in one tap; after the grace period, STRYT proceeds to permanently remove or irreversibly anonymise it, subject to the guardrails below and the Data Retention Policy.
 
-38.2 **Deletion guardrails.** For everyone's protection, an account/profile deletion cannot complete while you have **active Deals/Agreements** that are not completed, cancelled, or in dispute, or while any payment record is in a "held" status within the Deal tracker. Resolve these first. (These are internal status checks, not custody of your money — see Section 13.)
+38.2 **Deletion guardrails.** For everyone's protection, an account/profile deletion cannot complete while you have **active Deals/Agreements** that are not completed, cancelled, or in dispute. Resolve these first. (These are internal status checks, not custody of your money — see Section 13.)
 
 38.3 **What deletion does.** On permanent deletion, STRYT removes or anonymises your user record (for example replacing your name and contact number with neutral placeholder values and clearing your avatar), deletes your uploaded files including KYC documents and stories, removes owned Business/Provider profiles and their catalogue/portfolio/story content (deleting them, or where a hard delete is not possible, anonymising and suspending them), and deletes your authentication identity. Some records are retained or anonymised as described in the Data Retention Policy (e.g. audit logs, and content already shared with or copied by others).
 

@@ -77,7 +77,7 @@ export default function UserOnboard() {
           aria-label={tf("ob_step_of", { n: beat + 1 })}>
           {[0, 1, 2, 3].map((i) => <span key={i} className={i <= beat ? "on" : ""} />)}
         </div>
-        <button className="onb-signout" disabled={busy} onClick={() => { signOut(); nav("/"); }}>
+        <button className="onb-signout" disabled={busy} onClick={async () => { if (await signOut()) nav("/"); }}>
           {t("sign_out")}
         </button>
       </div>

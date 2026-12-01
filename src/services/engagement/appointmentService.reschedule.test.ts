@@ -108,9 +108,9 @@ describe("appointmentService reschedule", () => {
     expect(rescheduled.packagePrice).toBe(500);
   });
 
-  it("passes a deliberately chosen new package through to the server", async () => {
+  it("does not forward price or package changes when moving the time", async () => {
     rpc.mockResolvedValue({
-      data: serverRow({ package_id: "pkg_spa", package_name: "Spa Day", package_price: 1500 }),
+      data: serverRow(),
       error: null,
     });
 
@@ -123,9 +123,46 @@ describe("appointmentService reschedule", () => {
     });
 
     const [, args] = rpc.mock.calls[0];
-    expect(args.p_package_id).toBe("pkg_spa");
-    expect(args.p_package_price).toBe(1500);
-    expect(rescheduled.packageName).toBe("Spa Day");
+    expect(args).not.toHaveProperty("p_package_id");
+    expect(args).not.toHaveProperty("p_package_name");
+    expect(args).not.toHaveProperty("p_package_price");
+    expect(rescheduled.packageName).toBe("Deluxe Haircut");
+  });
+
+  it("rejects a payment claim without a server acknowledgment", async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: null });
+    await expect(appointmentService.claimPayment("apt_real", "UPI", 500, "test-ref"))
+      .rejects.toThrow(/payment claim/);
+    expect(localStorage.getItem("stryt_appointments")).toBeNull();
+  });
+
+  it("loads the payment quote from the server and preserves a freeform amount", async () => {
+    rpc.mockResolvedValueOnce({ data: "24.00", error: null });
+    await expect(appointmentService.quotePayment("apt_real")).resolves.toBe(24);
+    expect(rpc).toHaveBeenLastCalledWith("quote_appointment_payment", { p_id: "apt_real" });
+    rpc.mockResolvedValueOnce({ data: null, error: null });
+    await expect(appointmentService.quotePayment("apt_real")).resolves.toBeNull();
+  });
+
+  it("sends a combined merchant action in one RPC and requires a result", async () => {
+    rpc.mockResolvedValueOnce({ data: serverRow({ status: "ACCEPTED" }), error: null });
+    await expect(appointmentService.completeMerchantOrderAction("apt_real", "CONFIRM_AND_ACCEPT", "30 min"))
+      .resolves.toMatchObject({ status: "ACCEPTED", paymentStatus: "PAID" });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith("complete_merchant_order_action", {
+      p_id: "apt_real", p_action: "CONFIRM_AND_ACCEPT", p_eta_text: "30 min",
+    });
+    rpc.mockResolvedValueOnce({ data: null, error: null });
+    await expect(appointmentService.completeMerchantOrderAction("apt_real", "ACCEPT_AND_PACK", "30 min"))
+      .rejects.toThrow(/confirm the order update/);
+  });
+
+  it("rejects a payment claim when authentication is lost", async () => {
+    const mod = await import("@/lib/supabaseClient");
+    vi.spyOn(mod, "currentUserId").mockResolvedValueOnce(null);
+    await expect(appointmentService.claimPayment("apt_real", "UPI", 500, "test-ref"))
+      .rejects.toThrow(/payment claim/);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it("refuses to reschedule when nobody is signed in rather than writing a local record", async () => {

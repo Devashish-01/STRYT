@@ -1247,6 +1247,7 @@ export type Database = {
           sub_category: string | null
           tags: string[] | null
           upi_id: string | null
+          upi_qr_path: string | null
           verification_document_url: string | null
           verification_documents: string[]
           verification_reason: string | null
@@ -1322,6 +1323,7 @@ export type Database = {
           sub_category?: string | null
           tags?: string[] | null
           upi_id?: string | null
+          upi_qr_path?: string | null
           verification_document_url?: string | null
           verification_documents?: string[]
           verification_reason?: string | null
@@ -4999,6 +5001,13 @@ export type Database = {
       }
     }
     Functions: {
+      bind_native_push_token: { Args: { p_token: string; p_platform: string }; Returns: undefined }
+      cancel_customer_deletion: { Args: never; Returns: undefined }
+      complete_merchant_order_action: {
+        Args: { p_id: string; p_action: string; p_eta_text: string }
+        Returns: Database["public"]["Tables"]["appointments"]["Row"]
+      }
+      quote_appointment_payment: { Args: { p_id: string }; Returns: number | null }
       _bulk_deal_close_internal: {
         Args: { p_deal_id: string; p_outcome?: string; p_trigger: string }
         Returns: undefined
@@ -8804,7 +8813,7 @@ export type Database = {
         Args: { p_lat: number; p_lng: number }
         Returns: string
       }
-      stop_live_share: { Args: never; Returns: undefined }
+      stop_live_share: { Args: { p_share_id: string } | Record<PropertyKey, never>; Returns: undefined }
       stories_nearby: {
         Args: {
           in_lat: number

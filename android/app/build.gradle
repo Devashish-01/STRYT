@@ -5,21 +5,13 @@ import groovy.json.JsonSlurper
 // Version is injectable from CI so each Play upload gets a monotonically
 // increasing versionCode (Play rejects re-used codes). Pass
 //   -PstrytVersionCode=<int> -PstrytVersionName=<semver>
-// e.g. from the GitHub Actions run number + package.json version. Falls back
-// to package.json version for local builds.
+// Use the GitHub Actions run number for a release build. Debug builds default
+// to code 1. The human-readable name comes from package.json.
 def packageJsonFile = new File(rootProject.projectDir, '../package.json')
 def pkgJson = packageJsonFile.exists() ? new JsonSlurper().parseText(packageJsonFile.text) : null
 def defaultVersionName = (pkgJson?.version ?: '1.0.61').toString()
 
-def defaultVersionCode = 61
-if (defaultVersionName) {
-    try {
-        def parts = defaultVersionName.split('\\.')
-        if (parts.length >= 3) {
-            defaultVersionCode = parts[0].toInteger() * 10000 + parts[1].toInteger() * 100 + parts[2].toInteger()
-        }
-    } catch (Exception ignored) {}
-}
+def defaultVersionCode = 1
 
 def strytVersionCode = (project.findProperty('strytVersionCode') ?: defaultVersionCode).toString().toInteger()
 def strytVersionName = (project.findProperty('strytVersionName') ?: defaultVersionName).toString()
@@ -53,8 +45,8 @@ android {
         }
     }
     lintOptions {
-        checkReleaseBuilds false
-        abortOnError false
+        checkReleaseBuilds true
+        abortOnError true
     }
     buildTypes {
         release {
@@ -86,11 +78,17 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
+def servicesJSON = file('google-services.json')
+if (servicesJSON.isFile() && servicesJSON.length() > 0) {
+    apply plugin: 'com.google.gms.google-services'
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!project.hasProperty('strytVersionCode') || strytVersionCode < 1 || strytVersionCode > 2100000000) {
+            throw new GradleException('Supply the allocated Play version code using -PstrytVersionCode')
+        }
+        if (!servicesJSON.isFile() || servicesJSON.length() == 0) {
+            throw new GradleException('Android releases require google-services.json')
+        }
     }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
 }

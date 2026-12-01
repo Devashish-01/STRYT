@@ -164,14 +164,16 @@ export default function AgreementScreen() {
   const [payOpen, setPayOpen] = useState(false);
 
   const liveIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const liveGeneration = useRef(0);
 
   // Stop the live-location GPS polling if the screen unmounts mid-trip —
   // otherwise the 30s interval (and GPS wakeups) keep running after navigating away.
   useEffect(() => {
     return () => {
+      liveGeneration.current += 1;
       if (liveIntervalRef.current) clearInterval(liveIntervalRef.current);
     };
-  }, []);
+  }, [id]);
 
   const [timeLeft, setTimeLeft] = useState<number | null>(null);
 
@@ -179,10 +181,12 @@ export default function AgreementScreen() {
     if (!agreement || agreement.status !== "PENDING" || !agreement.createdAt) return;
     const expiresAt = new Date(agreement.createdAt).getTime() + 12 * 60 * 60 * 1000;
     
+    let lastExpiryRefresh = 0;
     const updateTime = () => {
       const diff = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
       setTimeLeft(diff);
-      if (diff === 0) {
+      if (diff === 0 && Date.now() - lastExpiryRefresh >= 30_000) {
+        lastExpiryRefresh = Date.now();
         // Expiry reached, reload data which runs lazy cancellation
         refetch();
       }
@@ -282,21 +286,39 @@ export default function AgreementScreen() {
   }
 
   async function handleLiveStep(key: JobLiveStatus) {
-    const coords = await getGPS();
-    await requestService.updateLiveStatus(agreement!.id, key, coords?.lat, coords?.lng);
-    refetch();
+    if (!agreement) return;
+    const agreementId = agreement.id;
+    const generation = ++liveGeneration.current;
     if (liveIntervalRef.current) clearInterval(liveIntervalRef.current);
-    if (key === "ON_THE_WAY") {
+    const isCurrent = () => liveGeneration.current === generation;
+    try {
+      const coords = await getGPS();
+      if (!isCurrent()) return;
+      await requestService.updateLiveStatus(agreementId, key, coords?.lat, coords?.lng);
+      if (!isCurrent()) return;
+      refetch();
+      if (key !== "ON_THE_WAY") return;
+      let busy = false;
       liveIntervalRef.current = setInterval(async () => {
-        const c = await getGPS();
-        if (c) await requestService.updateLiveStatus(agreement!.id, "ON_THE_WAY", c.lat, c.lng);
-      }, 30000);
+        if (!isCurrent() || busy) return;
+        busy = true;
+        try {
+          const fix = await getGPS();
+          if (fix && isCurrent()) await requestService.updateLiveStatus(agreementId, key, fix.lat, fix.lng);
+        } catch {
+          // A transient network error should not stop later updates.
+        } finally {
+          busy = false;
+        }
+      }, 30_000);
+    } catch {
+      if (isCurrent()) showToast("Couldn't update your status. Try again.");
     }
   }
 
   // ── Bottom action area ────────────────────────────────────────────────────
 
-  function ActionArea() {
+  function renderActionArea() {
     if (status === "COMPLETED") {
       return (
         <div className="col center" style={{ padding: "var(--space-md)", gap: 6, background: "var(--green-100)", borderTop: "1px solid var(--green-500)" }}>
@@ -862,7 +884,7 @@ export default function AgreementScreen() {
 
       {/* Bottom action bar */}
       <div style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}>
-        <ActionArea />
+        {renderActionArea()}
       </div>
 
       {payOpen && agreement && (

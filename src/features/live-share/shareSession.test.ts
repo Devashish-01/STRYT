@@ -30,7 +30,7 @@ vi.mock("@/lib/backgroundLocation", () => ({
   backgroundLocation: { start: mocks.bgStart, stop: mocks.bgStop },
 }));
 
-import { msUntilExpiry, shareToResume, watchShare, assumedExpiry } from "./shareSession";
+import { msUntilExpiry, restoredShareDecision, shareToResume, watchShare, assumedExpiry } from "./shareSession";
 
 const NOW = Date.parse("2026-09-18T10:00:00Z");
 const inMs = (ms: number) => new Date(NOW + ms).toISOString();
@@ -85,7 +85,7 @@ describe("on launch: which share to resume", () => {
   it("does not resume an expired share, and ends it on the server instead", async () => {
     mocks.myActiveShare.mockResolvedValue({ id: "ls_1", expiresAt: inMs(-3 * 24 * HOUR) });
     expect(await shareToResume()).toBeNull();
-    expect(mocks.stopShare).toHaveBeenCalledTimes(1);
+    expect(mocks.stopShare).toHaveBeenCalledWith("ls_1");
   });
 
   it("still does not resume it when ending it on the server fails", async () => {
@@ -104,25 +104,25 @@ describe("on launch: which share to resume", () => {
 describe("while sharing", () => {
   it("collects nothing for a share that has already expired", () => {
     const onExpired = vi.fn();
-    expect(watchShare(inMs(-1), { onExpired })).toBeNull();
+    expect(watchShare("share_test", inMs(-1), { onExpired })).toBeNull();
     expect(mocks.bgStart).not.toHaveBeenCalled();
   });
 
   it("sends each fix to the share before it expires", () => {
-    watchShare(inMs(HOUR), { onExpired: vi.fn() });
+    watchShare("share_test", inMs(HOUR), { onExpired: vi.fn() });
     mocks.onFix!({ lat: 19.07, lng: 72.87, accuracy: 5, heading: 90 });
     expect(mocks.updateShare).toHaveBeenCalledWith(19.07, 72.87, 5, 90);
   });
 
   it("skips a 0,0 fix rather than broadcasting the middle of the ocean", () => {
-    watchShare(inMs(HOUR), { onExpired: vi.fn() });
+    watchShare("share_test", inMs(HOUR), { onExpired: vi.fn() });
     mocks.onFix!({ lat: 0, lng: 0 });
     expect(mocks.updateShare).not.toHaveBeenCalled();
   });
 
   it("stops at expiry on the next fix, even if no timer ran (a backgrounded WebView)", () => {
     const onExpired = vi.fn();
-    watchShare(inMs(HOUR), { onExpired });
+    watchShare("share_test", inMs(HOUR), { onExpired });
     vi.setSystemTime(NOW + HOUR); // time passes; timers do not fire
     mocks.onFix!({ lat: 19.07, lng: 72.87 });
     expect(mocks.updateShare).not.toHaveBeenCalled();
@@ -133,7 +133,7 @@ describe("while sharing", () => {
 
   it("stops at expiry by timer when no fix arrives", () => {
     const onExpired = vi.fn();
-    watchShare(inMs(HOUR), { onExpired });
+    watchShare("share_test", inMs(HOUR), { onExpired });
     vi.advanceTimersByTime(HOUR - 1);
     expect(onExpired).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
@@ -144,7 +144,7 @@ describe("while sharing", () => {
 
   it("expires once, however many fixes arrive after it", () => {
     const onExpired = vi.fn();
-    watchShare(inMs(HOUR), { onExpired });
+    watchShare("share_test", inMs(HOUR), { onExpired });
     vi.setSystemTime(NOW + HOUR);
     mocks.onFix!({ lat: 19.07, lng: 72.87 });
     mocks.onFix!({ lat: 19.08, lng: 72.88 });
@@ -156,7 +156,7 @@ describe("while sharing", () => {
 
   it("after the user stops, neither a late fix nor the timer does anything", () => {
     const onExpired = vi.fn();
-    const w = watchShare(inMs(HOUR), { onExpired })!;
+    const w = watchShare("share_test", inMs(HOUR), { onExpired })!;
     w.stop();
     w.stop();
     mocks.onFix!({ lat: 19.07, lng: 72.87 });
@@ -170,14 +170,14 @@ describe("while sharing", () => {
   it("tells the caller when only foreground updates are possible", async () => {
     mocks.mode = "foreground";
     const onForegroundOnly = vi.fn();
-    watchShare(inMs(HOUR), { onExpired: vi.fn(), onForegroundOnly });
+    watchShare("share_test", inMs(HOUR), { onExpired: vi.fn(), onForegroundOnly });
     await vi.advanceTimersByTimeAsync(0);
     expect(onForegroundOnly).toHaveBeenCalledTimes(1);
   });
 
   it("a failed update is swallowed, not an unhandled rejection", async () => {
     mocks.updateShare.mockRejectedValue(new Error("offline"));
-    watchShare(inMs(HOUR), { onExpired: vi.fn() });
+    watchShare("share_test", inMs(HOUR), { onExpired: vi.fn() });
     mocks.onFix!({ lat: 19.07, lng: 72.87 });
     await vi.advanceTimersByTimeAsync(0);
     expect(mocks.updateShare).toHaveBeenCalledTimes(1);
@@ -185,12 +185,31 @@ describe("while sharing", () => {
 });
 
 describe("the provider uses this lifecycle", () => {
+  it.each([true, false])("honors restored-share consent (%s)", async (allowed) => {
+    const ask = vi.fn().mockResolvedValue(allowed);
+    expect(await restoredShareDecision(inMs(HOUR), () => true, ask)).toBe(allowed ? "resume" : "end");
+    expect(ask).toHaveBeenCalledOnce();
+  });
+
+  it("discards the old account's decision after sign-out during disclosure", async () => {
+    let current = true;
+    const decision = await restoredShareDecision(inMs(HOUR), () => current, async () => {
+      current = false;
+      return false;
+    });
+    expect(decision).toBe("discard");
+  });
+
+  it("ends a share whose expiry passed while consent was pending", async () => {
+    expect(await restoredShareDecision(inMs(-1), () => true, async () => true)).toBe("end");
+  });
   // The provider cannot be rendered in this node test environment, so pin the wiring instead: expiry is only
   // enforced if the provider goes through shareToResume/watchShare rather than starting the plugin itself.
   it("resumes through shareToResume and collects through watchShare", async () => {
     const { readFileSync } = await vi.importActual<typeof import("node:fs")>("node:fs");
     const src = readFileSync("src/features/live-share/LiveShareProvider.tsx", "utf8");
     expect(src).toMatch(/shareToResume\(\)/);
+    expect(src).toContain("restoredShareDecision(share.expiresAt, isCurrent, ensureBackgroundDisclosure)");
     expect(src).toMatch(/watchShare\(/);
     expect(src).not.toMatch(/backgroundLocation\.start\(/);
     expect(src).not.toMatch(/myActiveShareId/);

@@ -178,7 +178,9 @@ export const providerService = {
         verification_document_url: paths[0],
         verification_reason: null,
       })
-      .eq("id", id);
+      .eq("id", id)
+      .select("id")
+      .single();
     throwIfError(error);
     bustProviderGetCache(id);
     return { ok: true };

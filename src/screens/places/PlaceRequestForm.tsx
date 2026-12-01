@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppBar } from "@/components/common";
 import { Camera, Mountains, Trophy, Binoculars, MapPin, ChevronDown, X } from "@/components/Icons";
@@ -48,6 +48,7 @@ export default function PlaceRequestForm({ mode = "request", embedded = false, o
   const [lng, setLng] = useState<number | null>(user.lng || null);
   const [photo, setPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  useEffect(() => () => { if (photoPreview) URL.revokeObjectURL(photoPreview); }, [photoPreview]);
   const [submitting, setSubmitting] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [bestTimeToVisit, setBestTimeToVisit] = useState("");

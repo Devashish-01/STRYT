@@ -58,15 +58,14 @@ export function useCommerceSlice(showToast: (msg: string) => void) {
       // addToList() writes user_list_items against an id that actually exists
       // (otherwise the FK insert silently fails and the item is lost on refresh).
       const uid = await currentUserId();
-      let realId = "sl" + Math.random().toString(36).slice(2, 7);
-      if (uid) {
-        const { data } = await getSupabase()
-          .from("user_lists")
-          .insert({ user_id: uid, name, emoji })
-          .select("id")
-          .single();
-        if (data?.id) realId = data.id;
-      }
+      if (!uid) throw new Error("Sign in to create a list.");
+      const { data, error } = await getSupabase()
+        .from("user_lists")
+        .insert({ user_id: uid, name, emoji })
+        .select("id")
+        .single();
+      if (error || !data?.id) throw new Error("Couldn't create the list. Try again.");
+      const realId = data.id;
       setLists((p) => [...p, { id: realId, name, emoji, shared: false, items: [] }]);
       showToast(`Created "${name}"`);
       return realId;
@@ -75,24 +74,25 @@ export function useCommerceSlice(showToast: (msg: string) => void) {
   );
 
   const addToList = useCallback(
-    (listId: string, type: BookmarkTarget, id: string) => {
-      const already = lists.find((l) => l.id === listId)?.items.some((it) => it.type === type && it.id === id);
-      if (already) { showToast("Already in list"); return; }
-      setLists((p) =>
-        p.map((l) => (l.id === listId ? { ...l, items: [...l.items, { type, id }] } : l))
-      );
-      showToast("Added to list");
-      void (async () => {
+    async (listId: string, type: BookmarkTarget, id: string) => {
+      const already = lists.find((list) => list.id === listId)?.items.some((item) => item.type === type && item.id === id);
+      if (already) return true;
+      try {
         const { error } = await getSupabase()
           .from("user_list_items")
           .upsert({ list_id: listId, target_type: type, target_id: id }, { onConflict: "list_id,target_type,target_id" });
-        if (error) {
-          setLists((p) =>
-            p.map((l) => (l.id === listId ? { ...l, items: l.items.filter((it) => !(it.type === type && it.id === id)) } : l))
-          );
-          showToast("Couldn't add to list — try again");
-        }
-      })();
+        if (error) throw error;
+        setLists((previous) => previous.map((list) => (
+          list.id === listId && !list.items.some((item) => item.type === type && item.id === id)
+            ? { ...list, items: [...list.items, { type, id }] }
+            : list
+        )));
+        showToast("Added to list");
+        return true;
+      } catch {
+        showToast("Couldn’t add to list. Try again.");
+        return false;
+      }
     },
     [lists, showToast]
   );

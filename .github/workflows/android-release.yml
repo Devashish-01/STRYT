@@ -76,6 +76,14 @@ jobs:
           VITE_SENTRY_DSN=${{ secrets.VITE_SENTRY_DSN }}
           EOF
 
+      - name: Check required release configuration
+        run: |
+          node --env-file=.env --input-type=module <<'NODE'
+          for (const key of ['VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_APP_ID']) {
+            if (!process.env[key]?.trim()) throw new Error('Missing required setting ' + key);
+          }
+          NODE
+
       - name: Build Vite web app
         run: npm run build
 
@@ -110,28 +118,55 @@ jobs:
           echo "code=${{ github.run_number }}" >> $GITHUB_OUTPUT
           echo "name=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
 
-      - name: Build signed release APK
+      - name: Validate and build signed Android releases
         working-directory: android
+        env:
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION_CODE: ${{ steps.ver.outputs.code }}
+          VERSION_NAME: ${{ steps.ver.outputs.name }}
         run: |
+          test -s app/stryt-release.keystore
+          jq -e 'any(.client[]; .client_info.android_client_info.package_name == "in.stryt.app")' app/google-services.json >/dev/null
           chmod +x gradlew
-          ./gradlew assembleRelease --stacktrace \
-            -PstrytVersionCode=${{ steps.ver.outputs.code }} \
-            -PstrytVersionName=${{ steps.ver.outputs.name }} \
-            -Pandroid.injected.signing.store.file=$(pwd)/app/stryt-release.keystore \
-            -Pandroid.injected.signing.store.password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }} \
-            -Pandroid.injected.signing.key.alias=${{ secrets.ANDROID_KEY_ALIAS }} \
-            -Pandroid.injected.signing.key.password=${{ secrets.ANDROID_KEY_PASSWORD }}
+          ./gradlew :app:lintRelease :app:assembleRelease :app:bundleRelease --stacktrace \
+            "-PstrytVersionCode=$VERSION_CODE" "-PstrytVersionName=$VERSION_NAME" \
+            "-Pandroid.injected.signing.store.file=$PWD/app/stryt-release.keystore" \
+            "-Pandroid.injected.signing.store.password=${STORE_PASSWORD:?}" \
+            "-Pandroid.injected.signing.key.alias=${KEY_ALIAS:?}" \
+            "-Pandroid.injected.signing.key.password=${KEY_PASSWORD:?}"
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          unzip -tq "$bundle"
+          jarsigner -verify "$bundle"
+          keytool -printcert -jarfile "$bundle" | grep 'SHA256:' >/dev/null
 
-      - name: Build signed release AAB (Play Store bundle)
-        working-directory: android
+      - name: Verify packaged APK identity, signature and page alignment
+        env:
+          EXPECTED_CODE: ${{ steps.ver.outputs.code }}
         run: |
-          ./gradlew bundleRelease --stacktrace \
-            -PstrytVersionCode=${{ steps.ver.outputs.code }} \
-            -PstrytVersionName=${{ steps.ver.outputs.name }} \
-            -Pandroid.injected.signing.store.file=$(pwd)/app/stryt-release.keystore \
-            -Pandroid.injected.signing.store.password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }} \
-            -Pandroid.injected.signing.key.alias=${{ secrets.ANDROID_KEY_ALIAS }} \
-            -Pandroid.injected.signing.key.password=${{ secrets.ANDROID_KEY_PASSWORD }}
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          build_tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$build_tools/apksigner" verify "$apk"
+          "$build_tools/zipalign" -c -P 16 4 "$apk"
+          "$build_tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/stryt-badging.txt"
+          grep -F "package: name='in.stryt.app' versionCode='$EXPECTED_CODE'" "$RUNNER_TEMP/stryt-badging.txt"
+          python3 - <<'PY'
+          import pathlib, subprocess, tempfile, zipfile
+          from pathlib import PurePosixPath
+          bundle = 'android/app/build/outputs/bundle/release/app-release.aab'
+          with zipfile.ZipFile(bundle) as archive, tempfile.TemporaryDirectory() as work:
+              for name in archive.namelist():
+                  path = PurePosixPath(name)
+                  if path.suffix != '.so' or path.parent.name not in ('arm64-v8a', 'x86_64'):
+                      continue
+                  binary = pathlib.Path(work, 'library.so')
+                  binary.write_bytes(archive.read(name))
+                  headers = subprocess.check_output(['readelf', '-lW', binary], text=True)
+                  segments = [line.split() for line in headers.splitlines() if line.lstrip().startswith('LOAD ')]
+                  if not segments or any(int(segment[-1], 16) < 16384 for segment in segments):
+                      raise SystemExit(f'{name} needs 16 KB ELF alignment')
+          PY
 
       - name: Collect APK + AAB
         run: |

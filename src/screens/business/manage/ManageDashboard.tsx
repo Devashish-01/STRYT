@@ -1,3 +1,4 @@
+import { uploadService } from "@/services/core/uploadService";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -159,46 +160,17 @@ export default function ManageDashboard() {
     }
   }
 
-  async function acceptAndPack(item: AppointmentRecord) {
+  async function completeOrderAction(item: AppointmentRecord, action: "ACCEPT_AND_PACK" | "CONFIRM_AND_ACCEPT") {
     if (busyId) return;
     setBusyId(item.id);
     try {
-      if (item.fulfillmentType === "DELIVERY") {
-        await appointmentService.acceptWithEta(item.id, "30-45 min");
-      } else {
-        await appointmentService.updateStatus(item.id, "ACCEPTED");
-      }
-      try {
-        await deliveryService.markOrderReady(item.id);
-      } catch (err) {
-        console.warn("Could not mark order ready immediately", err);
-      }
-      showToast(t("mdash_accepted_packed_toast"));
+      await appointmentService.completeMerchantOrderAction(item.id, action, "30-45 min");
+      showToast(t(action === "ACCEPT_AND_PACK" ? "mdash_accepted_packed_toast" : "mdash_accepted_paid_toast"));
+    } catch (error) {
+      showToast(errorMessage(error, t("mdash_appointment_failed")));
+    } finally {
       refetchAppointments();
       refetchDeliveryMap();
-    } catch (e: any) {
-      showToast(errorMessage(e, t("mdash_appointment_failed")));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function acceptWithPayment(item: AppointmentRecord) {
-    if (busyId) return;
-    setBusyId(item.id);
-    try {
-      await appointmentService.confirmPayment(item.id);
-      if (item.fulfillmentType === "DELIVERY") {
-        await appointmentService.acceptWithEta(item.id, "30-45 min");
-      } else {
-        await appointmentService.updateStatus(item.id, "ACCEPTED");
-      }
-      showToast(t("mdash_accepted_paid_toast"));
-      refetchAppointments();
-      refetchDeliveryMap();
-    } catch (e: any) {
-      showToast(errorMessage(e, t("mdash_appointment_failed")));
-    } finally {
       setBusyId(null);
     }
   }
@@ -407,8 +379,8 @@ export default function ManageDashboard() {
                   busy={busyId === item.id}
                   packing={packingId === item.id}
                   onAccept={(ord) => updateAppointment(ord, "ACCEPTED")}
-                  onAcceptAndPack={acceptAndPack}
-                  onAcceptWithPayment={acceptWithPayment}
+                  onAcceptAndPack={(item) => completeOrderAction(item, "ACCEPT_AND_PACK")}
+                  onAcceptWithPayment={(item) => completeOrderAction(item, "CONFIRM_AND_ACCEPT")}
                   onDecline={(ord) => updateAppointment(ord, "REJECTED")}
                   onMarkPacked={markPacked}
                   onCompletePickup={(ord) => updateAppointment(ord, "COMPLETED")}
@@ -629,7 +601,7 @@ export default function ManageDashboard() {
             // this shop by definition — counter stand and payment QR apply.
             viewerManages: true,
             upiId: business?.upiId || undefined,
-            paymentQrUrl: localStorage.getItem(`stryt_upi_qr_${id}`) || undefined,
+            paymentQrUrl: uploadService.publicUrl(business?.upiQrPath),
             title: business?.name || "Business",
             subtitle: `${business?.subCategory || "Local business"} · ${business?.city || "STRYT"}`,
             image: business?.coverImage || "",

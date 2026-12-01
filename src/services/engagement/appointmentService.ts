@@ -4,12 +4,15 @@ import { notificationService } from "@/services/engagement/notificationService";
 import type { AppointmentRecord, AppointmentStatus, PaymentMethod, CancelledBy } from "@/types";
 import { errorCode, errorMessage } from "@/lib/errorMessage";
 import { linesFromRows } from "@/lib/orderLines";
-import { autoCompletesNow, isTerminalAppointment } from "@/lib/machines/appointment";
+import { isTerminalAppointment } from "@/lib/machines/appointment";
 import { isExcludedMarketplaceEntry, MARKETPLACE_UNAVAILABLE, RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
 import { businessService } from "@/services/marketplace/businessService";
 import { providerService } from "@/services/marketplace/providerService";
 
-const STORAGE_KEY = "stryt_appointments";
+try {
+  // Remove private booking data persisted by earlier versions.
+  globalThis.localStorage?.removeItem("stryt_appointments");
+} catch { /* Storage may be disabled. */ }
 
 async function requireBookingTarget(targetType: AppointmentRecord["targetType"], targetId: string) {
   if (!RESTRICTED_ANDROID_MARKETPLACE) return;
@@ -133,29 +136,6 @@ function toRpcItems(items: AppointmentRecord["items"] | undefined) {
   }));
 }
 
-function getLocalAppointments(): AppointmentRecord[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveLocalAppointments(list: AppointmentRecord[]) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-  } catch {}
-}
-
-function upsertLocal(record: AppointmentRecord) {
-  const list = getLocalAppointments();
-  const idx = list.findIndex((a) => a.id === record.id);
-  if (idx === -1) list.unshift(record);
-  else list[idx] = record;
-  saveLocalAppointments(list);
-}
-
 // Server-authoritative housekeeping: the DB does the PENDING→CANCELLED and
 // ACCEPTED→COMPLETED transitions atomically (sweep_my_appointments RPC), so
 // they no longer depend on a client firing an unmonitored write. Throttled so
@@ -190,31 +170,6 @@ const inFlightAppointmentLists = new Map<string, Promise<AppointmentRecord[]>>()
 // coalescing shape as listForCustomer above — see that comment for why this
 // can never serve stale data.
 const inFlightTargetLists = new Map<string, Promise<AppointmentRecord[]>>();
-
-// Local-only housekeeping for guest / mock-target records that never reached
-// the DB (so the server sweep can't touch them). Pure client-side patch, no
-// remote writes — those are the server's job now.
-function localHousekeeping(list: AppointmentRecord[]): AppointmentRecord[] {
-  const now = Date.now();
-  return list.map((apt) => {
-    const isPast = new Date(apt.scheduledForISO).getTime() <= now;
-    if (!isPast) return apt;
-    // A delivery order is finished by a rider handing it over, never by the clock (the server's sweep makes the same exception).
-    if (apt.fulfillmentType === "DELIVERY") return apt;
-    if (apt.status === "PENDING") {
-      const patched = { ...apt, status: "CANCELLED" as const, responseNote: "business not responded", cancelledBy: "SYSTEM" as const };
-      upsertLocal(patched);
-      return patched;
-    }
-    // Same grace as the server (20261015): the shop has 6 hours to mark it done or a no-show first.
-    if (autoCompletesNow(apt, now)) {
-      const patched = { ...apt, status: "COMPLETED" as const };
-      upsertLocal(patched);
-      return patched;
-    }
-    return apt;
-  });
-}
 
 /** Map a DB row (snake_case) to the AppointmentRecord shape used across the UI. */
 function rowToRecord(r: any): AppointmentRecord {
@@ -292,7 +247,6 @@ async function patchPaymentStatus(
       if (error) throw error;
       if (data) {
         const record = rowToRecord(data);
-        upsertLocal(record);
         return record;
       }
     } catch (e) {
@@ -307,14 +261,7 @@ async function patchPaymentStatus(
     }
   }
 
-  const list = getLocalAppointments();
-  const idx = list.findIndex((a) => a.id === id);
-  if (idx !== -1) {
-    list[idx] = { ...list[idx], paymentStatus: action === "CONFIRM" ? "PAID" : "REJECTED" };
-    saveLocalAppointments(list);
-    return list[idx];
-  }
-  return undefined;
+  throw new Error("Couldn’t confirm the payment update. Sign in and try again.");
 }
 
 export const appointmentService = {
@@ -372,13 +319,9 @@ export const appointmentService = {
           p_time_label: payload.timeLabel,
           p_notes: payload.notes ?? undefined,
           p_photo_url: payload.photoUrl ?? undefined,
-          p_package_id: payload.packageId ?? undefined,
-          p_package_name: payload.packageName ?? undefined,
-          p_package_price: payload.packagePrice ?? undefined,
         });
         if (error) throw error;
         const record = rowToRecord(data);
-        upsertLocal(record);
         return record;
       }
 
@@ -407,7 +350,6 @@ export const appointmentService = {
       } as any);
       if (error) throw error;
       const record = rowToRecord(data);
-      upsertLocal(record); // keep a local cache for instant reads
       // booking_created is emitted by the appointments trigger (20261009), which also sees queue joins and
       // bookings made from the business console.
       return record;
@@ -503,66 +445,49 @@ export const appointmentService = {
   },
 
   async listForCustomer(customerId: string): Promise<AppointmentRecord[]> {
-    const inFlight = inFlightAppointmentLists.get(customerId);
+    const uid = await currentUserId();
+    if (!uid || uid !== customerId) return [];
+    const inFlight = inFlightAppointmentLists.get(uid);
     if (inFlight) return inFlight;
-
     const promise = (async () => {
-      const uid = await currentUserId();
-      if (uid) {
-        try {
-          await sweepRemoteAppointments(); // DB does the stale-state transitions
-          const sb = getSupabase();
-          const { data, error } = await sb
-            .from("appointments")
-            .select(`*, ${ITEMS_EMBED}`)
-            .eq("customer_user_id", uid)
-            .order("created_at", { ascending: false });
-          if (error) throw error;
-          // Rows are already swept server-side — no client-side DB writes here.
-          return (data ?? []).map(rowToRecord);
-        } catch {
-          // Read-only fallback so the list still renders offline. Never writes,
-          // so it can't mask a failed mutation or diverge the DB.
-          return localHousekeeping(getLocalAppointments().filter((a) => a.customerId === customerId || !a.customerId));
-        }
-      }
-      return localHousekeeping(getLocalAppointments().filter((a) => a.customerId === customerId || !a.customerId));
-    })().then(visibleBookings);
-
-    inFlightAppointmentLists.set(customerId, promise);
+      await sweepRemoteAppointments();
+      const { data, error } = await getSupabase()
+        .from("appointments")
+        .select(`*, ${ITEMS_EMBED}`)
+        .eq("customer_user_id", uid)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return visibleBookings((data ?? []).map(rowToRecord));
+    })();
+    inFlightAppointmentLists.set(uid, promise);
     try {
       return await promise;
     } finally {
-      inFlightAppointmentLists.delete(customerId);
+      inFlightAppointmentLists.delete(uid);
     }
   },
 
   async listForTarget(targetId: string): Promise<AppointmentRecord[]> {
-    const inFlight = inFlightTargetLists.get(targetId);
+    const uid = await currentUserId();
+    if (!uid) return [];
+    const key = JSON.stringify([uid, targetId]);
+    const inFlight = inFlightTargetLists.get(key);
     if (inFlight) return inFlight;
-
     const promise = (async () => {
-      try {
-        await sweepRemoteAppointments(); // DB does the stale-state transitions
-        const sb = getSupabase();
-        const { data, error } = await sb
-          .from("appointments")
-          .select(`*, customer:users!customer_user_id(alias), ${ITEMS_EMBED}`)
-          .eq("target_id", targetId)
-          .order("created_at", { ascending: false });
-        if (error) throw error;
-        return (data ?? []).map(rowToRecord);
-      } catch {
-        return localHousekeeping(getLocalAppointments().filter((a) => a.targetId === targetId));
-      }
-      return localHousekeeping(getLocalAppointments().filter((a) => a.targetId === targetId));
-    })().then(visibleBookings);
-
-    inFlightTargetLists.set(targetId, promise);
+      await sweepRemoteAppointments();
+      const { data, error } = await getSupabase()
+        .from("appointments")
+        .select(`*, customer:users!customer_user_id(alias), ${ITEMS_EMBED}`)
+        .eq("target_id", targetId)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return visibleBookings((data ?? []).map(rowToRecord));
+    })();
+    inFlightTargetLists.set(key, promise);
     try {
       return await promise;
     } finally {
-      inFlightTargetLists.delete(targetId);
+      inFlightTargetLists.delete(key);
     }
   },
 
@@ -639,14 +564,35 @@ export const appointmentService = {
    * the seller to dispute a claim they never actually received; that's the
    * same one-sided-claim bug already fixed for agreement/deal payments.
    */
+  async quotePayment(id: string): Promise<number | null> {
+    const { data, error } = await getSupabase().rpc("quote_appointment_payment", { p_id: id });
+    if (error) throw new Error(error.message);
+    if (data === null) return null;
+    const amount = Number(data);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("Invalid payment amount.");
+    return amount;
+  },
+
+  async completeMerchantOrderAction(
+    id: string,
+    action: "ACCEPT_AND_PACK" | "CONFIRM_AND_ACCEPT",
+    etaText: string,
+  ): Promise<AppointmentRecord> {
+    const { data, error } = await getSupabase().rpc("complete_merchant_order_action", {
+      p_id: id,
+      p_action: action,
+      p_eta_text: etaText,
+    });
+    if (error || !data?.id) throw new Error(error?.message ?? "Couldn’t confirm the order update.");
+    return rowToRecord(data);
+  },
+
   async claimPayment(
     id: string,
     method: PaymentMethod,
     amount?: number | null,
     reference?: string | null,
   ): Promise<AppointmentRecord | undefined> {
-    const newStatus = "PENDING_CONFIRM" as const;
-
     const uid = await currentUserId();
     if (uid) {
       try {
@@ -660,7 +606,6 @@ export const appointmentService = {
         if (error) throw error;
         if (data) {
           const record = rowToRecord(data);
-          upsertLocal(record);
           return record;
         }
       } catch (e) {
@@ -668,20 +613,7 @@ export const appointmentService = {
       }
     }
 
-    const list = getLocalAppointments();
-    const idx = list.findIndex((a) => a.id === id);
-    if (idx !== -1) {
-      list[idx] = {
-        ...list[idx],
-        paymentMethod: method,
-        paymentStatus: newStatus,
-        paymentAmount: amount ?? list[idx].paymentAmount,
-        paymentReference: reference ?? list[idx].paymentReference,
-      };
-      saveLocalAppointments(list);
-      return list[idx];
-    }
-    return undefined;
+    throw new Error("Couldn’t confirm the payment claim. Sign in and try again.");
   },
 
   /**
@@ -701,7 +633,6 @@ export const appointmentService = {
     if (error) throw new Error(error.message || "Couldn't accept the booking. Please try again.");
     if (!data) return undefined;
     const record = rowToRecord(data);
-    upsertLocal(record);
     return record;
   },
 
@@ -732,7 +663,6 @@ export const appointmentService = {
     if (error) throw new Error(error.message || "Couldn't record the payment.");
     if (!data) return undefined;
     const record = rowToRecord(data);
-    upsertLocal(record);
     return record;
   },
 
@@ -754,7 +684,6 @@ export const appointmentService = {
     }
     if (!data) return undefined;
     const record = rowToRecord(data);
-    upsertLocal(record);
     return record;
   },
 
@@ -776,7 +705,7 @@ export const appointmentService = {
     id: string,
     status: AppointmentStatus,
     responseNote?: string,
-    cancelledBy?: CancelledBy,
+    _cancelledBy?: CancelledBy,
   ): Promise<AppointmentRecord | undefined> {
     // Real DB row for a signed-in user → update the shared table and surface
     // any failure. Only genuinely local (guest/mock) rows fall back to storage.
@@ -792,7 +721,6 @@ export const appointmentService = {
         if (error) throw error;
         if (data) {
           const record = rowToRecord(data);
-          upsertLocal(record);
           return record;
         }
       } catch (e) {
@@ -811,19 +739,7 @@ export const appointmentService = {
       }
     }
 
-    const list = getLocalAppointments();
-    const idx = list.findIndex((a) => a.id === id);
-    if (idx !== -1) {
-      list[idx] = {
-        ...list[idx],
-        status,
-        responseNote: responseNote !== undefined ? responseNote : list[idx].responseNote,
-        cancelledBy: status === "CANCELLED" && cancelledBy ? cancelledBy : list[idx].cancelledBy,
-      };
-      saveLocalAppointments(list);
-      return list[idx];
-    }
-    return undefined;
+    throw new Error("Couldn’t confirm the booking status. Sign in and try again.");
   },
 
   /**
@@ -872,7 +788,6 @@ export const appointmentService = {
       } as any);
       if (error) throw error;
       const record = rowToRecord(data);
-      upsertLocal(record);
       return record;
     } catch (err) {
       const msg: string = errorMessage(err, "");
@@ -930,7 +845,6 @@ export const appointmentService = {
       throw new Error(error.message || "Couldn't record the payment. Please try again.");
     }
     const record = rowToRecord(data);
-    upsertLocal(record);
     return record;
   },
 

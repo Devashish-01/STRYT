@@ -75,6 +75,7 @@ export function useFormDraft<T extends object>({
 }): UseFormDraftResult {
   const [restored, setRestored] = useState(false);
   const loadedKey = useRef<string | null>(null);
+  const clearedKey = useRef<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Read by the unmount flush, whose empty deps would otherwise close over the
   // very first render's values.
@@ -88,6 +89,7 @@ export function useFormDraft<T extends object>({
   onRestoreRef.current = onRestore;
 
   const write = useCallback((k: string, value: T) => {
+    if (clearedKey.current === k) return;
     const s = storage();
     if (!s) return;
     try {
@@ -144,12 +146,14 @@ export function useFormDraft<T extends object>({
     if (timer.current) clearTimeout(timer.current);
     const k = keyRef.current;
     if (!k) return;
+    clearedKey.current = k;
     const s = storage();
     try { s?.removeItem(k); } catch { /* ignore */ }
   }, []);
 
   const discard = useCallback(() => {
     clear();
+    clearedKey.current = null;
     setRestored(false);
   }, [clear]);
 

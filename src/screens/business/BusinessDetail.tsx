@@ -1,6 +1,7 @@
 import { termsFromBusiness } from "@/lib/deliveryTerms";
 import { useState, useEffect, type ReactNode } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
+import { useSmartBack } from "@/hooks/useSmartBack";
 import {
   ArrowLeft, Heart, Share2, Phone, Navigation, Clock,
   BadgeCheck, Star, Plus, Minus, MessageCircle, Flag,
@@ -57,14 +58,20 @@ type BusinessDetailProps = {
   footer?: ReactNode;
 };
 
-export default function BusinessDetail({ view = "public", ownerActions, toolbarActions, footer }: BusinessDetailProps) {
+export default function BusinessDetail(props: BusinessDetailProps) {
   const { id = "" } = useParams();
+  const { user } = useApp();
+  return <BusinessDetailContent key={JSON.stringify([user.id, id, props.view])} id={id} {...props} />;
+}
+
+function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActions, footer }: BusinessDetailProps & { id: string }) {
   const nav = useNavigate();
+  const goBack = useSmartBack();
   const {
     user,
     isBookmarked, toggleBookmark, showToast,
     isFollowing, toggleFollow, notifySubs, toggleNotify,
-    queuesJoined, joinQueue, isGuest, manageableBusinessIds,
+    isGuest, manageableBusinessIds,
   } = useApp();
   const { t, tf, lang } = useI18n();
   const ownerView = view === "owner";
@@ -77,7 +84,7 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
       <ArrowLeft size={21} />
     </Link>
   ) : !ownerView ? (
-    <button type="button" className="storefront-toolbar-icon" aria-label={t("back_word")} onClick={() => nav(-1)}>
+    <button type="button" className="storefront-toolbar-icon" aria-label={t("back_word")} onClick={goBack}>
       <ArrowLeft size={21} />
     </button>
   ) : null;
@@ -240,14 +247,11 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
   const saved = isBookmarked("BUSINESS", b.id);
   const following = isFollowing("BUSINESS", b.id);
   // Source of truth for "already in this queue" is the customer's live tokens
-  // from the DB (myQueueEntries), not the in-memory queuesJoined set — that set
-  // is wiped on reload/new session, which is exactly what let people re-join and
-  // pile up duplicate tokens. queuesJoined is kept only as an optimistic hint so
-  // the button flips instantly before the refetch lands.
+  // from the database so completing a visit makes Join available again.
   const activeQueueEntry = (myQueueEntries ?? []).find(
     (q) => q.businessId === b.id && (q.status === "WAITING" || q.status === "CALLED")
   );
-  const inQueue = view === "public" && (!!activeQueueEntry || queuesJoined.includes(b.id));
+  const inQueue = view === "public" && !!activeQueueEntry;
   const notifyKey = `OPENS:${b.id}`;
   const notifying = notifySubs.includes(notifyKey);
   const cartCount = Object.values(cart).reduce((a, c) => a + c, 0);
@@ -673,7 +677,7 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
                         try {
                           const label = partySize === 1 ? "1 person" : `${partySize} people`;
                           await businessService.joinQueueToken(b.id, safeName(user.name, "Customer"), label);
-                          joinQueue(b.id);
+                          showToast("You're in the queue — we’ll ping you");
                           setJoiningQueue(false);
                           setPartySize(1);
                           refetchMyQueues();

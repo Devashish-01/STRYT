@@ -164,16 +164,24 @@ export async function reconcileBookingActions(sb: ReturnType<typeof getSupabase>
 }
 
 export const notificationService = {
-  /** Newest first. `before` (an ISO timestamp) reads the page older than that, so the screen can go past the first
-   *  50 instead of burying everything older (NOTIF-5). */
-  async list(scope?: NotifScope, before?: string): Promise<AppNotification[]> {
+  /** Newest first, with a stable tie-breaker for equal timestamps. */
+  async list(scope?: NotifScope, before?: Pick<AppNotification, "createdAt" | "id">): Promise<AppNotification[]> {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) return [];
     let q = sb.from("notifications").select("*").eq("user_id", uid);
     q = applyScope(q, scope);
-    if (before) q = q.lt("created_at", before);
-    const { data, error } = await q.order("created_at", { ascending: false }).limit(NOTIFICATION_PAGE_SIZE);
+    if (before?.createdAt) {
+      const time = JSON.stringify(before.createdAt);
+      const id = JSON.stringify(before.id);
+      q = q.or(`created_at.lt.${time},and(created_at.eq.${time},id.lt.${id}),created_at.is.null`);
+    } else if (before) {
+      q = q.is("created_at", null).lt("id", before.id);
+    }
+    const { data, error } = await q
+      .order("created_at", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false })
+      .limit(NOTIFICATION_PAGE_SIZE);
     if (error) throw error;
     return reconcileBookingActions(sb, (data ?? []).map(toNotif));
   },

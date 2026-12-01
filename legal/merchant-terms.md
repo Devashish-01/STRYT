@@ -138,7 +138,7 @@ conduct lawfully under the Drugs and Cosmetics Act and your licence.
 
 11.2 A suspended Business/Provider may submit an **appeal** in-app, which STRYT reviews at its discretion with a note.
 
-11.3 You may delete your Business/Provider profile subject to the guardrails in Terms Section 38 (no active deals; no "held"-status payment records) and the [Data Retention Policy](data-retention-policy.md). On deletion, your listing content, catalogue/portfolio, stories, and KYC documents are deleted (or, where a hard delete isn't possible, the profile is anonymised and suspended).
+11.3 You may delete your Business/Provider profile subject to the guardrails in Terms Section 38 (no active deals) and the [Data Retention Policy](data-retention-policy.md). On deletion, your listing content, catalogue/portfolio, stories, and KYC documents are deleted (or, where a hard delete isn't possible, the profile is anonymised and suspended).
 
 ---
 

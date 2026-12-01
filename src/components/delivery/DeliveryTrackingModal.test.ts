@@ -10,7 +10,6 @@ vi.mock("@/lib/i18n", () => ({
 }));
 vi.mock("@/services/engagement/deliveryService", () => ({
   deliveryService: {
-    subscribeLivePosition: vi.fn(() => vi.fn()),
     myProgress: vi.fn(),
     createTrackingToken: vi.fn(),
   },
@@ -32,14 +31,7 @@ const sampleProgress: CustomerDeliveryProgress = {
   stopsBefore: 0,
   etaMinutes: 8,
   pickedUp: true,
-  agentLat: 19.076,
-  agentLng: 72.877,
-  agentHeading: 45,
-  storeLat: 19.07,
-  storeLng: 72.87,
   storeName: "Test Store",
-  destLat: 19.08,
-  destLng: 72.88,
   destAddress: "Customer Flat 402",
 };
 
@@ -56,7 +48,7 @@ describe("DeliveryTrackingModal", () => {
     expect(html).toBe("");
   });
 
-  it("renders live map and rider details when open and en route", () => {
+  it("renders rider details without a live map when open and en route", () => {
     const html = renderToStaticMarkup(
       createElement(DeliveryTrackingModal, {
         isOpen: true,
@@ -65,7 +57,7 @@ describe("DeliveryTrackingModal", () => {
         progress: sampleProgress,
       })
     );
-    expect(html).toContain("mock-live-map");
+    expect(html).not.toContain("mock-live-map");
     expect(html).toContain("Rajesh Kumar");
     expect(html).toContain("tel:9876543210");
   });

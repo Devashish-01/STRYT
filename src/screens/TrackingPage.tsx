@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { createClient } from "@supabase/supabase-js";
 import { SafeImg } from "@/components/common";
+import type { Database } from "@/types/database.types";
 import { config } from "@/config";
 import { JourneySteps } from "@/components/delivery/JourneySteps";
 import { JourneyRoad } from "@/components/delivery/JourneyRoad";
@@ -10,13 +11,42 @@ import { journeyFraction, milestoneIndex, stageCopy } from "@/lib/orderJourney";
 import { liveStatusToDeliveryStatus } from "@/lib/deliveryStatus";
 import { EVENTS, track } from "@/lib/analytics";
 import { useI18n } from "@/lib/i18n";
+import { publicTrackingPosition } from "@/lib/trackingLink";
 import DeliveryLiveMap from "@/components/delivery/DeliveryLiveMap";
 
-const anonSb = createClient(config.supabaseUrl, config.supabaseAnonKey, {
+const anonSb = createClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
   // This page is public and sessionless. Without these the second client shares the app's storage key and warns about
   // multiple GoTrue instances.
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
 });
+
+type TrackingRow = {
+  agreement_id: string;
+  live_status: string | null;
+  provider_name: string | null;
+  provider_avatar: string | null;
+  stops_before: number | null;
+  eta_minutes?: number | null;
+  is_delivery?: boolean | null;
+  provider_lat?: number | null;
+  provider_lng?: number | null;
+};
+
+// Project progress fields at the server so older RPCs cannot send a delivery location to this client.
+async function readPublicTracking(token: string) {
+  const request = () => anonSb.rpc("get_tracking", { p_token: token });
+  const fields = "agreement_id,live_status,provider_name,provider_avatar,stops_before";
+  const read = (columns: string) => request().select(columns).overrideTypes<TrackingRow[], { merge: false }>();
+  let result = await read(fields + ",eta_minutes,is_delivery");
+  if (result.error?.code === "42703") result = await read(fields);
+  const row = result.data?.[0];
+  if (result.error || !row || publicTrackingPosition(row).delivery) return result;
+  const coordinates = await request().select("provider_lat,provider_lng").is("stops_before", null)
+    .overrideTypes<Pick<TrackingRow, "provider_lat" | "provider_lng">[], { merge: false }>();
+  if (coordinates.error) return { data: null, error: coordinates.error };
+  const point = Array.isArray(coordinates.data) ? coordinates.data[0] : null;
+  return { data: [{ ...row, ...point }], error: null };
+}
 
 const STATUS_LABELS: Record<string, { emoji: string; key: string }> = {
   ASSIGNED:   { emoji: "📦", key: "dlv_pub_assigned" },
@@ -28,18 +58,13 @@ const STATUS_LABELS: Record<string, { emoji: string; key: string }> = {
   CANCELLED:  { emoji: "⚠️", key: "dlv_pub_cancelled" },
 };
 
-function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
-  const R = 6371;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+export default function TrackingPage() {
+  const { token } = useParams<{ token: string }>();
+  return <TrackingDetails key={token} token={token} />;
 }
 
-export default function TrackingPage() {
+function TrackingDetails({ token }: { token: string | undefined }) {
   const { t, tf } = useI18n();
-  const { token } = useParams<{ token: string }>();
 
   const [expired, setExpired] = useState(false);
   const [invalidLink, setInvalidLink] = useState(false);
@@ -49,21 +74,11 @@ export default function TrackingPage() {
   const [providerAvatar, setProviderAvatar] = useState("");
   const [providerLat, setProviderLat] = useState<number | null>(null);
   const [providerLng, setProviderLng] = useState<number | null>(null);
-  const [agentHeading, setAgentHeading] = useState<number | null>(null);
   const [liveStatus, setLiveStatus] = useState("ON_THE_WAY");
   const [agreementId, setAgreementId] = useState("");
-  const [eta, setEta] = useState("");
   const [etaMinutes, setEtaMinutes] = useState<number | null>(null);
   const [stopsBefore, setStopsBefore] = useState<number | null>(null);
-  const [destLat, setDestLat] = useState<number | null>(null);
-  const [destLng, setDestLng] = useState<number | null>(null);
-  const [storeLat, setStoreLat] = useState<number | null>(null);
-  const [storeLng, setStoreLng] = useState<number | null>(null);
-  const [storeName, setStoreName] = useState<string | null>(null);
   const [isDelivery, setIsDelivery] = useState(false);
-
-  const prevPos = useRef<{ lat: number; lng: number; at: number } | null>(null);
-  const speedKmh = useRef(18); // default estimated city speed
 
   // Initial data load
   const loadData = useCallback(async () => {
@@ -78,7 +93,7 @@ export default function TrackingPage() {
     setInvalidLink(false);
 
     try {
-      const { data, error } = await anonSb.rpc("get_tracking", { p_token: token });
+      const { data, error } = await readPublicTracking(token);
       if (error) {
         if (error.message?.includes("Failed to fetch") || error.message?.includes("NetworkError")) {
           setNetError(error.message || "Network error. Please check your connection.");
@@ -98,20 +113,15 @@ export default function TrackingPage() {
         return;
       }
       setAgreementId(row.agreement_id);
-      setProviderLat(row.provider_lat ?? null);
-      setProviderLng(row.provider_lng ?? null);
-      const deliveryMode = row.is_delivery === true || (row.stops_before !== null && row.stops_before !== undefined);
+      const position = publicTrackingPosition(row);
+      const deliveryMode = position.delivery;
       setIsDelivery(deliveryMode);
+      setProviderLat(position.lat);
+      setProviderLng(position.lng);
       setLiveStatus(row.live_status ?? (deliveryMode ? "ASSIGNED" : "ON_THE_WAY"));
       setProviderName(row.provider_name ?? (deliveryMode ? "Delivery Partner" : "Provider"));
       setProviderAvatar(row.provider_avatar ?? "");
       setStopsBefore(row.stops_before ?? null);
-      setDestLat(row.dest_lat ?? null);
-      setDestLng(row.dest_lng ?? null);
-      setStoreLat(row.store_lat ?? null);
-      setStoreLng(row.store_lng ?? null);
-      setStoreName(row.store_name ?? null);
-      setAgentHeading(row.agent_heading ?? null);
       setEtaMinutes(row.eta_minutes ?? null);
       setLoading(false);
     } catch (err: unknown) {
@@ -124,78 +134,37 @@ export default function TrackingPage() {
     void loadData();
   }, [loadData]);
 
-  // Real-time speed and ETA smoothing
-  useEffect(() => {
-    if (providerLat === null || providerLng === null) return;
-
-    const now = Date.now();
-    if (prevPos.current) {
-      const elapsedH = (now - prevPos.current.at) / 3_600_000;
-      const movedKm = haversineKm(prevPos.current.lat, prevPos.current.lng, providerLat, providerLng);
-      if (elapsedH > 0 && movedKm > 0.01) {
-        const instantSpeed = movedKm / elapsedH;
-        speedKmh.current = speedKmh.current * 0.7 + Math.min(instantSpeed, 50) * 0.3;
-      }
-    }
-    prevPos.current = { lat: providerLat, lng: providerLng, at: now };
-
-    if (liveStatus === "DONE" || liveStatus === "DELIVERED") {
-      setEta("Order Delivered");
-    } else if (liveStatus === "ARRIVED") {
-      setEta("Arrived at Doorstep");
-    } else if (etaMinutes != null) {
-      setEta(etaMinutes <= 1 ? "Arriving now" : `~${etaMinutes} min away`);
-    } else if (destLat != null && destLng != null) {
-      const remainingKm = haversineKm(providerLat, providerLng, destLat, destLng);
-      const minutes = Math.max(1, Math.round((remainingKm / Math.max(5, speedKmh.current)) * 60));
-      setEta(remainingKm < 0.15 ? "Arriving now" : `~${minutes} min away`);
-    } else {
-      setEta("On the way");
-    }
-  }, [providerLat, providerLng, liveStatus, destLat, destLng, etaMinutes]);
-
   const finished = liveStatus === "DONE" || liveStatus === "DELIVERED" || liveStatus === "CANCELLED";
-
-  // Realtime WebSocket broadcast subscription (<200ms coordinates)
-  useEffect(() => {
-    if (!agreementId || finished) return;
-    const ch = anonSb
-      .channel(`delivery_track:${agreementId}`)
-      .on("broadcast", { event: "pos" }, (msg: any) => {
-        if (msg?.payload?.lat != null && msg?.payload?.lng != null) {
-          setProviderLat(msg.payload.lat);
-          setProviderLng(msg.payload.lng);
-          if (msg.payload.heading != null) setAgentHeading(msg.payload.heading);
-        }
-      })
-      .subscribe();
-
-    return () => {
-      void anonSb.removeChannel(ch);
-    };
-  }, [agreementId, finished]);
 
   // Live polling (fast 6-second ticks for active tracking fallback)
   useEffect(() => {
-    if (!agreementId || !token || finished) return;
+    if (!agreementId || !token || finished || expired) return;
+    let active = true;
+    let pending = false;
     const poll = setInterval(async () => {
+      if (pending) return;
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      pending = true;
       let row: any;
       try {
-        const { data } = await anonSb.rpc("get_tracking", { p_token: token });
+        const { data, error } = await readPublicTracking(token);
+        if (error) return;
         row = Array.isArray(data) ? data[0] : data;
       } catch {
         return; // offline: keep current state and retry next tick
+      } finally {
+        pending = false;
       }
-      if (!row) return;
-      if (row.provider_lat != null) setProviderLat(row.provider_lat);
-      if (row.provider_lng != null) setProviderLng(row.provider_lng);
-      if (row.agent_heading != null) setAgentHeading(row.agent_heading);
-      if (row.eta_minutes != null) setEtaMinutes(row.eta_minutes);
-      if (row.store_lat != null) setStoreLat(row.store_lat);
-      if (row.store_lng != null) setStoreLng(row.store_lng);
-      if (row.dest_lat != null) setDestLat(row.dest_lat);
-      if (row.dest_lng != null) setDestLng(row.dest_lng);
+      if (!active) return;
+      if (!row) {
+        setExpired(true);
+        return;
+      }
+      const position = publicTrackingPosition(row);
+      setIsDelivery(position.delivery);
+      setProviderLat(position.lat);
+      setProviderLng(position.lng);
+      setEtaMinutes(row.eta_minutes ?? null);
       if (row.live_status) {
         setLiveStatus(row.live_status);
       } else if (row.stops_before !== null && row.stops_before !== undefined) {
@@ -203,8 +172,8 @@ export default function TrackingPage() {
       }
       if (row.stops_before != null) setStopsBefore(row.stops_before);
     }, 6000);
-    return () => clearInterval(poll);
-  }, [agreementId, token, finished]);
+    return () => { active = false; clearInterval(poll); };
+  }, [agreementId, token, finished, expired]);
 
   if (loading) {
     return (
@@ -261,6 +230,7 @@ export default function TrackingPage() {
   const stage = ds === "DELIVERED" ? "delivered" : ds === "EN_ROUTE" || ds === "ARRIVED" ? "on_the_way" : "assigned";
   const copy = stageCopy(stage, ds === "ARRIVED");
   const delivered = stage === "delivered";
+  const eta = finished || ds === "ARRIVED" ? "" : etaMinutes == null ? "" : etaMinutes <= 1 ? "Arriving now" : "~" + etaMinutes + " min away";
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100vh", overflow: "hidden", background: "var(--surface)" }}>
@@ -287,24 +257,17 @@ export default function TrackingPage() {
       </div>
 
       {/* Main Interactive Live Map */}
-      <div style={{ flex: 1, position: "relative" }}>
+      {!isDelivery && <div style={{ flex: 1, position: "relative" }}>
         <DeliveryLiveMap
           riderLat={providerLat}
           riderLng={providerLng}
-          riderHeading={agentHeading}
           riderName={providerName}
-          storeLat={storeLat}
-          storeLng={storeLng}
-          storeName={storeName}
-          destLat={destLat}
-          destLng={destLng}
-          destAddress="Delivery Address"
           status={liveStatus}
           etaMinutes={etaMinutes}
           bottomSheetOffsetPx={200}
           interactive={true}
         />
-      </div>
+      </div>}
 
       {/* Bottom Tracking Card Drawer */}
       <div style={{ background: "var(--surface)", borderTop: "1px solid var(--line)", padding: "14px 16px", flexShrink: 0, boxShadow: "0 -4px 16px rgba(0,0,0,0.06)", zIndex: 10 }}>

@@ -158,7 +158,10 @@ export default function Notifications() {
   const [filter, setFilter] = useState<FilterKey>(urlFilter);
   useEffect(() => { setFilter(urlFilter); }, [urlFilter]);
   const scope = scopeOfFilter(filter);
-  const scopeKey = filter;
+  const scopeKey = JSON.stringify([user.id, filter]);
+  const scopeGeneration = useRef(0);
+  const currentScope = useRef(scopeKey);
+  currentScope.current = scopeKey;
   const chips = useMemo(() => {
     if (options.length < 2) return []; // only the personal side — nothing to filter between
     const list: { key: FilterKey; label: string }[] = [
@@ -229,13 +232,34 @@ export default function Notifications() {
   // sticky; entries are dropped once the server agrees.
   const locallyReadRef = useRef<Set<string>>(new Set());
 
+  const firstPage = useRef<AppNotification[]>([]);
+  const pagingStarted = useRef(false);
   useEffect(() => {
+    firstPage.current = [];
+    pagingStarted.current = false;
+    locallyReadRef.current.clear();
+    setItems([]);
     setOlder([]);
+    setLoadingOlder(false);
     setNoMoreOlder(false);
+    return () => { scopeGeneration.current += 1; };
   }, [scopeKey]);
 
   useEffect(() => {
     if (!data) return;
+    const boundary = data[data.length - 1];
+    if (pagingStarted.current && data.length === NOTIFICATION_PAGE_SIZE && boundary) {
+      const pushedOut = firstPage.current.filter((n) => {
+        if (!boundary.createdAt) return !n.createdAt && n.id < boundary.id;
+        return !n.createdAt || n.createdAt < boundary.createdAt ||
+          (n.createdAt === boundary.createdAt && n.id < boundary.id);
+      });
+      if (pushedOut.length) setOlder((p) => {
+        const ids = new Set(p.map((n) => n.id));
+        return [...pushedOut.filter((n) => !ids.has(n.id)), ...p];
+      });
+    }
+    firstPage.current = data;
     setItems(
       data.map((n) => {
         if (n.isRead) {
@@ -261,20 +285,24 @@ export default function Notifications() {
     const oldest = visible[visible.length - 1];
     if (!oldest || loadingOlder) return;
     setLoadingOlder(true);
+    pagingStarted.current = true;
+    const generation = scopeGeneration.current;
+    const isCurrent = () => generation === scopeGeneration.current && currentScope.current === scopeKey;
     try {
-      const page = await notificationService.list(scope, oldest.createdAt);
+      const page = await notificationService.list(scope, oldest);
+      if (!isCurrent()) return;
       if (page.length < NOTIFICATION_PAGE_SIZE) setNoMoreOlder(true);
       setOlder((p) => {
         const seen = new Set([...p, ...items].map((n) => n.id));
         return [...p, ...page.filter((n) => !seen.has(n.id))];
       });
     } catch {
-      showToast(t("couldnt_load"));
+      if (isCurrent()) showToast(t("couldnt_load"));
     } finally {
-      setLoadingOlder(false);
+      if (isCurrent()) setLoadingOlder(false);
     }
   }
-  const hasUnread = items.some((n) => !n.isRead);
+  const hasUnread = visible.some((n) => !n.isRead);
 
   function open(n: AppNotification) {
     track(EVENTS.NOTIFICATION_OPENED, { notification_type: n.type, is_push: false });
@@ -282,11 +310,13 @@ export default function Notifications() {
       invalidateBadges();
       locallyReadRef.current.add(n.id);
       setItems((p) => p.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)));
+      setOlder((p) => p.map((x) => (x.id === n.id ? { ...x, isRead: true } : x)));
       notificationService.markRead(n.id).catch(() => {
         // Persisting failed — undo the optimistic read rather than leave the
         // row looking read forever against a server that still says unread.
         locallyReadRef.current.delete(n.id);
         setItems((p) => p.map((x) => (x.id === n.id ? { ...x, isRead: false } : x)));
+        setOlder((p) => p.map((x) => (x.id === n.id ? { ...x, isRead: false } : x)));
         refetch();
         showToast("Couldn't mark as read — try again");
       });
@@ -377,9 +407,13 @@ export default function Notifications() {
                 const unreadIds = visible.filter((n) => !n.isRead).map((n) => n.id);
                 unreadIds.forEach((id) => locallyReadRef.current.add(id));
                 setItems((p) => p.map((n) => ({ ...n, isRead: true })));
+                setOlder((p) => p.map((n) => ({ ...n, isRead: true })));
                 invalidateBadges();
                 notificationService.markAllRead(scope).catch(() => {
+                  if (currentScope.current !== scopeKey) return;
+                  const unread = new Set(unreadIds);
                   unreadIds.forEach((id) => locallyReadRef.current.delete(id));
+                  setOlder((p) => p.map((n) => unread.has(n.id) ? { ...n, isRead: false } : n));
                   refetch();
                   showToast("Couldn't mark all as read — try again");
                 });
