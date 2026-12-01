@@ -29,3 +29,4 @@ export function useI18n() { return useContext(I18nContext); }
 export const LANG_LABELS: Record<Lang, string> = { en: "English", hi: "हिन्दी", mr: "मराठी" };
 /** English strings, for the few places that need the canonical term regardless of the display language. */
 export { en as englishStrings };
+export type { I18nKey } from "./i18n/en";

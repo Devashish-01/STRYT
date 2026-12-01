@@ -38,7 +38,7 @@ export const COMMUNITY_TYPES: readonly CommunityTypeMeta[] = [
     emoji: "💬",
     tone: "purple",
     hint: "Get recommendations for a place or service",
-    titlePlaceholder: "e.g. Reliable dentist near KP?",
+    titlePlaceholder: "e.g. Reliable electrician near KP?",
     bodyPlaceholder: "What are you looking for? Budget, timing, area…",
     resolvable: false,
   },

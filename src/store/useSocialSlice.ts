@@ -7,14 +7,7 @@ import type { BookmarkKey, FollowKey } from "./sliceTypes";
 
 export function useSocialSlice(showToast: (msg: string) => void) {
   const [bookmarks, setBookmarks] = useState<BookmarkKey[]>([]);
-  const [follows, setFollows] = useState<FollowKey[]>(() => {
-    try {
-      const s = localStorage.getItem("stryt_follows");
-      return s ? JSON.parse(s) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [follows, setFollows] = useState<FollowKey[]>([]);
   // Which stories this device has watched. Kept across launches (a ring that goes bright again every time the
   // app opens is a bug, not a feature); trimmed to the newest few hundred in lib/stories.ts.
   const [viewedStories, setViewedStories] = useState<string[]>(() => loadSeen());
@@ -25,6 +18,18 @@ export function useSocialSlice(showToast: (msg: string) => void) {
   const [endorsed, setEndorsed] = useState<string[]>([]);
   const [vouched, setVouched] = useState<string[]>([]);
   const [notifySubs, setNotifySubs] = useState<string[]>([]);
+
+  const resetSocialState = useCallback(() => {
+    setBookmarks([]);
+    setFollows([]);
+    setMeToos([]);
+    setLikes([]);
+    setVotes({});
+    setEndorsed([]);
+    setVouched([]);
+    setNotifySubs([]);
+    try { localStorage.removeItem("stryt_follows"); } catch {}
+  }, []);
 
   const toggleBookmark = useCallback(
     (type: BookmarkTarget, id: string) => {
@@ -66,9 +71,6 @@ export function useSocialSlice(showToast: (msg: string) => void) {
         ? follows.filter((f) => !(f.type.toUpperCase() === normType && f.id === id))
         : [...follows, { type: normType, id }];
       setFollows(updated);
-      try {
-        localStorage.setItem("stryt_follows", JSON.stringify(updated));
-      } catch {}
       showToast(exists ? "Unfollowed" : name ? `Following ${name}` : "Following");
       void (async () => {
         const uid = await currentUserId();
@@ -76,17 +78,30 @@ export function useSocialSlice(showToast: (msg: string) => void) {
         const sb = getSupabase();
         try {
           // Delete both uppercase and lowercase DB entries to ensure clean state
-          await sb.from("follows").delete().eq("follower_user_id", uid).in("target_type", [normType, normType.toLowerCase()]).eq("target_id", id);
+          const { error: delError } = await sb
+            .from("follows")
+            .delete()
+            .eq("follower_user_id", uid)
+            .in("target_type", [normType, normType.toLowerCase()])
+            .eq("target_id", id);
+          if (delError) throw delError;
           if (!exists) {
             const { error } = await sb.from("follows").insert({ follower_user_id: uid, target_type: normType, target_id: id });
             if (error) {
-              try {
-                await sb.from("follows").insert({ follower_user_id: uid, target_type: normType.toLowerCase(), target_id: id });
-              } catch {}
+              const { error: fallbackError } = await sb
+                .from("follows")
+                .insert({ follower_user_id: uid, target_type: normType.toLowerCase(), target_id: id });
+              if (fallbackError) throw fallbackError;
             }
           }
         } catch (err) {
           console.warn("toggleFollow DB sync:", err);
+          setFollows((prev) =>
+            exists
+              ? (prev.some((f) => f.type.toUpperCase() === normType && f.id === id) ? prev : [...prev, { type: normType, id }])
+              : prev.filter((f) => !(f.type.toUpperCase() === normType && f.id === id))
+          );
+          showToast("Couldn't update — try again");
         }
       })();
     },
@@ -192,5 +207,6 @@ export function useSocialSlice(showToast: (msg: string) => void) {
     endorsed, setEndorsed, toggleEndorse,
     vouched, setVouched, toggleVouch,
     notifySubs, toggleNotify,
+    resetSocialState,
   };
 }

@@ -15,7 +15,7 @@ const cat = (id: string, children: Category[] = []): Category => ({
 
 const TREE: Category[] = [
   cat("c-food", [cat("c-food-rest"), cat("c-food-cafe")]),
-  cat("c-health", [cat("c-health-gp"), cat("c-health-chem")]),
+  cat("c-home", [cat("c-home-plumb"), cat("c-home-elec")]),
   cat("c-pets", [cat("c-pets-shop")]),
 ];
 
@@ -27,7 +27,7 @@ const biz = (id: string, categoryId: string) => ({ id, categoryId });
 describe("buildParentMap", () => {
   it("maps leaves to their top-level ancestor", () => {
     expect(PARENTS["c-food-rest"]).toBe("c-food");
-    expect(PARENTS["c-health-chem"]).toBe("c-health");
+    expect(PARENTS["c-home-elec"]).toBe("c-home");
   });
 
   it("maps a top-level id to itself, so a parent-filed listing still matches", () => {
@@ -46,7 +46,7 @@ describe("buildParentMap", () => {
 
 describe("rankByInterests", () => {
   const items = [
-    biz("1", "c-health-gp"),
+    biz("1", "c-home-plumb"),
     biz("2", "c-food-rest"),
     biz("3", "c-pets-shop"),
     biz("4", "c-food-cafe"),

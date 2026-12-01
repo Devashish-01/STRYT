@@ -46,7 +46,7 @@ const ME: DraftIdentity = { type: "user", id: "u1" };
 const MY_SHOP: DraftIdentity = { type: "business", id: "b1" };
 
 function withText(over: Partial<CommunityDraft> = {}): CommunityDraft {
-  return emptyDraft({ type: "RECOMMENDATION", title: "Reliable dentist near KP?", ...over });
+  return emptyDraft({ type: "RECOMMENDATION", title: "Reliable electrician near KP?", ...over });
 }
 
 describe("draft identity keying", () => {

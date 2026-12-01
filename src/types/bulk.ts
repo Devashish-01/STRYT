@@ -12,14 +12,12 @@ import type { PaymentStatus } from "./console";
 
 export type FulfillmentType =
   | "ON_SITE_CAMP"
-  | "CLINIC_VISIT"
   | "STORE_PICKUP"
   | "CENTRAL_DROP"
   | "DOORSTEP";
 
 export const FULFILLMENT_LABELS: Record<FulfillmentType, string> = {
   ON_SITE_CAMP: "On-site camp / drive",
-  CLINIC_VISIT: "Visit clinic or store",
   STORE_PICKUP: "In-store pickup",
   CENTRAL_DROP: "Central society drop-off",
   DOORSTEP: "Doorstep delivery",

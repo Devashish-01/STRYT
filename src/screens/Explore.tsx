@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Search, Map, MessageSquare, ChevronDown, ArrowLeft } from "@/components/Icons";
+import { Search, Map, MessageSquare, ChevronDown, ArrowLeft, X } from "@/components/Icons";
 import { catalogService, discoveryService, userService } from "@/services";
 import { useQuery } from "@/hooks/useApi";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
@@ -16,30 +16,27 @@ import SortMenu from "@/components/SortMenu";
 import { useI18n } from "@/lib/i18n";
 import { useSmartBack } from "@/hooks/useSmartBack";
 import { haptics } from "@/lib/haptics";
+import { categoryMatchIds, findCategoryNode } from "@/lib/categoryTree";
+import { nextWidenRadius } from "@/lib/widenRadius";
+import { clampRadiusForViewer } from "@/lib/guestMode";
+import {
+  countActiveExploreFilters,
+  filterBusinesses,
+  filterProviders,
+  mergeExploreItems,
+  type ExploreSort as Sort,
+  type ExploreTab as Tab,
+} from "@/lib/exploreFilter";
 import type { Business, Provider } from "@/types";
 
-type Tab = "all" | "business" | "provider" | "requests";
-type Sort = "nearby" | "rating" | "new";
+const EXPLORE_MAX_RADIUS_KM = 50;
 
 function tabFromParam(v: string | null): Tab {
   return v === "business" || v === "provider" || v === "requests" ? v : "all";
 }
 
-type ExploreItem =
-  | { kind: "business"; data: Business }
-  | { kind: "provider"; data: Provider };
-
-// The All tab shows both entity types in one scroll — when ranked by
-// distance (the "nearby" sort) they should read as one blended list, not a
-// block of every provider followed by a block of every business. Only
-// applies when sort === "nearby": rating/new have their own ordering that a
-// hardcoded distance sort would silently override.
-function mergeByDistance(businesses: Business[], providers: Provider[]): ExploreItem[] {
-  const items: ExploreItem[] = [
-    ...businesses.map((b): ExploreItem => ({ kind: "business", data: b })),
-    ...providers.map((p): ExploreItem => ({ kind: "provider", data: p })),
-  ];
-  return items.sort((a, b) => (a.data.distanceKm ?? Infinity) - (b.data.distanceKm ?? Infinity));
+function sortFromParam(v: string | null): Sort {
+  return v === "rating" || v === "new" ? v : "nearby";
 }
 
 // The address search input + results dropdown was duplicated near-verbatim
@@ -120,45 +117,70 @@ function LocationSearchBox({
 
 export default function Explore() {
   const nav = useNavigate();
-  const [searchParams] = useSearchParams();
-  const { area, user, refreshUser, showToast, chatUnread } = useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { area, user, refreshUser, showToast, chatUnread, isGuest } = useApp();
   const { t, tf } = useI18n();
   const goBack = useSmartBack("/home");
-  // ?tab=requests lands straight on the Requests tab — the deep link Profile's
-  // "My requests" tile, AskCompose's post-submit redirect, and the
-  // Neighborhood Today digest signal all use now that request browsing no
-  // longer has its own screen. Same lazy-initializer pattern CommunityHub
-  // uses for its own ?view=deals.
+
   const [tab, setTab] = useState<Tab>(() => tabFromParam(searchParams.get("tab")));
   const [cat, setCat] = useState<string | null>(() => searchParams.get("cat"));
+  const [sub, setSub] = useState<string | null>(() => searchParams.get("sub"));
+  const [sort, setSort] = useState<Sort>(() => sortFromParam(searchParams.get("sort")));
+  const [openNow, setOpenNow] = useState<boolean>(() => searchParams.get("open") === "1");
+  const [deliveryOnly, setDeliveryOnly] = useState<boolean>(() => searchParams.get("del") === "1");
+  const [verifiedOnly, setVerifiedOnly] = useState<boolean>(() => searchParams.get("ver") === "1");
 
-  // Re-sync whenever the URL's ?cat=/?tab= actually change (e.g. navigating to
-  // /explore?cat=Y while already mounted on /explore) — searchParams only
-  // gets a new reference on real navigation, never on local state changes
-  // from the chips/tabs below, so this can't fight a tap.
+  // Re-sync when URL search params change externally (e.g. deep-link navigation
+  // to /explore?cat=Y while already mounted).
   useEffect(() => {
-    const fromUrl = searchParams.get("cat");
-    if (fromUrl !== cat) setCat(fromUrl);
-    const tabFromUrl = tabFromParam(searchParams.get("tab"));
-    if (tabFromUrl !== tab) setTab(tabFromUrl);
+    const nextTab = tabFromParam(searchParams.get("tab"));
+    const nextCat = searchParams.get("cat");
+    const nextSub = searchParams.get("sub");
+    const nextSort = sortFromParam(searchParams.get("sort"));
+    const nextOpen = searchParams.get("open") === "1";
+    const nextDel = searchParams.get("del") === "1";
+    const nextVer = searchParams.get("ver") === "1";
+    if (nextTab !== tab) setTab(nextTab);
+    if (nextCat !== cat) setCat(nextCat);
+    if (nextSub !== sub) setSub(nextSub);
+    if (nextSort !== sort) setSort(nextSort);
+    if (nextOpen !== openNow) setOpenNow(nextOpen);
+    if (nextDel !== deliveryOnly) setDeliveryOnly(nextDel);
+    if (nextVer !== verifiedOnly) setVerifiedOnly(nextVer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
-  const [sort, setSort] = useState<Sort>("nearby");
-  
+
+  // Persist local filter state into URL search params (replace: true) so
+  // navigating into a listing and returning preserves filters cleanly.
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (tab !== "all") next.set("tab", tab);
+    if (cat) next.set("cat", cat);
+    if (cat && sub) next.set("sub", sub);
+    if (sort !== "nearby") next.set("sort", sort);
+    if (openNow) next.set("open", "1");
+    if (deliveryOnly && tab !== "provider" && tab !== "requests") next.set("del", "1");
+    if (verifiedOnly) next.set("ver", "1");
+    if (next.toString() !== searchParams.toString()) {
+      setSearchParams(next, { replace: true });
+    }
+  }, [tab, cat, sub, sort, openNow, deliveryOnly, verifiedOnly, searchParams, setSearchParams]);
+
   const [radius, setRadius] = useState(() => {
     const saved = localStorage.getItem("settings_radius");
-    return saved ? parseFloat(saved) : (user.notificationRadiusKm || 5);
+    const initial = saved ? parseFloat(saved) : (user.notificationRadiusKm || 5);
+    const bounded = Number.isFinite(initial) && initial > 0 ? Math.min(initial, EXPLORE_MAX_RADIUS_KM) : 5;
+    return clampRadiusForViewer(bounded) ?? bounded;
   });
 
+  // Browse radius only — keep in localStorage so widening Explore does not
+  // silently mutate the user's notificationRadiusKm setting.
   useEffect(() => {
     localStorage.setItem("settings_radius", String(radius));
-    if (user.id && radius !== user.notificationRadiusKm) {
-      void userService.update({ notificationRadiusKm: radius }).catch(() => {
-        showToast(t("explore_radius_save_failed"));
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [radius, user.id, user.notificationRadiusKm]);
+  }, [radius]);
+
+  const effectiveRadius = clampRadiusForViewer(radius) ?? radius;
+  const radiusLabel = effectiveRadius === 0.5 ? "500m" : `${effectiveRadius} km`;
 
   const [locQuery, setLocQuery] = useState("");
   // The address box is one tap away from the "Near …" line instead of always taking a row of the header.
@@ -204,28 +226,34 @@ export default function Explore() {
   // the key would let either screen's fetch silently overwrite the other's
   // cache entry.
   const { data: categories } = useQuery(() => catalogService.getCategories(), [], "cat_tree:explore");
+  const catTree = useMemo(() => categories ?? [], [categories]);
+  const selectedParentNode = useMemo(() => (cat ? findCategoryNode(catTree, cat) : undefined), [catTree, cat]);
+  const activeCatId = sub ?? cat;
+  const matchIds = useMemo(() => categoryMatchIds(catTree, activeCatId), [catTree, activeCatId]);
+  const matchKey = matchIds?.join(",") ?? "all";
+
   const exploreGeoKey = `${(user.lat ?? 0).toFixed(2)}:${(user.lng ?? 0).toFixed(2)}`;
   const { data: bizPage, loading: bizLoading, error: bizError, refetch: refetchBiz } = useQuery(
     () => discoveryService.businesses({
-      category: cat ?? undefined,
+      categoryIds: matchIds,
       sort,
-      radius,
+      radius: effectiveRadius,
       lat: user.lat || undefined,
       lng: user.lng || undefined,
     }),
-    [cat, sort, radius, user.lat, user.lng],
-    `explore:biz:${cat ?? "all"}:${sort}:${radius}:${exploreGeoKey}`
+    [matchKey, sort, effectiveRadius, user.lat, user.lng],
+    `explore:biz:${matchKey}:${sort}:${effectiveRadius}:${exploreGeoKey}`
   );
   const { data: provPage, loading: provLoading, error: provError, refetch: refetchProv } = useQuery(
     () => discoveryService.providers({
-      category: cat ?? undefined,
+      categoryIds: matchIds,
       sort,
-      radius,
+      radius: effectiveRadius,
       lat: user.lat || undefined,
       lng: user.lng || undefined,
     }),
-    [cat, sort, radius, user.lat, user.lng],
-    `explore:prov:${cat ?? "all"}:${sort}:${radius}:${exploreGeoKey}`
+    [matchKey, sort, effectiveRadius, user.lat, user.lng],
+    `explore:prov:${matchKey}:${sort}:${effectiveRadius}:${exploreGeoKey}`
   );
 
   const { containerRef, pullDistance, refreshing, threshold } = usePullToRefresh<HTMLDivElement>(async () => {
@@ -259,7 +287,7 @@ export default function Explore() {
     if (!bizCursor || loadingMoreBiz) return;
     setLoadingMoreBiz(true);
     try {
-      const next = await discoveryService.businesses({ category: cat ?? undefined, sort, radius, lat: user.lat || undefined, lng: user.lng || undefined, cursor: bizCursor });
+      const next = await discoveryService.businesses({ categoryIds: matchIds, sort, radius: effectiveRadius, lat: user.lat || undefined, lng: user.lng || undefined, cursor: bizCursor });
       setExtraBiz((prev) => [...prev, ...next.data]);
       setBizCursor(next.page?.next_cursor ?? null);
       setBizHasMore(next.page?.has_more ?? false);
@@ -273,7 +301,7 @@ export default function Explore() {
     if (!provCursor || loadingMoreProv) return;
     setLoadingMoreProv(true);
     try {
-      const next = await discoveryService.providers({ category: cat ?? undefined, sort, radius, lat: user.lat || undefined, lng: user.lng || undefined, cursor: provCursor });
+      const next = await discoveryService.providers({ categoryIds: matchIds, sort, radius: effectiveRadius, lat: user.lat || undefined, lng: user.lng || undefined, cursor: provCursor });
       setExtraProv((prev) => [...prev, ...next.data]);
       setProvCursor(next.page?.next_cursor ?? null);
       setProvHasMore(next.page?.has_more ?? false);
@@ -284,23 +312,50 @@ export default function Explore() {
     }
   }
 
-  const biz = [...(bizPage?.data ?? []), ...extraBiz];
-  const prov = [...(provPage?.data ?? []), ...extraProv];
-  const catTree = categories ?? [];
-  // requestService.feed()'s category filter matches on category NAME, not
-  // id, so the selected id needs resolving through the same tree — but it IS
-  // the same taxonomy: AskCompose sets a request's categoryName from this
-  // exact catalog tree when the poster picks a category, so the lookup below
-  // is an exact match, not an approximation.
-  const selectedCategoryName = cat ? catTree.find((c) => c.id === cat)?.name ?? null : null;
+  const rawBiz = [...(bizPage?.data ?? []), ...extraBiz];
+  const rawProv = [...(provPage?.data ?? []), ...extraProv];
+  const quickFilters = {
+    openNow,
+    deliveryOnly: deliveryOnly && tab !== "provider" && tab !== "requests",
+    verifiedOnly,
+  };
+  const biz = filterBusinesses(rawBiz, quickFilters);
+  const prov = filterProviders(rawProv, quickFilters);
+  const selectedCategoryName = activeCatId ? findCategoryNode(catTree, activeCatId)?.name ?? null : null;
   const loading = bizLoading || provLoading;
+  const initialLoading = loading && !bizPage && !provPage;
 
   const showBiz = tab === "all" || tab === "business";
   const showProv = tab === "all" || tab === "provider";
-  const empty = (showBiz ? biz.length : 0) + (showProv ? prov.length : 0) === 0;
+  const totalVisibleCount = (showBiz ? biz.length : 0) + (showProv ? prov.length : 0);
+  const empty = !loading && totalVisibleCount === 0;
   const canLoadMoreBiz = showBiz && bizHasMore;
   const canLoadMoreProv = showProv && provHasMore;
   const loadingMore = loadingMoreBiz || loadingMoreProv;
+  const activeFiltersCount = countActiveExploreFilters(cat, sub, quickFilters);
+  const rawWiden = !isGuest ? nextWidenRadius(effectiveRadius) : null;
+  const widenKm = rawWiden && rawWiden <= EXPLORE_MAX_RADIUS_KM ? rawWiden : null;
+
+  function resetAllFilters() {
+    haptics.selection();
+    setCat(null);
+    setSub(null);
+    setOpenNow(false);
+    setDeliveryOnly(false);
+    setVerifiedOnly(false);
+  }
+
+  function selectCategory(nextCat: string | null) {
+    haptics.selection();
+    if (nextCat === null || cat === nextCat) {
+      setCat(null);
+      setSub(null);
+    } else {
+      setCat(nextCat);
+      setSub(null);
+    }
+  }
+
   // Only load-more-appended cards get the row-enter animation — the initial
   // page already animates in via each card's own unconditional fade-up, so
   // re-wrapping those too would double-animate them on every re-render.
@@ -339,20 +394,43 @@ export default function Explore() {
               whatever's already selected — Requests included, it's passed
               this same selection as a prop (see selectedCategoryName below). */}
           <div className="filter-section">
-            <label className="filter-label">{t("explore_categories")}</label>
+            <div className="row between center-v" style={{ marginBottom: 6 }}>
+              <label className="filter-label" style={{ marginBottom: 0 }}>{t("explore_categories")}</label>
+              {activeFiltersCount > 0 && (
+                <button type="button" className="tiny semi" style={{ border: "none", background: "none", color: "var(--brand-700)", cursor: "pointer", padding: 0 }} onClick={resetAllFilters}>
+                  {t("explore_clear_filters")}
+                </button>
+              )}
+            </div>
             <div className="desktop-categories-list">
-              <button className={`category-item-btn ${!cat ? "active" : ""}`} onClick={() => { haptics.selection(); setCat(null); }}>
+              <button className={`category-item-btn ${!cat ? "active" : ""}`} onClick={() => selectCategory(null)}>
                 <span>{t("explore_show_all")}</span>
               </button>
               {catTree.map((c) => (
-                <button
-                  key={c.id}
-                  className={`category-item-btn ${cat === c.id ? "active" : ""}`}
-                  onClick={() => { haptics.selection(); setCat(cat === c.id ? null : c.id); }}
-                >
-                  <span style={{ marginRight: 6 }}>{c.icon}</span>
-                  <span>{c.name}</span>
-                </button>
+                <div key={c.id} className="col" style={{ gap: 4 }}>
+                  <button
+                    className={`category-item-btn ${cat === c.id ? "active" : ""}`}
+                    onClick={() => selectCategory(c.id)}
+                  >
+                    <span style={{ marginRight: 6 }}>{c.icon}</span>
+                    <span>{c.name}</span>
+                  </button>
+                  {cat === c.id && (c.children?.length ?? 0) > 0 && (
+                    <div className="row wrap gap-6" style={{ paddingLeft: 12, paddingBottom: 4 }}>
+                      {c.children!.map((child) => (
+                        <button
+                          key={child.id}
+                          type="button"
+                          className={`chip ${sub === child.id ? "active" : ""}`}
+                          style={{ fontSize: 11.5, padding: "4px 10px", minHeight: 28 }}
+                          onClick={() => { haptics.selection(); setSub(sub === child.id ? null : child.id); }}
+                        >
+                          {child.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               ))}
               {/* The full category browser (/categories) is a real, working
                   screen that had ZERO links pointing at it anywhere in the app
@@ -369,11 +447,14 @@ export default function Explore() {
           <div className="filter-section">
             <label className="filter-label">{t("explore_search_radius")}</label>
             <RadiusDropdown
-              value={radius}
+              value={effectiveRadius}
               onChange={setRadius}
               accentColor="var(--brand-600)"
               label={t("explore_search_radius")}
               align="left"
+              maxKm={EXPLORE_MAX_RADIUS_KM}
+              isGuest={isGuest}
+              onSignIn={() => nav("/auth/phone")}
             />
           </div>
 
@@ -393,6 +474,25 @@ export default function Explore() {
               ))}
             </div>
           </div>
+
+          {tab !== "requests" && (
+            <div className="filter-section">
+              <label className="filter-label">{t("explore_filters")}</label>
+              <div className="row wrap gap-6">
+                <button type="button" className={`chip ${openNow ? "active" : ""}`} onClick={() => { haptics.selection(); setOpenNow((v) => !v); }}>
+                  {t("open_now")}
+                </button>
+                {tab !== "provider" && (
+                  <button type="button" className={`chip ${deliveryOnly ? "active" : ""}`} onClick={() => { haptics.selection(); setDeliveryOnly((v) => !v); }}>
+                    {t("explore_filter_delivery")}
+                  </button>
+                )}
+                <button type="button" className={`chip ${verifiedOnly ? "active" : ""}`} onClick={() => { haptics.selection(); setVerifiedOnly((v) => !v); }}>
+                  {t("explore_filter_verified")}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Sort applies to businesses/providers only — Requests has no
               sort concept of its own, rendered inline by RequestsFeedPanel. */}
@@ -448,29 +548,72 @@ export default function Explore() {
               </div>
             )}
 
-            {/* Category + radius, above the tab row — universal filters (the
-                same choice regardless of which tab you're then looking at
-                results through), not something that resets or varies per
-                tab. Requests included: it's passed this same selection as a
-                prop (see selectedCategoryName in the render below). */}
+            {/* Primary filter strip: Radius + quick filters + categories */}
             <div className="explore-chip-row" style={{ margin: "0 -16px 4px", padding: "0 16px" }}>
-              <div className="hscroll" style={{ padding: 0, margin: 0, scrollPaddingInline: 0 }}>
+              <div className="hscroll" style={{ padding: "2px 28px 4px 0", margin: 0, scrollPaddingInline: 0 }}>
                 <div style={{ flexShrink: 0 }}>
                   <RadiusDropdown
-                    value={radius}
+                    value={effectiveRadius}
                     onChange={setRadius}
                     accentColor="var(--brand-600)"
                     label={t("explore_radius_label")}
+                    align="left"
+                    maxKm={EXPLORE_MAX_RADIUS_KM}
+                    isGuest={isGuest}
+                    onSignIn={() => nav("/auth/phone")}
                   />
                 </div>
-                <button className={`chip ${!cat ? "active" : ""}`} onClick={() => { haptics.selection(); setCat(null); }}>{t("explore_tab_all")}</button>
+                {tab !== "requests" && (
+                  <>
+                    <button type="button" className={`chip ${openNow ? "active" : ""}`} onClick={() => { haptics.selection(); setOpenNow((v) => !v); }}>
+                      {t("open_now")}
+                    </button>
+                    {tab !== "provider" && (
+                      <button type="button" className={`chip ${deliveryOnly ? "active" : ""}`} onClick={() => { haptics.selection(); setDeliveryOnly((v) => !v); }}>
+                        {t("explore_filter_delivery")}
+                      </button>
+                    )}
+                    <button type="button" className={`chip ${verifiedOnly ? "active" : ""}`} onClick={() => { haptics.selection(); setVerifiedOnly((v) => !v); }}>
+                      {t("explore_filter_verified")}
+                    </button>
+                  </>
+                )}
+                <button type="button" className={`chip ${!cat ? "active" : ""}`} onClick={() => selectCategory(null)}>
+                  {t("all_categories")}
+                </button>
                 {catTree.map((c) => (
-                  <button key={c.id} className={`chip ${cat === c.id ? "active" : ""}`} onClick={() => { haptics.selection(); setCat(cat === c.id ? null : c.id); }}>
+                  <button key={c.id} type="button" className={`chip ${cat === c.id ? "active" : ""}`} onClick={() => selectCategory(c.id)}>
                     {c.icon} {c.name.split(" ")[0]}
                   </button>
                 ))}
               </div>
             </div>
+
+            {selectedParentNode && (selectedParentNode.children?.length ?? 0) > 0 && tab !== "requests" && (
+              <div className="explore-chip-row" style={{ margin: "0 -16px 4px", padding: "0 16px" }}>
+                <div className="hscroll" style={{ padding: "2px 28px 4px 0", margin: 0, scrollPaddingInline: 0 }}>
+                  <button
+                    type="button"
+                    className={`chip ${!sub ? "active" : ""}`}
+                    style={{ fontSize: 12, padding: "5px 11px", minHeight: 30 }}
+                    onClick={() => { haptics.selection(); setSub(null); }}
+                  >
+                    {tf("explore_subcat_all", { name: selectedParentNode.name.split(" ")[0] })}
+                  </button>
+                  {selectedParentNode.children!.map((child) => (
+                    <button
+                      key={child.id}
+                      type="button"
+                      className={`chip ${sub === child.id ? "active" : ""}`}
+                      style={{ fontSize: 12, padding: "5px 11px", minHeight: 30 }}
+                      onClick={() => { haptics.selection(); setSub(sub === child.id ? null : child.id); }}
+                    >
+                      {child.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="row" style={{ borderBottom: "1px solid var(--line)", margin: "0 -16px", padding: "0 16px" }}>
               {([["all", t("explore_tab_all")], ["business", t("explore_tab_businesses")], ["provider", t("explore_tab_providers")], ["requests", t("explore_tab_requests")]] as [Tab, string][]).map(([tabKey, label]) => (
@@ -494,54 +637,88 @@ export default function Explore() {
 
           <div ref={containerRef} className="explore-listings-scroll">
             <PullToRefreshIndicator pullDistance={pullDistance} refreshing={refreshing} threshold={threshold} />
-            {/* Sort (mobile only) — category+radius already live in the header,
-                above the tab row; sort is a "how to order within what's
-                already selected" concern, so it stays down here next to the
-                results it orders. Hidden on Requests, which has no sort
-                concept of its own. */}
             {tab !== "requests" && (
               <div className="mobile-only page-pad" style={{ paddingTop: 2, paddingBottom: 2 }}>
                 <div className="explore-sort-row">
                   <span className="explore-sort-label">{t("sort_label")}</span>
                   <SortMenu value={sort} onChange={setSort} />
                 </div>
+                <div className="row between center-v" style={{ paddingBottom: 8 }}>
+                  <span className="tiny muted">
+                    {loading ? t("explore_searching") : tf("explore_results_within", { count: totalVisibleCount, radius: radiusLabel })}
+                  </span>
+                  {activeFiltersCount > 0 && (
+                    <button
+                      type="button"
+                      className="row gap-4 center-v tiny semi"
+                      style={{ border: "none", background: "none", color: "var(--brand-700)", cursor: "pointer", padding: 0 }}
+                      onClick={resetAllFilters}
+                    >
+                      <X size={12} />
+                      <span>{t("explore_clear_filters")}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
             {tab === "requests" ? (
-              <RequestsFeedPanel categoryName={selectedCategoryName} radius={radius} />
+              <RequestsFeedPanel categoryName={selectedCategoryName} radius={effectiveRadius} />
             ) : (
               <>
                 {/* Results Grid Title & Count */}
                 <div className="listings-grid-header desktop-only">
                   <h2>{tab === "all" ? t("explore_title_all") : tab === "business" ? t("explore_title_business") : t("explore_title_provider")}</h2>
                   <span className="results-count muted small">
-                    {loading ? t("explore_searching") : tf("explore_matches_found", { count: (showBiz ? biz.length : 0) + (showProv ? prov.length : 0) })}
+                    {loading ? t("explore_searching") : tf("explore_matches_found", { count: totalVisibleCount })}
                   </span>
                 </div>
 
+                {loading && !initialLoading && (
+                  <div className="explore-refresh-bar" aria-hidden="true" />
+                )}
+
                 {/* Results */}
-                {loading ? (
+                {initialLoading ? (
                   <ExploreSkeleton tab={tab} />
                 ) : (bizError || provError) ? (
                   <ErrorView error={(bizError || provError)!} onRetry={() => { refetchBiz(); refetchProv(); }} />
                 ) : (
-                  <div className="col gap-14 listings-cards-grid">
+                  <div
+                    className="col gap-14 listings-cards-grid"
+                    style={loading ? { opacity: 0.62, transition: "opacity 0.15s ease" } : undefined}
+                  >
                     {empty && (
                       <EmptyState
                         illustration={<NoResultsIllustration />}
                         emoji="🔍"
                         title={t("explore_empty_title")}
                         text={t("explore_empty_text")}
-                        action={<button className="btn btn-ghost btn-sm" onClick={() => { setCat(null); setRadius(15); }}>{t("explore_reset_filters")}</button>}
+                        action={
+                          <div className="row wrap gap-8" style={{ justifyContent: "center" }}>
+                            {widenKm && (
+                              <button
+                                className="btn btn-primary btn-sm"
+                                onClick={() => { haptics.selection(); setRadius(widenKm); }}
+                              >
+                                {tf("widen_to_n_km", { n: widenKm })}
+                              </button>
+                            )}
+                            {activeFiltersCount > 0 && (
+                              <button className="btn btn-ghost btn-sm" onClick={resetAllFilters}>
+                                {t("explore_reset_filters")}
+                              </button>
+                            )}
+                          </div>
+                        }
                       />
                     )}
-                    {showBiz && showProv && sort === "nearby" ? (
-                      mergeByDistance(biz, prov).map((item, idx) =>
+                    {showBiz && showProv ? (
+                      mergeExploreItems(biz, prov, sort).map((item, idx) =>
                         item.kind === "business" ? (
-                          <BusinessCardWide key={item.data.id} b={item.data} style={{ animationDelay: `${idx * 35}ms` }} entranceClass={extraBizIds.has(item.data.id) ? "queue-row-enter" : "fade-up"} />
+                          <BusinessCardWide key={`b:${item.data.id}`} b={item.data} style={{ animationDelay: `${idx * 35}ms` }} entranceClass={extraBizIds.has(item.data.id) ? "queue-row-enter" : "fade-up"} />
                         ) : (
-                          <ProviderCard key={item.data.id} p={item.data} style={{ animationDelay: `${idx * 35}ms` }} entranceClass={extraProvIds.has(item.data.id) ? "queue-row-enter" : "fade-up"} />
+                          <ProviderCard key={`p:${item.data.id}`} p={item.data} style={{ animationDelay: `${idx * 35}ms` }} entranceClass={extraProvIds.has(item.data.id) ? "queue-row-enter" : "fade-up"} />
                         )
                       )
                     ) : (

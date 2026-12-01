@@ -126,7 +126,7 @@ test.describe("community loop", () => {
     await expect(page.locator(".flair-chip")).toBeVisible();
     await expect(page.locator(".flair-tile")).toHaveCount(0);
 
-    const title = `${UNIQUE} good dentist?`;
+    const title = `${UNIQUE} good electrician?`;
     await page.locator("#compose-title").fill(title);
 
     // Every composer control must be named too — this screen is almost entirely

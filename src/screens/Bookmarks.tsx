@@ -1,25 +1,38 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppBar, EmptyState, SafeImg } from "@/components/common";
 import { useApp } from "@/store";
-import { businessService, providerService, requestService, userService } from "@/services";
+import { requestService } from "@/services";
 import { communityService } from "@/services/engagement/communityService";
 import { useQuery } from "@/hooks/useApi";
+import { useResolvedFollows } from "@/hooks/useResolvedFollows";
 import { BusinessCardWide, ProviderCard, RequestCard, CommunityCard } from "@/components/cards";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ListSkeleton, ErrorView } from "@/components/states";
 import { UserCheck, Star } from "@/components/Icons";
-import type { Business, Provider, RequestPost } from "@/types";
+import { aliasName } from "@/lib/publicName";
+import { parseBookmarksTab, type BookmarksTab as Tab } from "@/lib/resolvedFollows";
+import type { RequestPost } from "@/types";
 import { useI18n } from "@/lib/i18n";
-
-type Tab = "BUSINESS" | "PROVIDER" | "REQUEST" | "POST" | "FOLLOWING";
 
 export default function Bookmarks() {
   const { bookmarks, follows, user, toggleFollow } = useApp();
   const { t } = useI18n();
   const nav = useNavigate();
-  const [searchParams] = useSearchParams();
-  const initialTab = (searchParams.get("tab")?.toUpperCase() as Tab) ?? "BUSINESS";
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => parseBookmarksTab(searchParams.get("tab")));
+
+  useEffect(() => {
+    const next = parseBookmarksTab(searchParams.get("tab"));
+    setTab((prev) => (prev === next ? prev : next));
+  }, [searchParams]);
+
+  function handleTabChange(nextTab: Tab) {
+    setTab(nextTab);
+    const next = new URLSearchParams(searchParams);
+    if (nextTab === "BUSINESS") next.delete("tab");
+    else next.set("tab", nextTab.toLowerCase());
+    setSearchParams(next, { replace: true });
+  }
 
   // Fetched by ID, not from the generic "nearby" discovery feed filtered
   // client-side — that feed is capped (DEFAULT_LIMIT=20) and radius-scoped,
@@ -27,51 +40,45 @@ export default function Bookmarks() {
   // closed, since feed() only returns OPEN/AGREED) silently vanished from
   // this screen even though the bookmark itself was untouched. Fetching by
   // ID means "saved" always shows what's actually saved.
-  const bizIds = Array.from(new Set([
-    ...bookmarks.filter((m) => m.type.toUpperCase() === "BUSINESS").map((m) => m.id),
-    ...follows.filter((f) => f.type.toUpperCase() === "BUSINESS").map((f) => f.id),
-  ]));
-  const provIds = Array.from(new Set([
-    ...bookmarks.filter((m) => m.type.toUpperCase() === "PROVIDER").map((m) => m.id),
-    ...follows.filter((f) => f.type.toUpperCase() === "PROVIDER").map((f) => f.id),
-  ]));
-  const reqIds = Array.from(new Set(bookmarks.filter((m) => m.type.toUpperCase() === "REQUEST").map((m) => m.id)));
-  const followUserKeys = follows.filter((f) => f.type.toUpperCase() === "USER");
+  const savedBizIds = bookmarks.filter((m) => m.type.toUpperCase() === "BUSINESS").map((m) => m.id);
+  const savedProvIds = bookmarks.filter((m) => m.type.toUpperCase() === "PROVIDER").map((m) => m.id);
+  const reqIds = Array.from(new Set(bookmarks.filter((m) => m.type.toUpperCase() === "REQUEST").map((m) => m.id))).sort();
 
-  const { data: bizData, loading: bizLoading, error: bizError, refetch: refetchBiz } = useQuery(async () => {
-    if (bizIds.length === 0) return [];
-    return businessService.byIds(bizIds);
-  }, [bizIds.join(",")], `bookmarks:biz-by-id:${user.id}:${bizIds.join(",")}`);
+  const {
+    allBusinesses: allBiz,
+    allProviders: allProv,
+    followBusinesses: followBiz,
+    followProviders: followProv,
+    followUsers,
+    followingCount,
+    bizLoading,
+    provLoading,
+    usersLoading,
+    bizError,
+    provError,
+    usersError,
+    refetchBiz,
+    refetchProv,
+    refetchUsers,
+  } = useResolvedFollows({
+    userId: user.id,
+    follows,
+    extraBizIds: savedBizIds,
+    extraProvIds: savedProvIds,
+  });
 
-  const { data: provData, loading: provLoading, error: provError, refetch: refetchProv } = useQuery(async () => {
-    if (provIds.length === 0) return [];
-    return providerService.byIds(provIds);
-  }, [provIds.join(",")], `bookmarks:prov-by-id:${user.id}:${provIds.join(",")}`);
-
+  const reqKey = reqIds.join(",");
   const { data: reqData, loading: reqLoading, error: reqError, refetch: refetchReq } = useQuery(async () => {
     if (reqIds.length === 0) return [];
     const rows = await Promise.all(reqIds.map((id) => requestService.get(id)));
     return rows.filter((r): r is RequestPost => !!r);
-  }, [reqIds.join(",")], `bookmarks:req-by-id:${user.id}:${reqIds.join(",")}`);
+  }, [reqKey], `bookmarks:req-by-id:${user.id}:${reqKey}`);
 
-  const { data: usersData, loading: usersLoading, error: usersError, refetch: refetchUsers } = useQuery(async () => {
-    if (followUserKeys.length === 0) return [];
-    const profiles = await Promise.all(
-      followUserKeys.map((k) => userService.publicProfile(k.id))
-    );
-    return profiles.filter(Boolean);
-  }, [followUserKeys.length], `bookmarks:followed-users:${user.id}:${followUserKeys.length}`);
-
-  const allBiz = bizData ?? [];
-  const allProv = provData ?? [];
   const allReq = reqData ?? [];
-  const followUsers = usersData ?? [];
 
   const savedBiz = allBiz.filter((b) => bookmarks.some((m) => m.type.toUpperCase() === "BUSINESS" && m.id === b.id));
   const savedProv = allProv.filter((p) => bookmarks.some((m) => m.type.toUpperCase() === "PROVIDER" && m.id === p.id));
   const savedReq = allReq.filter((r) => bookmarks.some((m) => m.type.toUpperCase() === "REQUEST" && m.id === r.id));
-  const followBiz = allBiz.filter((b) => follows.some((f) => f.type.toUpperCase() === "BUSINESS" && f.id === b.id));
-  const followProv = allProv.filter((p) => follows.some((f) => f.type.toUpperCase() === "PROVIDER" && f.id === p.id));
 
   // Saved posts were write-only until now: toggleSave() persisted into
   // post_saves and communityService.savedPosts() was fully built, but had zero
@@ -90,7 +97,7 @@ export default function Bookmarks() {
     PROVIDER: savedProv.length,
     REQUEST: savedReq.length,
     POST: savedPosts.length,
-    FOLLOWING: followBiz.length + followProv.length + followUsers.length,
+    FOLLOWING: followingCount,
   };
 
 
@@ -112,7 +119,7 @@ export default function Bookmarks() {
         ).map(([tabKey, label]) => (
           <button
             key={tabKey}
-            onClick={() => setTab(tabKey)}
+            onClick={() => handleTabChange(tabKey)}
             className="semi"
             style={{
               flex: 1,
@@ -192,7 +199,10 @@ export default function Bookmarks() {
             />
           ) : counts.FOLLOWING > 0 ? (
             <>
-              {followUsers.map((u: any) => (
+              {followUsers.map((u) => {
+                const label = aliasName(u);
+                const areaLabel = u.showCityPublicly && u.area ? u.area : t("member_word");
+                return (
                 <div
                   key={u.id}
                   className="card row space-between center-v"
@@ -211,7 +221,7 @@ export default function Bookmarks() {
                       flex: 1,
                       minWidth: 0,
                     }}
-                    aria-label={`View ${u.name}'s profile`}
+                    aria-label={`View ${label}'s profile`}
                   >
                     <SafeImg
                       src={u.avatar}
@@ -219,16 +229,21 @@ export default function Bookmarks() {
                       style={{ width: 48, height: 48, borderRadius: "50%", objectFit: "cover", flexShrink: 0 }}
                     />
                     <div style={{ minWidth: 0 }}>
-                      <div className="bold small ellipsis">{u.name}</div>
+                      <div className="bold small ellipsis">{label}</div>
                       <div className="tiny muted row gap-4 center-v" style={{ marginTop: 2 }}>
-                        <Star size={11} fill="var(--amber-500)" stroke="none" /> {u.ratingAvg} • 📍 {u.area || t("member_word")}
+                        {u.showRatingPublicly && (
+                          <>
+                            <Star size={11} fill="var(--amber-500)" stroke="none" /> {u.ratingAvg} •{" "}
+                          </>
+                        )}
+                        📍 {areaLabel}
                       </div>
                     </div>
                   </button>
                   <button
                     type="button"
                     className="btn btn-sm row gap-4 center"
-                    onClick={() => toggleFollow("USER", u.id, u.name)}
+                    onClick={() => toggleFollow("USER", u.id, label)}
                     style={{
                       borderRadius: 999,
                       padding: "6px 12px",
@@ -243,7 +258,8 @@ export default function Bookmarks() {
                     <UserCheck size={14} /> {t("following")}
                   </button>
                 </div>
-              ))}
+                );
+              })}
               {followProv.map((p) => (
                 <ProviderCard key={p.id} p={p} />
               ))}

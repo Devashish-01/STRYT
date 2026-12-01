@@ -14,7 +14,7 @@ export default function BottomNav() {
   const loc = useLocation();
   const [sheet, setSheet] = useState(false);
   const { t } = useI18n();
-  const { isGuest } = useApp();
+  const { isGuest, user } = useApp();
   const requireAuth = useRequireAuth();
 
   const profileActive = loc.pathname === "/profile";
@@ -74,7 +74,13 @@ export default function BottomNav() {
         </NavLink>
 
         {isGuest ? guestSignInTab : (
-          <FooterProfileTab profilePath="/profile" active={profileActive} />
+          <FooterProfileTab
+            profilePath="/profile"
+            active={profileActive}
+            avatarUrl={user.avatar}
+            avatarName={user.name}
+            fallbackKind="user"
+          />
         )}
       </nav>
 

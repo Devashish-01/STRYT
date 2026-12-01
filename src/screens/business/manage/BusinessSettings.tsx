@@ -9,8 +9,15 @@ import { BadgeCheck, UserPlus, X, Image as ImageIcon, Trash2, Star, MapPin } fro
 import { useApp } from "@/store";
 import ManageNav from "./ManageNav";
 import { useBusinessConsoleData } from "@/features/business-home/businessConsoleData";
-import { resolvePackage, BUSINESS_PACKAGES, type BusinessPackageKey } from "@/lib/businessPackages";
+import {
+  resolvePackage,
+  resolveTradeCopy,
+  BUSINESS_PACKAGES,
+  type BusinessPackageKey,
+} from "@/lib/businessPackages";
 import { MARKETPLACE_PACKAGE_KEYS } from "@/lib/marketplaceScope";
+import { PackageMismatchBanner } from "@/components/business/PackageMismatchBanner";
+import { PackageSwitchConfirmSheet } from "@/components/business/PackageSwitchConfirmSheet";
 import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
 import DeliveryTermsEditor from "@/components/delivery/DeliveryTermsEditor";
 import { useI18n } from "@/lib/i18n";
@@ -65,6 +72,7 @@ export default function BusinessSettings() {
   const [defaultEta, setDefaultEta] = useState("");
   const [savingEta, setSavingEta] = useState(false);
   const [packagePicking, setPackagePicking] = useState(false);
+  const [switchTarget, setSwitchTarget] = useState<BusinessPackageKey | null>(null);
   const [bookingsOn, setBookingsOn] = useState(true);
 
   function persistMatchingRequests(v: boolean) {
@@ -122,6 +130,7 @@ export default function BusinessSettings() {
   }, [business]);
 
   const pkg = BUSINESS_PACKAGES[business ? resolvePackage(business) : "generic"];
+  const tradeCopy = resolveTradeCopy(business ?? {});
 
   if (!id) {
     return (
@@ -327,17 +336,6 @@ export default function BusinessSettings() {
     }
   }
 
-  async function savePackage(key: BusinessPackageKey) {
-    setPackagePicking(false);
-    try {
-      await businessService.update(id, { packageKey: key } as any);
-      showToast(tf("bset_page_type_set", { label: BUSINESS_PACKAGES[key].label }));
-      void refetchBiz();
-    } catch {
-      showToast(t("cpd_save_failed"));
-    }
-  }
-
   async function toggleBookingsEnabled(v: boolean) {
     const prev = bookingsOn;
     setBookingsOn(v);
@@ -379,6 +377,14 @@ export default function BusinessSettings() {
         <SettingsSection title={t("bset_visibility")}>
           <SettingsToggleRow label={t("bset_show_publicly")} on={ownerEnabled} disabled={savingOwnerEnabled} onChange={handleToggleVisibility} />
         </SettingsSection>
+
+        {business && (
+          <PackageMismatchBanner
+            business={business}
+            onReviewSwitch={(m) => setSwitchTarget(m.suggested)}
+            onDismissed={() => void refetchBiz()}
+          />
+        )}
 
         {/* Business Packages — the choice made visible and changeable for
             good, not just a one-time onboarding moment (PackageConfirmCard). */}
@@ -429,20 +435,20 @@ export default function BusinessSettings() {
         {/* Accepting appointments — the real "pause bookings" control (businesses.is_open_now).
             Mirrored on the manage dashboard front door for one-tap access; this is the
             fuller settings-page home for it, alongside the rest of the booking controls. */}
-        <SettingsSection title={t("appointments")}>
+        <SettingsSection title={t(tradeCopy.appointmentsTitle)}>
           <SettingsToggleRow
-            label={t("bset_accepting")}
-            hint={accepting ? t("bset_accepting_on") : t("bset_accepting_off")}
+            label={t(tradeCopy.acceptingTitle)}
+            hint={accepting ? t(tradeCopy.acceptingOn) : t(tradeCopy.acceptingOff)}
             on={accepting}
             disabled={savingAccepting}
             onChange={toggleAccepting}
           />
         </SettingsSection>
 
-        <SettingsSection title={t("bset_service_area")}>
+        <SettingsSection title={t(tradeCopy.radiusTitle)}>
           <SettingsRow
             icon={<MapPin size={18} color="var(--brand-600)" />}
-            label={t("bset_service_radius")}
+            label={t(tradeCopy.radiusTitle)}
             hint={t("bset_service_radius_hint")}
             value={business?.broadcastRadius ? `${business.broadcastRadius} km` : "5 km"}
             onClick={() => nav(`/business/${id}/manage/broadcast`)}
@@ -588,23 +594,25 @@ export default function BusinessSettings() {
                 "At booking" requires the customer to pay before you can accept their appointment. "At appointment" (default) lets you accept first — payment happens around the service, whenever suits you.
               </div>
               <div className="row gap-8">
-                {(["AT_APPOINTMENT", "AT_BOOKING"] as const).map((t) => (
+                {(["AT_APPOINTMENT", "AT_BOOKING"] as const).map((pt) => (
                   <button
-                    key={t}
+                    key={pt}
                     className="grow"
                     disabled={savingTiming}
                     style={{
                       padding: "10px 0",
                       borderRadius: 12,
-                      border: paymentTiming === t ? "2px solid var(--brand-600)" : "1.5px solid var(--ink-200)",
-                      background: paymentTiming === t ? "var(--brand-50)" : "#fff",
+                      border: paymentTiming === pt ? "2px solid var(--brand-600)" : "1.5px solid var(--ink-200)",
+                      background: paymentTiming === pt ? "var(--brand-50)" : "#fff",
                       fontWeight: 700,
                       fontSize: 13,
-                      color: paymentTiming === t ? "var(--brand-700)" : "var(--ink-500)",
+                      color: paymentTiming === pt ? "var(--brand-700)" : "var(--ink-500)",
                     }}
-                    onClick={() => savePaymentTiming(t)}
+                    onClick={() => savePaymentTiming(pt)}
                   >
-                    {t === "AT_BOOKING" ? "At booking" : "At appointment"}
+                    {pt === "AT_BOOKING"
+                      ? t(tradeCopy.paymentTimingAtOrderLabel)
+                      : t(tradeCopy.paymentTimingAtArrivalLabel)}
                   </button>
                 ))}
               </div>
@@ -745,7 +753,14 @@ export default function BusinessSettings() {
                   key={key}
                   className="card row gap-10"
                   style={{ padding: 12, alignItems: "flex-start", textAlign: "left", border: active ? "2px solid var(--brand-600)" : "1px solid var(--line)" }}
-                  onClick={() => savePackage(key)}
+                  onClick={() => {
+                    if (key === pkg.key) {
+                      setPackagePicking(false);
+                      return;
+                    }
+                    setPackagePicking(false);
+                    setSwitchTarget(key);
+                  }}
                 >
                   <span style={{ fontSize: 22, lineHeight: 1 }}>{p.icon || "🏪"}</span>
                   <span className="grow" style={{ minWidth: 0 }}>
@@ -757,6 +772,20 @@ export default function BusinessSettings() {
             })}
           </div>
         </AccessibleSheet>
+        {switchTarget && (
+          <PackageSwitchConfirmSheet
+            isOpen={true}
+            businessId={id}
+            currentKey={pkg.key}
+            targetKey={switchTarget}
+            reason="Manual change in BusinessSettings"
+            onClose={() => setSwitchTarget(null)}
+            onSwitched={() => {
+              setSwitchTarget(null);
+              void refetchBiz();
+            }}
+          />
+        )}
       </div>
       <ManageNav bizId={id} />
     </div>

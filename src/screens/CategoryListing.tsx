@@ -13,7 +13,7 @@ import { useI18n } from "@/lib/i18n";
 import { haptics } from "@/lib/haptics";
 import type { Category, Business, Provider } from "@/types";
 import { track, EVENTS } from "@/lib/analytics";
-import { findCategoryNode } from "@/lib/categoryTree";
+import { findCategoryNode, descendantCategoryIds } from "@/lib/categoryTree";
 
 // catalogService.get(id) is a flat single-row fetch — it never populates
 // .children. The category tree (with children) only comes from getCategories(),
@@ -49,10 +49,8 @@ export default function CategoryListing() {
 
   // Every level below this category, not just its direct children — a listing filed under a sub-sub-category used
   // to be missing from its parent's page (C3).
-  const descendantIds = (node?: { id: string; children?: { id: string; children?: unknown }[] }): string[] =>
-    (node?.children ?? []).flatMap((c) => [c.id, ...descendantIds(c as any)]);
-  const childIds = descendantIds(cat as any);
-  const matchIds = sub ? [sub, ...descendantIds(cat?.children?.find((c) => c.id === sub) as any)] : [id, ...childIds];
+  const childIds = descendantCategoryIds(cat);
+  const matchIds = sub ? [sub, ...descendantCategoryIds(cat?.children?.find((c) => c.id === sub))] : [id, ...childIds];
 
   const catListingGeoKey = `${(user.lat ?? 0).toFixed(2)}:${(user.lng ?? 0).toFixed(2)}`;
   const { data: bizPage, loading: bizLoading, error: bizError, refetch: refetchBiz } = useQuery(

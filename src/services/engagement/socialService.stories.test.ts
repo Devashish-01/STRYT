@@ -143,3 +143,32 @@ describe("stories for a signed-out visitor", () => {
     expect(list.map((s) => s.id)).toEqual(["pub"]);
   });
 });
+
+describe("userStories and userHighlights", () => {
+  const row = (id: string, visibility: string, hiddenUserIds: string[] = []) => ({
+    id, owner_type: "user", owner_id: "u1", user_id: "u1", author_name: "a", author_avatar: "", image_url: "i", caption: "", cta: "None",
+    created_at: "2026-01-01T00:00:00Z", expires_at: "2099-01-01T00:00:00Z", visibility, allowed_user_ids: [], hidden_user_ids: hiddenUserIds, is_highlighted: true,
+  });
+
+  it("queries both lowercase and uppercase personal owner types and enforces privacy", async () => {
+    state.uid = "viewer-1";
+    next("stories", {
+      data: [
+        row("visible", "everyone"),
+        row("hidden-from-me", "everyone", ["viewer-1"]),
+        row("close-only", "close_friends"),
+      ],
+    });
+    const list = await socialService.userHighlights("u1");
+    expect(list.map((s) => s.id)).toEqual(["visible"]);
+    expect(called("stories", "or").some((c) => c.args[0] === "owner_type.in.(user,USER),owner_type.is.null")).toBe(true);
+  });
+
+  it("includes lowercase and uppercase owner types for myStories", async () => {
+    state.uid = "me";
+    next("stories", { data: [row("mine", "everyone")] });
+    const list = await socialService.myStories();
+    expect(list.map((s) => s.id)).toEqual(["mine"]);
+    expect(called("stories", "or").some((c) => c.args[0] === "owner_type.in.(user,USER),owner_type.is.null")).toBe(true);
+  });
+});

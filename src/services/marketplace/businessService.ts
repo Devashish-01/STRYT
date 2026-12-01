@@ -12,6 +12,7 @@ import { uploadService } from "@/services/core/uploadService";
 import { leadText } from "@/lib/leadText";
 import { notificationService } from "@/services/engagement/notificationService";
 import { getRelatableBusinessCover, getRelatableBusinessGallery, enrichCatalogItems, enrichBusinessPortfolio } from "@/lib/curatedImages";
+import { isExcludedMarketplaceEntry, MARKETPLACE_UNAVAILABLE, RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
 import { requireMarketplaceEntry, visibleMarketplaceEntries } from "./catalogService";
 
 // A Postgrest UPDATE that's blocked by RLS (no row satisfies the policy) returns
@@ -125,7 +126,7 @@ const BUSINESS_COLUMNS = new Set([
   "verificationStatus","verificationDocumentUrl","upiId","paymentTiming","depositPercent",
   "email","showPhonePublicly","showEmailPublicly","locationPublic","deliveryEnabled",
   "deliveryRadiusKm","deliveryFee","freeDeliveryAbove","minOrderAmount","deliveryPrepMin","deliveryProofAllowed",
-  "defaultSlotCapacity","maxConcurrentBookings","packageKey","bookingsEnabled",
+  "defaultSlotCapacity","maxConcurrentBookings","packageKey","bookingsEnabled","packageMismatchDismissedCategory",
 ]);
 
 function pickColumns<T extends Record<string, unknown>>(obj: T, allowed: Set<string>) {
@@ -477,6 +478,9 @@ export const businessService = {
   },
 
   async joinQueueToken(businessId: string, customerName: string, partySize = "1 person") {
+    if (RESTRICTED_ANDROID_MARKETPLACE && !(await businessService.get(businessId))) {
+      throw new Error(MARKETPLACE_UNAVAILABLE);
+    }
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) throw toApiError({ code: "UNAUTHENTICATED", message: "Sign in to join the queue" }, 401);
@@ -546,12 +550,19 @@ export const businessService = {
     try { await sb.rpc("close_stale_queue_tokens"); } catch { /* cleanup is best-effort */ }
     const { data, error } = await sb
       .from("queue_tokens")
-      .select("id, business_id, status, closed_reason, party_size, created_at, payment_status, payment_method, payment_amount, payment_reference, businesses!business_id(name, cover_image, upi_id, lat, lng, owner_user_id)")
+      .select("id, business_id, status, closed_reason, party_size, created_at, payment_status, payment_method, payment_amount, payment_reference, businesses!business_id(name, cover_image, upi_id, lat, lng, owner_user_id, category_id, category_name, sub_category, package_key)")
       .eq("customer_user_id", uid)
       .order("created_at", { ascending: false })
       .limit(100);
     throwIfError(error);
-    const rows = (data ?? []);
+    const rows = (data ?? []).filter((r) => !RESTRICTED_ANDROID_MARKETPLACE || !isExcludedMarketplaceEntry({
+      id: r.business_id,
+      name: r.businesses?.name,
+      categoryId: (r.businesses as { category_id?: string | null } | null)?.category_id,
+      categoryName: (r.businesses as { category_name?: string | null } | null)?.category_name,
+      subCategory: (r.businesses as { sub_category?: string | null } | null)?.sub_category,
+      packageKey: (r.businesses as { package_key?: string | null } | null)?.package_key,
+    }));
     if (rows.length === 0) return [];
 
     const activeBizIds = Array.from(new Set(
@@ -757,6 +768,7 @@ export const businessService = {
 
   // Catalog
   async addCatalogItem(id: string, item: Partial<CatalogItem>) {
+    await requireMarketplaceEntry({ name: item.name, subCategory: item.description });
     const sb = getSupabase();
     const row = { ...toSnake(item), business_id: id };
     const { data, error } = await sb.from("catalog_items").insert(row).select().maybeSingle();
@@ -765,6 +777,7 @@ export const businessService = {
     return toCamel<CatalogItem>(data);
   },
   async updateCatalogItem(id: string, itemId: string, patch: Partial<CatalogItem>) {
+    await requireMarketplaceEntry({ name: patch.name, subCategory: patch.description });
     const sb = getSupabase();
     const { data, error } = await sb.from("catalog_items").update(toSnake(patch)).eq("id", itemId).select();
     throwIfError(error);
@@ -1116,6 +1129,50 @@ export const businessService = {
     });
     throwIfError(error);
     // The header's rating comes from the cached business row; without this the reviewer returns to their old one.
+    bustBusinessGetCache(id);
+  },
+
+  async countOpenWork(id: string): Promise<number> {
+    const sb = getSupabase();
+    const { count } = await sb
+      .from("appointments")
+      .select("*", { count: "exact", head: true })
+      .eq("target_id", id)
+      .eq("target_type", "BUSINESS")
+      .in("status", ["PENDING", "ACCEPTED"]);
+    return count ?? 0;
+  },
+
+  async switchPackage(id: string, packageKey: string, reason?: string): Promise<void> {
+    const sb = getSupabase();
+    const { error } = await (sb as any).rpc("business_switch_package", {
+      p_business_id: id,
+      p_package_key: packageKey,
+      p_reason: reason ?? null,
+    });
+    if (error) {
+      const msg = String(error.message ?? error.code ?? "");
+      if (error.code === "PGRST202" || error.code === "42883" || /function .* does not exist|schema cache/i.test(msg)) {
+        await businessService.update(id, { packageKey } as any);
+      } else {
+        throwIfError(error);
+      }
+    }
+    bustBusinessGetCache(id);
+  },
+
+  async dismissPackageMismatch(id: string, signature: string): Promise<void> {
+    const sb = getSupabase();
+    const { error } = await (sb as any).rpc("dismiss_business_package_mismatch", {
+      p_business_id: id,
+      p_category_signature: signature,
+    });
+    if (error) {
+      const msg = String(error.message ?? error.code ?? "");
+      if (!(error.code === "PGRST202" || error.code === "42883" || /function .* does not exist|schema cache/i.test(msg))) {
+        throwIfError(error);
+      }
+    }
     bustBusinessGetCache(id);
   },
 

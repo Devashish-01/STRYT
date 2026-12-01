@@ -1,18 +1,15 @@
-import { Capacitor } from "@capacitor/core";
 import type { Category } from "@/types";
 import { getBusinessTheme, PACKAGE_KEYS } from "@/lib/businessPackages";
 
-// The Personal-account Android release has a non-medical marketplace.
-// Revisit this platform scope in a new Play release after account conversion.
-export const RESTRICTED_ANDROID_MARKETPLACE = Capacitor.getPlatform() === "android";
+// Medical, healthcare, and medication categories/listings are disabled across
+// all platforms for Play Store compliance.
+export const RESTRICTED_ANDROID_MARKETPLACE = true;
 export const MARKETPLACE_UNAVAILABLE = "This listing isn't available in this version of STRYT.";
 
-const EXCLUDED_TERMS = /\b(?:health|healthcare|medical|medicines?|(?:poly)?clinics?|hospitals?|doctors?|physicians?|surgeons?|dispensar(?:y|ies)|dent(?:al|ist(?:ry)?s?)|physio(?:therapy|therapists?)|pharmac(?:y|ies|ists?|euticals?)|chemists?|diagnostics?|pathology|radiology|(?:blood|lab) tests?|tele(?:health|medicine)|ayurved\w*|homeopath\w*|vets?|veterinar\w*|fitness|wellness|gyms?|yoga|nutritionists?|dietitians?|opticians?)\b/i;
-const EXCLUDED_PACKAGES = new Set(["clinic", "diagnostics", "pharmacy", "vet", "fitness"]);
+const EXCLUDED_TERMS = /\b(?:healthcare|health\s*&\s*medical|medical|medications?|medicines?|cough\s+syrups?|sleeping\s+pills?|medicine\s+tablets?|prescriptions?|rx\s+drugs?|otc\s+medicines?|paracetamol|ibuprofen|antibiotics?|painkillers?|insulin|inhalers?|vaccines?|vaccinations?|(?:poly)?clinics?|hospitals?|doctors?|physicians?|surgeons?|dispensar(?:y|ies)|dent(?:al|ist(?:ry)?s?)|physio(?:therapy|therapists?)|pharmac(?:y|ies|ists?|euticals?)|chemists?|diagnostics?|pathology|radiology|(?:blood|lab)\s+tests?|tele(?:health|medicine)|ayurved\w*|homeopath\w*|vets?|veterinar\w*|opticians?|ambulance|dermatologists?|pediatricians?|gynecologists?|cardiologists?|orthopedics?|psychiatrists?)\b/i;
+const EXCLUDED_PACKAGES = new Set(["clinic", "diagnostics", "pharmacy", "vet"]);
 
-export const MARKETPLACE_PACKAGE_KEYS = RESTRICTED_ANDROID_MARKETPLACE
-  ? PACKAGE_KEYS.filter((key) => !EXCLUDED_PACKAGES.has(key))
-  : PACKAGE_KEYS;
+export const MARKETPLACE_PACKAGE_KEYS = PACKAGE_KEYS.filter((key) => !EXCLUDED_PACKAGES.has(key));
 
 export interface MarketplaceEntry {
   id?: string | null;
@@ -28,6 +25,7 @@ export interface MarketplaceEntry {
 
 export function isExcludedMarketplaceEntry(entry: MarketplaceEntry): boolean {
   if (entry.operatingModel === "HEALTHCARE_CONSULT" || EXCLUDED_PACKAGES.has(entry.packageKey ?? "")) return true;
+  if (entry.categoryId?.toLowerCase().startsWith("c-health")) return true;
   if (EXCLUDED_PACKAGES.has(getBusinessTheme(entry.categoryName ?? entry.name, entry.subCategory))) return true;
   return [entry.id, entry.categoryId, entry.categoryName, entry.subCategory, entry.name, entry.displayName, entry.slug]
     .some((value) => value != null && EXCLUDED_TERMS.test(value.replace(/[_-]+/g, " ")));

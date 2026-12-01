@@ -48,18 +48,18 @@ describe("Dynamic Storefront Action Engine", () => {
     expect(res.ownerManagementPath).toBe("/business/biz-salon-1/manage/appointments");
   });
 
-  it("resolves pharmacy as commerce with medicine ordering", () => {
-    const pharmacy: Business = {
-      id: "biz-pharm-1",
-      name: "Apollo Pharmacy",
-      categoryName: "Health & Wellness",
-      subCategory: "Pharmacy",
+  it("resolves retail boutique as commerce with product ordering", () => {
+    const boutique: Business = {
+      id: "biz-boutique-1",
+      name: "Kala Clothing Studio",
+      categoryName: "Retail Shops",
+      subCategory: "Clothing",
       isOpenNow: true,
       deliveryEnabled: true,
-      catalog: [{ id: "med-1", name: "Paracetamol", price: 20, stockStatus: "IN_STOCK" }],
+      catalog: [{ id: "item-2", name: "Cotton Kurta", price: 999, stockStatus: "IN_STOCK" }],
     } as unknown as Business;
 
-    const res = resolveStorefrontActions(pharmacy, dummyT);
+    const res = resolveStorefrontActions(boutique, dummyT);
 
     expect(res.isCommerce).toBe(true);
     expect(res.operatingModel).toBe("RETAIL_COMMERCE");

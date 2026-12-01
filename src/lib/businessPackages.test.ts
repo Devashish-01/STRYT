@@ -1,5 +1,15 @@
 import { describe, it, expect } from "vitest";
-import { getBusinessTheme, resolvePackage, BUSINESS_PACKAGES, PACKAGE_KEYS } from "./businessPackages";
+import {
+  getBusinessTheme,
+  resolvePackage,
+  resolveTradeId,
+  resolveTradeCopy,
+  detectPackageMismatch,
+  BUSINESS_PACKAGES,
+  PACKAGE_KEYS,
+  TRADE_COPY,
+} from "./businessPackages";
+import { englishStrings } from "./i18n";
 
 /**
  * Cases below use the real category names from the live `categories` table
@@ -9,24 +19,6 @@ import { getBusinessTheme, resolvePackage, BUSINESS_PACKAGES, PACKAGE_KEYS } fro
  */
 
 describe("getBusinessTheme maps every seeded category to its package", () => {
-  it.each([
-    "General Physician", "Dentist", "Health & Medical",
-  ])("%s -> clinic", (name) => {
-    expect(getBusinessTheme(name)).toBe("clinic");
-  });
-
-  it("Diagnostic Lab -> diagnostics", () => {
-    expect(getBusinessTheme("Diagnostic Lab")).toBe("diagnostics");
-  });
-
-  it("Veterinarian -> vet", () => {
-    expect(getBusinessTheme("Veterinarian")).toBe("vet");
-  });
-
-  it("Chemist / Pharmacy -> pharmacy (never clinic — a counter, not a consultation)", () => {
-    expect(getBusinessTheme("Chemist / Pharmacy")).toBe("pharmacy");
-  });
-
   it.each([
     "Restaurant", "Café & Bakery", "Food & Beverage",
   ])("%s -> dining", (name) => {
@@ -90,8 +82,7 @@ describe("getBusinessTheme maps every seeded category to its package", () => {
     // point of a 13-package catalogue is that real categories don't fall
     // through to generic.
     const live = [
-      "General Physician", "Dentist", "Diagnostic Lab", "Veterinarian",
-      "Chemist / Pharmacy", "Health & Medical", "Restaurant", "Café & Bakery",
+      "Restaurant", "Café & Bakery",
       "Tiffin / Home Kitchen", "Sweet Shop", "Juice Bar", "Ice Cream",
       "Food & Beverage", "Barber Shop", "Unisex Salon", "Spa & Massage",
       "Nail Studio", "Makeup Artist", "Pet Grooming", "Beauty & Personal Care",
@@ -120,12 +111,12 @@ describe("fallbacks and precedence", () => {
 
   it("the more specific sub-category wins over the category", () => {
     expect(getBusinessTheme("Retail Shops", "Café & Bakery")).toBe("dining");
-    expect(getBusinessTheme("Retail Shops", "Dentist")).toBe("clinic");
+    expect(getBusinessTheme("Retail Shops", "Unisex Salon")).toBe("salon");
   });
 
   it("is case-insensitive", () => {
     expect(getBusinessTheme("RESTAURANT")).toBe("dining");
-    expect(getBusinessTheme("  general physician  ")).toBe("clinic");
+    expect(getBusinessTheme("  yoga studio  ")).toBe("fitness");
   });
 });
 
@@ -229,5 +220,87 @@ describe("catalogue completeness", () => {
       expect(BUSINESS_PACKAGES[key]).toBeDefined();
       expect(BUSINESS_PACKAGES[key].key).toBe(key);
     }
+  });
+});
+
+describe("granular trade copy & mismatch guard", () => {
+  it.each([
+    [{ categoryId: "c-retail-kirana", packageKey: "shop" }, "grocery"],
+    [{ categoryId: "c-retail-cloth", packageKey: "shop" }, "fashion"],
+    [{ categoryId: "c-retail-mobile", packageKey: "shop" }, "electronics"],
+    [{ categoryId: "c-retail-books", packageKey: "shop" }, "shop"],
+    [{ categoryId: "c-pro-law", packageKey: "professional" }, "pro_consult"],
+    [{ categoryId: "c-pro-design", packageKey: "professional" }, "pro_services"],
+    [{ categoryName: "Unknown Custom Trade", packageKey: null }, "generic"],
+  ] as const)("resolves sub-trade %o -> %s", (entity, expected) => {
+    expect(resolveTradeId(entity)).toBe(expected);
+  });
+
+  it("never leaks service/appointment/sizing/listing words into grocery or takeaway copy slots", () => {
+    const forbidden = /\b(?:appointments?|sizing|alteration|listings?|haircut)\b/i;
+    for (const tradeId of ["grocery", "takeaway"] as const) {
+      const bundle = TRADE_COPY[tradeId];
+      for (const [slot, key] of Object.entries(bundle)) {
+        const text = englishStrings[key];
+        expect(text, `${tradeId}.${slot} (${key}) = "${text}"`).not.toMatch(forbidden);
+      }
+    }
+  });
+
+  it("resolves every slot cleanly for all categoryId x packageKey pairs without crashing", () => {
+    const sampleCategoryIds = [
+      "c-retail-kirana",
+      "c-retail-cloth",
+      "c-retail-mobile",
+      "c-food-rest",
+      "c-fit-gym",
+      "c-pro-design",
+      "prop_custom",
+    ];
+    for (const categoryId of sampleCategoryIds) {
+      for (const packageKey of PACKAGE_KEYS) {
+        const copy = resolveTradeCopy({ categoryId, packageKey });
+        expect(englishStrings[copy.catalogTitle]).toBeTruthy();
+        expect(englishStrings[copy.addItem]).toBeTruthy();
+      }
+    }
+  });
+
+  it("detectPackageMismatch flags clear retail->salon drift while staying silent on unknown/dismissed/restaurant pairs", () => {
+    const bad = detectPackageMismatch({
+      id: "b_test",
+      categoryId: "c-retail-kirana",
+      categoryName: "Retail Shops",
+      subCategory: "Kirana / Grocery",
+      packageKey: "salon",
+    });
+    expect(bad).toMatchObject({ current: "salon", suggested: "shop" });
+
+    expect(
+      detectPackageMismatch({
+        id: "b_test",
+        categoryId: "c-retail-kirana",
+        categoryName: "Retail Shops",
+        subCategory: "Kirana / Grocery",
+        packageKey: "salon",
+        packageMismatchDismissedCategory: bad!.signature,
+      })
+    ).toBeNull();
+
+    expect(
+      detectPackageMismatch({
+        id: "b_dining",
+        categoryId: "c-food-rest",
+        packageKey: "takeaway",
+      })
+    ).toBeNull();
+
+    expect(
+      detectPackageMismatch({
+        id: "b_unknown",
+        categoryName: "Astrologer",
+        packageKey: "shop",
+      })
+    ).toBeNull();
   });
 });

@@ -15,6 +15,9 @@ import type { QueueOwnerToken } from "@/types";
 import { deriveMoneySummary } from "@/utils/paymentSummary";
 import ManageNav from "./ManageNav";
 import { useBusinessAccess } from "@/lib/businessAccess";
+import { useBusinessConsoleData } from "@/features/business-home/businessConsoleData";
+import { resolveTradeCopy } from "@/lib/businessPackages";
+import { useI18n } from "@/lib/i18n";
 import type { ReactNode } from "react";
 
 interface HubLink {
@@ -47,6 +50,9 @@ export default function BusinessHub() {
   // anything added here is visible to EVERY grantee by default. Gate each new
   // section on hasScope()/isOwner explicitly, the way the existing ones are.
   const { isOwner, hasScope, hasActiveDeliveries } = useBusinessAccess();
+  const { t } = useI18n();
+  const { shop: { data: business } } = useBusinessConsoleData();
+  const tradeCopy = resolveTradeCopy(business ?? {});
   const base = `/business/${id}/manage`;
   const { data: appointments } = useQueryWithRealtime(() => appointmentService.listForTarget(id), "appointments", [id], `target_id=eq.${id}`);
   const { data: customPayments } = useQueryWithRealtime(() => customPaymentService.listForTarget("BUSINESS", id), "custom_payments", [id], `target_id=eq.${id}`, `business:${id}:custom-payments`);
@@ -93,7 +99,7 @@ export default function BusinessHub() {
   ];
   const grow: HubLink[] = [
     ...(hasScope("leads") ? [
-      { icon: <Search size={19} color="var(--orange-500)" />, title: "Find requests", text: "Win nearby customer work", onClick: () => nav(`${base}/requests`) },
+      { icon: <Search size={19} color="var(--orange-500)" />, title: "Find requests", text: t(tradeCopy.hubRequestsHint), onClick: () => nav(`${base}/requests`) },
     ] : []),
     ...(isOwner ? [
       { icon: <Megaphone size={19} color="var(--brand-600)" />, title: "My Community", text: "Post updates and manage your activity", onClick: () => nav(`${base}/community`) },
@@ -110,7 +116,7 @@ export default function BusinessHub() {
               <div className="card" style={{ padding: 16 }}>
                 <div className="row gap-12 center-v"><span style={{ width: 42, height: 42, borderRadius: 12, background: "var(--green-100)", display: "grid", placeItems: "center" }}><Wallet size={21} color="var(--green-600)" /></span><div className="grow"><div className="bold">{recordedAmount > 0 ? inr(recordedAmount) : `${paidRecords.length} payments`} recorded</div><div className="tiny muted">{paymentClaims} waiting for confirmation</div></div></div>
                 <button className="btn btn-primary btn-sm btn-block" style={{ marginTop: 12 }} onClick={() => nav(`${base}/payments`)}>Open payments</button>
-                <p className="tiny muted" style={{ marginTop: 9 }}>Summary covers records currently available in Bookings and the recent queue.</p>
+                <p className="tiny muted" style={{ marginTop: 9 }}>{t(tradeCopy.hubMoneyHint)}</p>
               </div>
             </section>
           )}

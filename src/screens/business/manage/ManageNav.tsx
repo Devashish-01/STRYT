@@ -10,7 +10,7 @@ import FooterProfileTab from "@/components/FooterProfileTab";
 import AccountSwitcher from "@/components/AccountSwitcher";
 import QuickDial, { type DialCircle } from "@/components/console/QuickDial";
 import { CAPABILITY_TONE } from "@/components/console/capabilities";
-import { BUSINESS_PACKAGES, resolvePackage, type ConsoleCapability } from "@/lib/businessPackages";
+import { BUSINESS_PACKAGES, resolvePackage, resolveTradeCopy, type ConsoleCapability } from "@/lib/businessPackages";
 import { consoleFor } from "@/lib/consoleSteps";
 import { buildDialItems, type DialId } from "@/lib/businessDial";
 import { haptics } from "@/lib/haptics";
@@ -74,6 +74,7 @@ export default function ManageNav({ bizId, waitingCount }: {
   const { hasScope, hasActiveDeliveries, isOwner } = useBusinessAccess();
   const { queue: { data: queue }, shop: { data: business }, status, actionCount, hasCurrentWork } = useBusinessConsoleData();
   const pkg = BUSINESS_PACKAGES[resolvePackage(business ?? {})];
+  const tradeCopy = resolveTradeCopy(business ?? {});
   const consoleCfg = consoleFor(pkg);
   // Does this business take bookings at all — same formula BusinessDetail.tsx and BusinessSettings.tsx use for the
   // customer-facing CTA. A pharmacy or takeaway that structurally never uses it isn't shown a permanently-empty circle.
@@ -95,10 +96,14 @@ export default function ManageNav({ bizId, waitingCount }: {
     deliveryOn: DELIVERY_AGENT_ENABLED && (business?.deliveryEnabled === true || hasActiveDeliveries),
     deliveryEnabled: DELIVERY_AGENT_ENABLED,
     hasActiveDeliveries,
-    storeLabel: consoleCfg.storeTabLabel,
+    storeLabel: t(tradeCopy.catalogTitle),
     consoleOrder: consoleCfg.actions.map((a) => a.id),
-    consoleLabels: Object.fromEntries(consoleCfg.actions.map((a) => [a.id, a.label])),
-  }), [bizId, base, isOwner, hasScope, bookingsOn, hasCurrentWork, queueUsed, queueWaiting, business?.deliveryEnabled, hasActiveDeliveries, consoleCfg]);
+    consoleLabels: {
+      ...Object.fromEntries(consoleCfg.actions.map((a) => [a.id, a.label])),
+      catalog: t(tradeCopy.catalogTitle),
+      bookings: t(tradeCopy.appointmentsTitle),
+    },
+  }), [bizId, base, isOwner, hasScope, bookingsOn, hasCurrentWork, queueUsed, queueWaiting, business?.deliveryEnabled, hasActiveDeliveries, consoleCfg, t, tradeCopy]);
 
   const circles: DialCircle[] = useMemo(() => items.map((item) => ({
     id: item.id,
@@ -216,7 +221,15 @@ export default function ManageNav({ bizId, waitingCount }: {
           </button>
         </div>
 
-        {isOwner ? <FooterProfileTab profilePath={`${base}/profile`} active={profileActive} /> : (
+        {isOwner ? (
+          <FooterProfileTab
+            profilePath={`${base}/profile`}
+            active={profileActive}
+            avatarUrl={business?.coverImage}
+            avatarName={business?.name}
+            fallbackKind="business"
+          />
+        ) : (
           <button type="button" className="nav-item" aria-haspopup="dialog" aria-label={t("console_switch_account")} onClick={() => setSwitcherOpen(true)}>
             <UserCircle size={22} />
             <span>{t("part_switch_confirm")}</span>

@@ -26,6 +26,18 @@ export interface Collection {
   businessIds: string[];
 }
 
+export interface FollowedUserProfile {
+  id: string;
+  name: string;
+  alias: string | null;
+  avatar: string;
+  area: string;
+  ratingAvg: number;
+  showNamePublicly: boolean;
+  showCityPublicly: boolean;
+  showRatingPublicly: boolean;
+}
+
 // ── Helpers ───────────────────────────────────────────────────
 
 function rowToStory(row: Record<string, unknown>): Story {
@@ -179,11 +191,27 @@ export const socialService = {
       .from("stories")
       .select("*")
       .eq("user_id", uid)
-      .or("owner_type.eq.USER,owner_type.is.null")
+      .or("owner_type.in.(user,USER),owner_type.is.null")
       .gt("expires_at", new Date().toISOString())
       .order("created_at", { ascending: true });
     if (error) throw error;
     return (data ?? []).map((r) => rowToStory(r as Record<string, unknown>));
+  },
+
+  /** Live personal stories for a public profile visitor (privacy + moderation respected). */
+  async userStories(userId: string): Promise<Story[]> {
+    if (!userId) return [];
+    const sb = getSupabase();
+    const { data, error } = await sb
+      .from("stories")
+      .select("*")
+      .eq("user_id", userId)
+      .or("owner_type.in.(user,USER),owner_type.is.null")
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: true });
+    if (error) throw error;
+    const mapped = (data ?? []).map((r) => rowToStory(r as Record<string, unknown>));
+    return filterRestrictedStories(await filterStoriesByPrivacy(mapped));
   },
 
   /** A shop's or provider's live stories plus its saved Highlights, newest first (the owner's own view of them). */
@@ -377,11 +405,27 @@ export const socialService = {
       .from("stories")
       .select("*")
       .eq("user_id", uid)
-      .or("owner_type.eq.USER,owner_type.is.null")
+      .or("owner_type.in.(user,USER),owner_type.is.null")
       .eq("is_highlighted", true)
       .order("created_at", { ascending: false });
     if (error) throw error;
     return (data ?? []).map(rowToStory);
+  },
+
+  /** Saved personal highlights for a public profile visitor (privacy + moderation respected). */
+  async userHighlights(userId: string): Promise<Story[]> {
+    if (!userId) return [];
+    const sb = getSupabase();
+    const { data, error } = await sb
+      .from("stories")
+      .select("*")
+      .eq("user_id", userId)
+      .or("owner_type.in.(user,USER),owner_type.is.null")
+      .eq("is_highlighted", true)
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    const mapped = (data ?? []).map(rowToStory);
+    return filterRestrictedStories(await filterStoriesByPrivacy(mapped));
   },
 
   /** A business/provider's saved highlights, shown on its public detail page. */
@@ -541,6 +585,30 @@ export const socialService = {
       id: r.follower_user_id,
       name: aliasName({ alias: r.users?.alias, name: r.users?.name }),
       avatar: r.users?.avatar ?? "",
+    }));
+  },
+
+  /** Batched public summaries for followed users (filters out disabled/deleted accounts). */
+  async followedUserProfiles(userIds: string[]): Promise<FollowedUserProfile[]> {
+    if (userIds.length === 0) return [];
+    const sb = getSupabase();
+    const { data, error } = await sb
+      .from("users")
+      .select("id, name, alias, avatar, area, rating_avg, show_name_publicly, show_city_publicly, show_rating_publicly")
+      .in("id", userIds)
+      .eq("customer_enabled", true)
+      .is("customer_deleted_at", null);
+    if (error) throw error;
+    return (data ?? []).map((r) => ({
+      id: r.id,
+      name: r.name,
+      alias: r.alias ?? null,
+      avatar: r.avatar ?? "",
+      area: r.area ?? "",
+      ratingAvg: Number(r.rating_avg ?? 0),
+      showNamePublicly: r.show_name_publicly ?? false,
+      showCityPublicly: r.show_city_publicly ?? true,
+      showRatingPublicly: r.show_rating_publicly ?? true,
     }));
   },
 

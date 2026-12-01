@@ -9,15 +9,15 @@ const category = (id: string, name: string, parentId: string | null = null): Cat
   id, name, parentId, slug: id, kind: "BOTH", icon: "", color: "",
 });
 
-describe("Personal-account Android marketplace", () => {
-  it("offers only non-medical page types during onboarding and settings", () => {
+describe("Non-medical marketplace scope", () => {
+  it("offers only non-medical page types during onboarding and settings (while keeping fitness)", () => {
     expect(MARKETPLACE_PACKAGE_KEYS).toEqual([
       "dining", "takeaway", "salon", "shop", "homeservice",
-      "learning", "professional", "events", "generic",
+      "learning", "fitness", "professional", "events", "generic",
     ]);
   });
 
-  it("excludes medical categories and all descendants, even with generic leaf names", () => {
+  it("excludes medical categories and all descendants, while keeping fitness and retail", () => {
     const rows = [
       category("leaf", "General consultation", "middle"),
       category("middle", "Consultations", "c-health"),
@@ -26,7 +26,7 @@ describe("Personal-account Android marketplace", () => {
       category("retail", "Retail"),
       category("grocery", "Kirana", "retail"),
     ];
-    expect(filterMarketplaceCategories(rows).map((row) => row.id)).toEqual(["retail", "grocery"]);
+    expect(filterMarketplaceCategories(rows).map((row) => row.id)).toEqual(["gym", "retail", "grocery"]);
   });
 
   it.each([
@@ -37,7 +37,9 @@ describe("Personal-account Android marketplace", () => {
     { name: "CarePlus Pharmacy", categoryName: "Retail shops" },
     { displayName: "Amanora Dental Centre" },
     { subCategory: "Telemedicine" },
-  ])("excludes healthcare listings identified by distinct source fields: %j", (row) => {
+    { name: "Paracetamol 500mg" },
+    { name: "Prescription medication pack" },
+  ])("excludes healthcare and medication listings identified by distinct source fields: %j", (row) => {
     expect(isExcludedMarketplaceEntry(row)).toBe(true);
   });
 
@@ -46,7 +48,10 @@ describe("Personal-account Android marketplace", () => {
     { name: "Hadapsar Hospitality", categoryName: "Hotels" },
     { displayName: "Priya's Bakery", categoryName: "Food & Beverage" },
     { categoryName: "Beauty & Personal Care", packageKey: "salon" },
-  ])("keeps general shopping and service listings: %j", (row) => {
+    { name: "PowerHouse Gym", categoryName: "Fitness & Wellness", packageKey: "fitness" },
+    { name: "Android Tablet 10-inch", categoryName: "Mobile & Electronics" },
+    { name: "Rose Syrup 500ml", categoryName: "Kirana / Grocery" },
+  ])("keeps general shopping, fitness, and service listings: %j", (row) => {
     expect(isExcludedMarketplaceEntry(row)).toBe(false);
   });
 });

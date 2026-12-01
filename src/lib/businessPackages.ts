@@ -25,11 +25,20 @@
  * package key itself. That rule is what makes the next package free.
  */
 
+import {
+  CATEGORY_ID_TO_PACKAGE,
+  CATEGORY_SLUG_TO_PACKAGE,
+  SHOP_ID_TO_SUBTRADE,
+  SHOP_SLUG_TO_SUBTRADE,
+  TRADE_COPY,
+  type TradeCopySlot,
+  type TradeId,
+} from "./tradeCopy";
+
+export type { TradeCopySlot, TradeId };
+export { TRADE_COPY };
+
 export type BusinessPackageKey =
-  | "clinic"
-  | "diagnostics"
-  | "vet"
-  | "pharmacy"
   | "dining"
   | "takeaway"
   | "salon"
@@ -42,9 +51,8 @@ export type BusinessPackageKey =
   | "generic";
 
 export const PACKAGE_KEYS: BusinessPackageKey[] = [
-  "clinic", "diagnostics", "vet", "pharmacy", "dining", "takeaway", "salon",
-  "shop", "homeservice", "learning", "fitness", "professional", "events",
-  "generic",
+  "dining", "takeaway", "salon", "shop", "homeservice", "learning",
+  "fitness", "professional", "events", "generic",
 ];
 
 /** One of a small closed set of accent families, each mapped to CSS custom
@@ -172,16 +180,6 @@ export interface BizVocabulary {
  * buckets resolves to the more specific one listed first.
  */
 const KEYWORDS: { key: BusinessPackageKey; words: string[] }[] = [
-  { key: "diagnostics", words: ["diagnostic", "pathology lab", "blood test"] },
-  { key: "vet", words: ["veterinar", "vet clinic", " vet "] },
-  {
-    key: "clinic",
-    words: [
-      "general physician", "physician", "doctor", "dentist", "dental",
-      "clinic", "health & medical",
-    ],
-  },
-  { key: "pharmacy", words: ["pharmacy", "chemist", "medical store"] },
   {
     key: "dining",
     words: ["restaurant", "cafe", "café", "bakery", "food & beverage", "dine"],
@@ -231,8 +229,19 @@ const KEYWORDS: { key: BusinessPackageKey; words: string[] }[] = [
 
 export function getBusinessTheme(
   categoryName?: string | null,
-  subCategory?: string | null
+  subCategory?: string | null,
+  categoryId?: string | null,
+  categorySlug?: string | null
 ): BusinessPackageKey {
+  const idKey = (categoryId ?? "").trim();
+  if (idKey && CATEGORY_ID_TO_PACKAGE[idKey]) {
+    return CATEGORY_ID_TO_PACKAGE[idKey];
+  }
+  const slugKey = (categorySlug ?? "").toLowerCase().trim();
+  if (slugKey && CATEGORY_SLUG_TO_PACKAGE[slugKey]) {
+    return CATEGORY_SLUG_TO_PACKAGE[slugKey];
+  }
+
   const haystacks = [subCategory, categoryName]
     .map((s) => (s ?? "").toLowerCase().trim())
     .filter(Boolean);
@@ -249,199 +258,139 @@ export function getBusinessTheme(
  * The single resolution path every consumer should use. An explicit
  * `packageKey` (the owner's own confirmed/overridden choice, once Phase 1's
  * migration lands) always wins over derivation; entities that don't have one
- * yet fall back to the same keyword matching the pilot always used.
+ * yet fall back to stable ID/slug and keyword matching.
  */
 export function resolvePackage(entity: {
   packageKey?: string | null;
+  categoryId?: string | null;
+  categorySlug?: string | null;
   categoryName?: string | null;
   subCategory?: string | null;
 }): BusinessPackageKey {
   if (entity.packageKey && (PACKAGE_KEYS as string[]).includes(entity.packageKey)) {
     return entity.packageKey as BusinessPackageKey;
   }
-  return getBusinessTheme(entity.categoryName, entity.subCategory);
+  return getBusinessTheme(
+    entity.categoryName,
+    entity.subCategory,
+    entity.categoryId,
+    entity.categorySlug
+  );
+}
+
+/**
+ * Resolves the granular trade identity (including grocery vs fashion vs
+ * electronics inside `shop`, and design vs lawyer/CA inside `professional`)
+ * without expanding the DB `PACKAGE_KEYS` enum.
+ */
+export function resolveTradeId(entity: {
+  packageKey?: string | null;
+  categoryId?: string | null;
+  categorySlug?: string | null;
+  categoryName?: string | null;
+  subCategory?: string | null;
+}): TradeId {
+  const pkgKey = resolvePackage(entity);
+  const id = (entity.categoryId ?? "").trim();
+  const slug = (entity.categorySlug ?? "").toLowerCase().trim();
+  const text = [entity.subCategory, entity.categoryName]
+    .map((s) => (s ?? "").toLowerCase().trim())
+    .filter(Boolean)
+    .join(" ");
+
+  if (pkgKey === "shop") {
+    if (id && SHOP_ID_TO_SUBTRADE[id]) return SHOP_ID_TO_SUBTRADE[id];
+    if (slug && SHOP_SLUG_TO_SUBTRADE[slug]) return SHOP_SLUG_TO_SUBTRADE[slug];
+    if (/(kirana|grocer|supermarket|daily needs)/.test(text)) return "grocery";
+    if (/(cloth|apparel|fashion|footwear|shoe|boutique)/.test(text)) return "fashion";
+    if (/(mobile|electronic|laptop|gadget|appliance)/.test(text)) return "electronics";
+    if (text === "retail shops") return "grocery";
+    return "shop";
+  }
+
+  if (pkgKey === "professional") {
+    if (id === "c-pro-design" || slug === "design-dev" || /(design|developer)/.test(text)) {
+      return "pro_services";
+    }
+    return "pro_consult";
+  }
+
+  return pkgKey;
+}
+
+/** Returns the typed `I18nKey` bundle for an entity's resolved trade. */
+export function resolveTradeCopy(entity: {
+  packageKey?: string | null;
+  categoryId?: string | null;
+  categorySlug?: string | null;
+  categoryName?: string | null;
+  subCategory?: string | null;
+}) {
+  return TRADE_COPY[resolveTradeId(entity)];
+}
+
+export interface PackageMismatchInfo {
+  current: BusinessPackageKey;
+  suggested: BusinessPackageKey;
+  signature: string;
+}
+
+const DISMISS_STORAGE_PREFIX = "stryt_pkg_dismiss_";
+
+/**
+ * Checks whether an entity's stored `packageKey` clearly diverges from a known
+ * category's default package. Silent for unknown/generic categories and valid
+ * dining <-> takeaway variations.
+ */
+export function detectPackageMismatch(entity: {
+  id?: string;
+  packageKey?: string | null;
+  categoryId?: string | null;
+  categorySlug?: string | null;
+  categoryName?: string | null;
+  subCategory?: string | null;
+  packageMismatchDismissedCategory?: string | null;
+}): PackageMismatchInfo | null {
+  if (!entity.packageKey || !(PACKAGE_KEYS as string[]).includes(entity.packageKey)) {
+    return null;
+  }
+  const current = entity.packageKey as BusinessPackageKey;
+  const suggested = getBusinessTheme(
+    entity.categoryName,
+    entity.subCategory,
+    entity.categoryId,
+    entity.categorySlug
+  );
+  if (suggested === "generic" || current === suggested) return null;
+  if (
+    (current === "dining" && suggested === "takeaway") ||
+    (current === "takeaway" && suggested === "dining")
+  ) {
+    return null;
+  }
+  const signature = `${entity.categoryId || entity.categoryName || ""}:${current}`;
+  if (entity.packageMismatchDismissedCategory === signature) return null;
+  if (entity.id) {
+    try {
+      if (localStorage.getItem(`${DISMISS_STORAGE_PREFIX}${entity.id}`) === signature) {
+        return null;
+      }
+    } catch {
+      /* storage unavailable */
+    }
+  }
+  return { current, suggested, signature };
+}
+
+export function dismissPackageMismatchLocal(businessId: string, signature: string): void {
+  try {
+    localStorage.setItem(`${DISMISS_STORAGE_PREFIX}${businessId}`, signature);
+  } catch {
+    /* ignore */
+  }
 }
 
 export const BUSINESS_PACKAGES: Record<BusinessPackageKey, BusinessPackage> = {
-  clinic: {
-    key: "clinic",
-    label: "Clinic",
-    icon: "🩺",
-    blurb: "Consultation booking, no cart — patients book a slot, not add items to a bag.",
-    badgeTone: "blue",
-    accentTone: "blue",
-    catalogNoun: "Services",
-    catalogEmptyText: "This clinic hasn't listed its services yet.",
-    catalogRenderMode: "list",
-    showCartStepper: false,
-    catalogItemCta: { show: true, label: "📅 Book Consultation" },
-    bookingsDefault: true,
-    primaryCtaLabel: "Book Consultation",
-    bookingClosedLabel: "Not taking bookings right now",
-    hoursLabel: "Consultation Hours",
-    slotCapacityLabel: "Patients at the same time",
-    showSlotCapacitySection: true,
-    itemNounSingular: "service",
-    itemNamePlaceholder: "e.g. General Consultation, Root Canal, Follow-up Visit",
-    foodToggleMode: "auto-nonfood",
-    onboardSubcategoryHint: "Pick every specialty this location offers — patients search by these.",
-    onboardPhotoHint: "Show your reception or clinic front — it builds trust before the first visit.",
-    vocabulary: {
-      noun: "consultation", nounCap: "Consultation", nounPlural: "consultations",
-      sheetTitleNew: "Book a Consultation", sheetTitleReschedule: "Reschedule Consultation",
-      bookedVerb: "Consultation booked",
-    },
-    console: {
-      setupTitle: "Get your clinic ready",
-      setup: [
-        { id: "catalog", label: "Add your first 3 services", hint: "Patients search by specialty — list what you treat" },
-        { id: "photos", label: "Add a clinic photo", hint: "Show your reception or clinic front" },
-        { id: "hours", label: "Set consultation hours" },
-        { id: "verify", label: "Upload verification", hint: "Medical registration builds trust" },
-      ],
-      actions: [
-        { id: "catalog", label: "Services", hint: "What you treat" },
-        { id: "bookings", label: "Consultations", hint: "Your schedule" },
-        { id: "queue", label: "Waiting room", hint: "Walk-in patients" },
-        { id: "payments", label: "Payments", hint: "Money received" },
-      ],
-      storeTabLabel: "Services",
-    },
-  },
-  diagnostics: {
-    key: "diagnostics",
-    label: "Diagnostics",
-    icon: "🔬",
-    blurb: "Test booking, no cart — patients book a test slot, not add items to a bag.",
-    badgeTone: "purple",
-    accentTone: "teal",
-    catalogNoun: "Tests",
-    catalogEmptyText: "This lab hasn't listed its tests yet.",
-    catalogRenderMode: "list",
-    showCartStepper: false,
-    catalogItemCta: { show: true, label: "📅 Book a Test" },
-    bookingsDefault: true,
-    primaryCtaLabel: "Book a Test",
-    bookingClosedLabel: "Not taking bookings right now",
-    hoursLabel: "Collection Hours",
-    slotCapacityLabel: "Patients at the same time",
-    showSlotCapacitySection: true,
-    itemNounSingular: "test",
-    itemNamePlaceholder: "e.g. Complete Blood Count, Lipid Profile, X-Ray",
-    foodToggleMode: "auto-nonfood",
-    onboardSubcategoryHint: "Pick every test category this lab offers.",
-    onboardPhotoHint: "Show your reception or sample-collection area — it builds trust before the first visit.",
-    vocabulary: {
-      noun: "test", nounCap: "Test", nounPlural: "tests",
-      sheetTitleNew: "Book a Test", sheetTitleReschedule: "Reschedule Test",
-      bookedVerb: "Test booked",
-    },
-    console: {
-      setupTitle: "Get your lab ready",
-      setup: [
-        { id: "catalog", label: "Add your first 3 tests", hint: "Patients search by test category — list what you run" },
-        { id: "photos", label: "Add a lab photo", hint: "Show your reception or sample-collection area" },
-        { id: "hours", label: "Set collection hours" },
-        { id: "verify", label: "Upload verification", hint: "Lab accreditation builds trust" },
-      ],
-      actions: [
-        { id: "catalog", label: "Tests", hint: "What you run" },
-        { id: "bookings", label: "Bookings", hint: "Your schedule" },
-        { id: "queue", label: "Waiting room", hint: "Walk-in patients" },
-        { id: "payments", label: "Payments", hint: "Money received" },
-      ],
-      storeTabLabel: "Tests",
-    },
-  },
-  vet: {
-    key: "vet",
-    label: "Veterinary",
-    icon: "🐾",
-    blurb: "Consultation booking, no cart — pet owners book a visit slot.",
-    badgeTone: "green",
-    accentTone: "green",
-    catalogNoun: "Services",
-    catalogEmptyText: "This clinic hasn't listed its services yet.",
-    catalogRenderMode: "list",
-    showCartStepper: false,
-    catalogItemCta: { show: true, label: "📅 Book a Visit" },
-    bookingsDefault: true,
-    primaryCtaLabel: "Book a Visit",
-    bookingClosedLabel: "Not taking bookings right now",
-    hoursLabel: "Clinic Hours",
-    slotCapacityLabel: "Pets at the same time",
-    showSlotCapacitySection: true,
-    itemNounSingular: "service",
-    itemNamePlaceholder: "e.g. Vaccination, Grooming, General Checkup",
-    foodToggleMode: "auto-nonfood",
-    onboardSubcategoryHint: "Pick every service this location offers.",
-    onboardPhotoHint: "Show your clinic front or a happy patient — it builds trust before the first visit.",
-    vocabulary: {
-      noun: "visit", nounCap: "Visit", nounPlural: "visits",
-      sheetTitleNew: "Book a Visit", sheetTitleReschedule: "Reschedule Visit",
-      bookedVerb: "Visit booked",
-    },
-    console: {
-      setupTitle: "Get your clinic ready",
-      setup: [
-        { id: "catalog", label: "Add your first 3 services", hint: "Vaccinations, grooming, checkups — list what you offer" },
-        { id: "photos", label: "Add a clinic photo", hint: "Show your clinic front or a happy patient" },
-        { id: "hours", label: "Set clinic hours" },
-        { id: "verify", label: "Upload verification", hint: "Veterinary registration builds trust" },
-      ],
-      actions: [
-        { id: "catalog", label: "Services", hint: "What you offer" },
-        { id: "bookings", label: "Visits", hint: "Your schedule" },
-        { id: "queue", label: "Waiting room", hint: "Walk-in patients" },
-        { id: "payments", label: "Payments", hint: "Money received" },
-      ],
-      storeTabLabel: "Services",
-    },
-  },
-  pharmacy: {
-    key: "pharmacy",
-    label: "Pharmacy",
-    icon: "💊",
-    blurb: "Cart and checkout, no bookings by default — customers buy off the shelf.",
-    badgeTone: "green",
-    accentTone: "amber",
-    catalogNoun: "Medicines",
-    catalogEmptyText: "This pharmacy hasn't listed its medicines yet.",
-    catalogRenderMode: "list",
-    showCartStepper: true,
-    catalogItemCta: { show: false, label: "" },
-    bookingsDefault: false,
-    primaryCtaLabel: "Order Medicines",
-    bookingClosedLabel: "Pharmacy closed right now",
-    hoursLabel: "Store Hours",
-    slotCapacityLabel: "Bookings at the same time",
-    showSlotCapacitySection: false,
-    itemNounSingular: "item",
-    itemNamePlaceholder: "e.g. Paracetamol 500mg, First Aid Kit, Thermometer",
-    foodToggleMode: "manual",
-    onboardPhotoHint: "Show your storefront or counter — it builds trust before the first visit.",
-    vocabulary: {
-      noun: "order", nounCap: "Order", nounPlural: "orders",
-      sheetTitleNew: "Place Your Order", sheetTitleReschedule: "Change Order",
-      bookedVerb: "Order placed",
-    },
-    console: {
-      setupTitle: "Get your pharmacy ready",
-      setup: [
-        { id: "catalog", label: "Add your first 3 medicines", hint: "A stocked shelf converts far better than a name list" },
-        { id: "photos", label: "Add a storefront photo", hint: "Show your counter or storefront" },
-        { id: "hours", label: "Set store hours" },
-        { id: "verify", label: "Upload verification", hint: "Pharmacy licence builds trust" },
-      ],
-      actions: [
-        { id: "catalog", label: "Medicines", hint: "What you stock" },
-        { id: "hours", label: "Store hours", hint: "When you're open" },
-        { id: "delivery", label: "Delivery", hint: "Orders out for delivery" },
-        { id: "payments", label: "Payments", hint: "Money received" },
-      ],
-      storeTabLabel: "Medicines",
-    },
-  },
   dining: {
     key: "dining",
     label: "Dining",
@@ -604,8 +553,8 @@ export const BUSINESS_PACKAGES: Record<BusinessPackageKey, BusinessPackage> = {
     hoursLabel: "Store Hours",
     slotCapacityLabel: "Bookings at the same time",
     showSlotCapacitySection: false,
-    itemNounSingular: "item",
-    itemNamePlaceholder: "e.g. Cotton T-Shirt, Phone Case, Notebook Set",
+    itemNounSingular: "product",
+    itemNamePlaceholder: "e.g. Toned Milk 1 L, Cotton Kurta, Fast Charger",
     foodToggleMode: "manual",
     onboardPhotoHint: "Show your storefront or best-selling products.",
     vocabulary: {
@@ -613,10 +562,10 @@ export const BUSINESS_PACKAGES: Record<BusinessPackageKey, BusinessPackage> = {
       sheetTitleNew: "Place Your Order", sheetTitleReschedule: "Change Order",
       bookedVerb: "Order placed",
       sheetSubtitlePrefix: "Select pickup or store visit time with ",
-      itemSectionHeading: "Select an Item",
+      itemSectionHeading: "Select a Product",
       slotSectionHeading: "Select Pickup / Store Visit Time",
-      notesHeading: "Order & Sizing Instructions (Optional)",
-      notesPlaceholder: "Add size, color, alteration, or pickup preferences...",
+      notesHeading: "Order & Pickup Instructions (Optional)",
+      notesPlaceholder: "Add pack size, variant, brand, or pickup preferences...",
       availableNowText: "Open right now — stop by or pick the earliest time below.",
       confirmCta: "Confirm Order",
     },
@@ -779,8 +728,8 @@ export const BUSINESS_PACKAGES: Record<BusinessPackageKey, BusinessPackage> = {
     blurb: "Consultation requests, no cart — clients request a meeting, not a product.",
     badgeTone: "gray",
     accentTone: "purple",
-    catalogNoun: "Services",
-    catalogEmptyText: "This business hasn't listed its services yet.",
+    catalogNoun: "Consultations",
+    catalogEmptyText: "This practice hasn't listed its consultations yet.",
     catalogRenderMode: "list",
     showCartStepper: false,
     catalogItemCta: { show: true, label: "📅 Request a Consultation" },
@@ -809,12 +758,12 @@ export const BUSINESS_PACKAGES: Record<BusinessPackageKey, BusinessPackage> = {
         { id: "verify", label: "Upload verification" },
       ],
       actions: [
-        { id: "catalog", label: "Services", hint: "What you offer" },
+        { id: "catalog", label: "Consultations", hint: "What you offer" },
         { id: "bookings", label: "Consultations", hint: "Your schedule" },
         { id: "queue", label: "Waiting room", hint: "Walk-in clients" },
         { id: "payments", label: "Payments", hint: "Money received" },
       ],
-      storeTabLabel: "Services",
+      storeTabLabel: "Consultations",
     },
   },
   events: {

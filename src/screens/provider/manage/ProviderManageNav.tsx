@@ -4,6 +4,8 @@ import { useProviderAppointments } from "@/features/provider-console/providerApp
 import { activeProviderTab } from "@/features/provider-console/providerNavigation";
 import FooterProfileTab from "@/components/FooterProfileTab";
 import { useI18n } from "@/lib/i18n";
+import { useQuery } from "@/hooks/useApi";
+import { providerService } from "@/services";
 
 export default function ProviderManageNav({ pid }: { pid: string }) {
   const { t, tf } = useI18n();
@@ -13,6 +15,7 @@ export default function ProviderManageNav({ pid }: { pid: string }) {
   const profilePath = `${base}/profile`;
   const activeTab = activeProviderTab(base, loc.pathname);
   const profileActive = activeTab === "profile";
+  const { data: provider } = useQuery(() => providerService.get(pid), [pid], `provider:${pid}`);
   const { data: appts } = useProviderAppointments();
   const pendingBookings = (appts ?? []).filter((a) => a.status === "PENDING").length;
 
@@ -40,7 +43,14 @@ export default function ProviderManageNav({ pid }: { pid: string }) {
           </button>
         );
       })}
-      <FooterProfileTab profilePath={profilePath} active={profileActive} iconStrokeWidth={profileActive ? 2.6 : 2} />
+      <FooterProfileTab
+        profilePath={profilePath}
+        active={profileActive}
+        avatarUrl={provider?.avatar}
+        avatarName={provider?.displayName}
+        fallbackKind="provider"
+        tone="green"
+      />
     </nav>
   );
 }

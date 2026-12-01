@@ -80,6 +80,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     endorsed, setEndorsed, toggleEndorse,
     vouched, setVouched, toggleVouch,
     notifySubs, toggleNotify,
+    resetSocialState,
   } = useSocialSlice(showToast);
 
   const {
@@ -181,7 +182,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }));
       setFollows(loaded);
       try {
-        localStorage.setItem("stryt_follows", JSON.stringify(loaded));
+        localStorage.removeItem("stryt_follows");
       } catch {}
     }
     if (lstRes.data && liRes.data) {
@@ -383,6 +384,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setNotifExplainerPending(false);
       pendingPushUid.current = null;
       notificationOffered.current = null;
+      resetSocialState();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthed]);
@@ -522,6 +524,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       follows,
       toggleFollow,
       isFollowing,
+      refreshSocial: hydratePersonalData,
       viewedStories,
       markStoryViewed,
       meToos,
@@ -576,6 +579,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const signingOutUserId = viewUser.id;
         clearQueryCache();
         tokenStore.clear();
+        resetSocialState();
         setIsAuthed(false);
         setProfileReady(false);
         setProfileLoadError(false);
@@ -628,7 +632,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       joinQueue, createList, addToList, deleteList, removeFromList, isInAnyList, showToast,
       setPersistedActiveRole, setPersistedContext, setChatUnread, refreshNotifBadges, dismissLiveNotification, setIsAuthed, notifUnread, liveNotification,
       attemptSwitchContext, confirmPendingSwitch, cancelPendingSwitch, refreshEntityPasswordStatus,
-      confirmNotifExplainer, dismissNotifExplainer,
+      confirmNotifExplainer, dismissNotifExplainer, hydratePersonalData, resetSocialState,
     ]
   );
 

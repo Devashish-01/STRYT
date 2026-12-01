@@ -460,45 +460,6 @@ export const SPECIFIC_BUSINESS_IMAGERY: Record<string, CuratedProfile> = {
     ],
   },
 
-  // 10. Sunrise Family Clinic
-  b_demo_clinic: {
-    cover: "https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=1200&q=80",
-    gallery: [
-      "https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=75",
-      "https://images.unsplash.com/photo-1505751172876-fa1923c5c528?auto=format&fit=crop&w=800&q=75",
-    ],
-    catalog: [
-      {
-        id: "ci_demo_clinic_1",
-        name: "General Physician Consultation",
-        description: "Thorough physical checkup, diagnosis, and digital prescription",
-        price: 400,
-        image: "https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=600&q=75",
-        bestSeller: true,
-      },
-      {
-        id: "ci_demo_clinic_2",
-        name: "Follow-up Consultation",
-        description: "Review of recovery progress and medication adjustment within 7 days",
-        price: 200,
-        image: "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=600&q=75",
-        bestSeller: false,
-      },
-      {
-        id: "ci_demo_clinic_3",
-        name: "Basic Health Checkup",
-        description: "BP, sugar, pulse, oxygen, BMI and lifestyle health screening",
-        price: 750,
-        image: "https://images.unsplash.com/photo-1581595220892-b0739db3ba8c?auto=format&fit=crop&w=600&q=75",
-        bestSeller: true,
-      },
-    ],
-    portfolio: [
-      { id: "bp_cl1", caption: "Clean modern doctor consultation chamber", url: "https://images.unsplash.com/photo-1586773860418-d37222d8fce3?auto=format&fit=crop&w=800&q=75" },
-      { id: "bp_cl2", caption: "Sterilized clinical checkup station", url: "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=75" },
-    ],
-  },
-
   // 11. FixIt Home Services
   b_demo_homeservice: {
     cover: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1200&q=80",
@@ -733,45 +694,6 @@ export const SPECIFIC_BUSINESS_IMAGERY: Record<string, CuratedProfile> = {
     ],
   },
 
-  // 17. MedScan Diagnostic Lab
-  b_demo_diagnostics: {
-    cover: "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&q=80",
-    gallery: [
-      "https://images.unsplash.com/photo-1579154204601-01588f351e67?auto=format&fit=crop&w=800&q=75",
-      "https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=800&q=75",
-    ],
-    catalog: [
-      {
-        id: "ci_demo_diagnostics_1",
-        name: "Complete Blood Count (CBC)",
-        description: "Automated analysis of 24 blood parameters with same-day digital report",
-        price: 350,
-        image: "https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&fit=crop&w=600&q=75",
-        bestSeller: true,
-      },
-      {
-        id: "ci_demo_diagnostics_2",
-        name: "Lipid Profile Test",
-        description: "Comprehensive cholesterol, triglycerides, HDL and LDL risk check",
-        price: 650,
-        image: "https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?auto=format&fit=crop&w=600&q=75",
-        bestSeller: true,
-      },
-      {
-        id: "ci_demo_diagnostics_3",
-        name: "Thyroid Profile (T3, T4, TSH)",
-        description: "Accurate hormone evaluation via advanced chemiluminescence method",
-        price: 550,
-        image: "https://images.unsplash.com/photo-1581093458791-9f3c3900df4b?auto=format&fit=crop&w=600&q=75",
-        bestSeller: false,
-      },
-    ],
-    portfolio: [
-      { id: "bp_diag1", caption: "Automated pathology testing laboratory", url: "https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=800&q=75" },
-      { id: "bp_diag2", caption: "Hygienic blood sample collection booth", url: "https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=800&q=75" },
-    ],
-  },
-
   // 18. PowerHouse Gym
   b_demo_fitness: {
     cover: "https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=1200&q=80",
@@ -808,85 +730,6 @@ export const SPECIFIC_BUSINESS_IMAGERY: Record<string, CuratedProfile> = {
     portfolio: [
       { id: "bp_gym1", caption: "Heavy free-weights & powerlifting platform", url: "https://images.unsplash.com/photo-1571902943202-507ec2618e8f?auto=format&fit=crop&w=800&q=75" },
       { id: "bp_gym2", caption: "Cardio suite & functional fitness zone", url: "https://images.unsplash.com/photo-1518611012118-696072aa579a?auto=format&fit=crop&w=800&q=75" },
-    ],
-  },
-
-  // 19. CarePlus Pharmacy
-  b_demo_pharmacy: {
-    cover: "https://images.unsplash.com/photo-1576602976047-174e57a47881?auto=format&fit=crop&w=1200&q=80",
-    gallery: [
-      "https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=800&q=75",
-      "https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=800&q=75",
-    ],
-    catalog: [
-      {
-        id: "ci_demo_pharmacy_1",
-        name: "Paracetamol 650mg Strip",
-        description: "Fast relief for fever and body ache (strip of 15 tablets)",
-        price: 32,
-        image: "https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=600&q=75",
-        bestSeller: true,
-      },
-      {
-        id: "ci_demo_pharmacy_2",
-        name: "Daily Multivitamin & Zinc (60 Tabs)",
-        description: "Complete immune defence and stamina booster dietary supplement",
-        price: 420,
-        salePrice: 360,
-        image: "https://images.unsplash.com/photo-1550572017-edd951aa8ca0?auto=format&fit=crop&w=600&q=75",
-        bestSeller: true,
-      },
-      {
-        id: "ci_demo_pharmacy_3",
-        name: "First Aid Safety Kit Box",
-        description: "Emergency kit containing antiseptic liquid, bandages, cotton roll, and burn ointment",
-        price: 350,
-        image: "https://images.unsplash.com/photo-1603398938378-e54eab446dde?auto=format&fit=crop&w=600&q=75",
-        bestSeller: false,
-      },
-    ],
-    portfolio: [
-      { id: "bp_ph1", caption: "Well-organized pharmacy shelves & OTC aisle", url: "https://images.unsplash.com/photo-1631549916768-4119b2e5f926?auto=format&fit=crop&w=800&q=75" },
-      { id: "bp_ph2", caption: "Licensed pharmacist dispensing counter", url: "https://images.unsplash.com/photo-1586015555751-63c2c55b77c5?auto=format&fit=crop&w=800&q=75" },
-    ],
-  },
-
-  // 20. Happy Paws Veterinary Clinic
-  b_demo_vet: {
-    cover: "https://images.unsplash.com/photo-1628009368231-7bb7cfcb0def?auto=format&fit=crop&w=1200&q=80",
-    gallery: [
-      "https://images.unsplash.com/photo-1576201836106-db1758fd1c97?auto=format&fit=crop&w=800&q=75",
-      "https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=800&q=75",
-    ],
-    catalog: [
-      {
-        id: "ci_demo_vet_1",
-        name: "Vet Consultation",
-        description: "General checkup, weight screening, dietary advice, and wellness exam",
-        price: 450,
-        image: "https://images.unsplash.com/photo-1583337130417-3346a1be7dee?auto=format&fit=crop&w=600&q=75",
-        bestSeller: true,
-      },
-      {
-        id: "ci_demo_vet_2",
-        name: "Dog & Cat Vaccination",
-        description: "Core vaccines including Rabies and DHPPi with verified vaccination passport",
-        price: 850,
-        image: "https://images.unsplash.com/photo-1535268647677-300dbf3d78d1?auto=format&fit=crop&w=600&q=75",
-        bestSeller: true,
-      },
-      {
-        id: "ci_demo_vet_3",
-        name: "Pet Spa & Grooming",
-        description: "Medicated bath, nail trimming, ear cleaning, and detangling fur brush",
-        price: 1200,
-        image: "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?auto=format&fit=crop&w=600&q=75",
-        bestSeller: false,
-      },
-    ],
-    portfolio: [
-      { id: "bp_vet1", caption: "Gentle pet examination and treatment room", url: "https://images.unsplash.com/photo-1599443015574-be5fe8a05783?auto=format&fit=crop&w=800&q=75" },
-      { id: "bp_vet2", caption: "Pet recovery & wellness observation area", url: "https://images.unsplash.com/photo-1601758228041-f3b2795255f1?auto=format&fit=crop&w=800&q=75" },
     ],
   },
 
@@ -933,16 +776,6 @@ export const SPECIFIC_BUSINESS_IMAGERY: Record<string, CuratedProfile> = {
 // ── Specific Provider Overrides ─────────────────────────────────────────────
 
 export const SPECIFIC_PROVIDER_IMAGERY: Record<string, CuratedProviderProfile> = {
-  // 1. Dr. Devashish Patel
-  p_demo_u1: {
-    avatar: "https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=400&q=80",
-    portfolio: [
-      { id: "pp_dp1", caption: "Comprehensive patient health consultation", url: "https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=75" },
-      { id: "pp_dp2", caption: "Clean clinical diagnosis and equipment", url: "https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=75" },
-      { id: "pp_dp3", caption: "Vitals screening and preventative health", url: "https://images.unsplash.com/photo-1581595220892-b0739db3ba8c?auto=format&fit=crop&w=800&q=75" },
-    ],
-  },
-
   // 2. Devashish India — Electrician
   p_demo_u2: {
     avatar: "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=400&q=80",
@@ -1036,14 +869,6 @@ export const CATEGORY_FALLBACK_IMAGES: Record<string, { cover: string; gallery: 
     ],
     catalogItem: "https://images.unsplash.com/photo-1546470427-e5ac89c8ba3a?auto=format&fit=crop&w=600&q=75",
   },
-  pharmacy: {
-    cover: "https://images.unsplash.com/photo-1576602976047-174e57a47881?auto=format&fit=crop&w=1200&q=80",
-    gallery: [
-      "https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=800&q=75",
-      "https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=800&q=75",
-    ],
-    catalogItem: "https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=600&q=75",
-  },
   salon: {
     cover: "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1200&q=80",
     gallery: [
@@ -1074,13 +899,6 @@ export const CATEGORY_FALLBACK_IMAGES: Record<string, { cover: string; gallery: 
       "https://images.unsplash.com/photo-1592899677977-9c10ca588bbd?auto=format&fit=crop&w=800&q=75",
     ],
     catalogItem: "https://images.unsplash.com/photo-1606220588913-b3aacb4d2f46?auto=format&fit=crop&w=600&q=75",
-  },
-  doctor: {
-    cover: "https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=1200&q=80",
-    gallery: [
-      "https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=75",
-    ],
-    catalogItem: "https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=600&q=75",
   },
   repair: {
     cover: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=1200&q=80",
@@ -1114,8 +932,6 @@ export function resolveCategoryKey(categoryName?: string, subCategory?: string, 
   if (combined.includes("fish") || combined.includes("seafood") || combined.includes("katta")) return "restaurant";
   if (combined.includes("biryani") || combined.includes("kitchen") || combined.includes("restaurant") || combined.includes("dining") || combined.includes("food")) return "restaurant";
   if (combined.includes("cafe") || combined.includes("coffee") || combined.includes("bakery")) return "cafe";
-  if (combined.includes("chemist") || combined.includes("pharmacy") || combined.includes("medical") || combined.includes("medicine")) return "pharmacy";
-  if (combined.includes("doctor") || combined.includes("clinic") || combined.includes("physician") || combined.includes("hospital")) return "doctor";
   if (combined.includes("salon") || combined.includes("barber") || combined.includes("makeup") || combined.includes("beauty") || combined.includes("spa")) return "salon";
   if (combined.includes("gym") || combined.includes("fitness") || combined.includes("workout")) return "gym";
   if (combined.includes("cloth") || combined.includes("wear") || combined.includes("fashion") || combined.includes("boutique")) return "retail";
@@ -1225,9 +1041,6 @@ export function enrichCatalogItems(businessId: string, items: CatalogItem[], bNa
       { match: ["makeup", "bridal", "makeover"], url: "https://images.unsplash.com/photo-1588510977054-8e4b4d409708?auto=format&fit=crop&w=600&q=75" },
       { match: ["shirt", "t-shirt", "kurta", "cloth", "dress"], url: "https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=600&q=75" },
       { match: ["jeans", "denim", "trouser", "pant"], url: "https://images.unsplash.com/photo-1541099649105-f69ad21f3246?auto=format&fit=crop&w=600&q=75" },
-      { match: ["consultation", "doctor", "checkup"], url: "https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=600&q=75" },
-      { match: ["blood", "cbc", "lipid", "thyroid", "test", "lab"], url: "https://images.unsplash.com/photo-1615461066841-6116e61058f4?auto=format&fit=crop&w=600&q=75" },
-      { match: ["medicine", "tablet", "paracetamol", "vitamin"], url: "https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=600&q=75" },
       { match: ["gym", "workout", "membership", "fitness"], url: "https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=600&q=75" },
       { match: ["wiring", "electrical", "fan", "switch", "repair"], url: "https://images.unsplash.com/photo-1558403194-611308249627?auto=format&fit=crop&w=600&q=75" },
       { match: ["plumb", "leakage", "tap", "pipe"], url: "https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=600&q=75" },

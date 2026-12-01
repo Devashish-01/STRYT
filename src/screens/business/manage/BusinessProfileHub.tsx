@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeftRight, BadgeCheck, Edit3, Eye, Globe, LogOut, Settings, Star, Users, Wallet } from "@/components/Icons";
+import { useNavigate, useParams } from "react-router-dom";
+import { ArrowLeftRight, BadgeCheck, Globe, LogOut, Plus, Settings, Star, Users, Wallet } from "@/components/Icons";
 import AccountSwitcher from "@/components/AccountSwitcher";
+import BusinessCreateSheet from "@/components/profile/storefront/BusinessCreateSheet";
 import { SettingsRow, SettingsSection } from "@/components/settings";
 import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
 import { useBusinessConsoleData } from "@/features/business-home/businessConsoleData";
@@ -16,8 +17,9 @@ export default function BusinessProfileHub({ preview = false }: { preview?: bool
   const { t } = useI18n();
   const { signOut } = useApp();
   const { shop: { data: business } } = useBusinessConsoleData();
-  const [sheet, setSheet] = useState<"settings" | "accounts" | null>(null);
+  const [sheet, setSheet] = useState<"settings" | "accounts" | "create" | null>(null);
   const settingsOpen = sheet === "settings";
+  const createOpen = sheet === "create";
   const base = `/business/${encodeURIComponent(id)}/manage`;
   const settingsLabel = t("business_profile_settings");
 
@@ -32,31 +34,38 @@ export default function BusinessProfileHub({ preview = false }: { preview?: bool
     <>
       <BusinessDetail
         view="owner"
-        ownerActions={
+        toolbarActions={
           <>
-            <Link to={`${base}/edit-profile`} className="btn btn-primary">
-              <Edit3 size={17} aria-hidden="true" />
-              {t("pdash_edit_profile")}
-            </Link>
-            <Link to={`${base}/profile/preview`} className="btn btn-outline">
-              <Eye size={17} aria-hidden="true" />
-              {t("business_profile_preview")}
-            </Link>
+            <button
+              type="button"
+              className="icon-btn pf-top-icon-btn"
+              aria-label={t("biz_create_title")}
+              aria-haspopup="dialog"
+              aria-expanded={createOpen}
+              onClick={() => setSheet("create")}
+            >
+              <Plus size={18} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="icon-btn pf-top-icon-btn"
+              aria-label={settingsLabel}
+              aria-haspopup="dialog"
+              aria-expanded={settingsOpen}
+              onClick={() => setSheet("settings")}
+            >
+              <Settings size={18} aria-hidden="true" />
+            </button>
           </>
         }
-        toolbarActions={
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={settingsLabel}
-            aria-haspopup="dialog"
-            aria-expanded={settingsOpen}
-            onClick={() => setSheet("settings")}
-          >
-            <Settings size={20} aria-hidden="true" />
-          </button>
-        }
         footer={<ManageNav bizId={id} />}
+      />
+      <BusinessCreateSheet
+        isOpen={createOpen}
+        onClose={() => setSheet(null)}
+        businessId={id}
+        businessName={business?.name ?? t("nav_business")}
+        businessAvatar={business?.coverImage}
       />
       <AccessibleSheet isOpen={settingsOpen} onClose={() => setSheet(null)} title={settingsLabel}>
         <div className="col gap-16">

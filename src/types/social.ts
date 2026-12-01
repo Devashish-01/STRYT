@@ -119,6 +119,8 @@ export interface CommunityPost {
   commentPolicy?: CommentPolicy;
   /** Author chose to keep the like count private (the button still works). */
   hideLikeCount?: boolean;
+  /** Whether the post appears on the author's public profile (`community_posts.show_on_profile`). */
+  showOnProfile?: boolean;
   /** Whether the viewer has saved/bookmarked this post. */
   saved?: boolean;
   // recommendation answers reference real listings

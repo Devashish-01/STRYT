@@ -425,7 +425,7 @@ export default function BulkOrderSheet({
             {deal.fulfillmentType && (
               <div className="row between center-v" style={{ marginBottom: "var(--space-md)" }}>
                 <span className="tiny semi muted">{t("fulfilment_method_label")}</span>
-                <span className="badge badge-gray" style={{ fontSize: 10 }}>{FULFILLMENT_LABELS[deal.fulfillmentType]}</span>
+                <span className="badge badge-gray" style={{ fontSize: 10 }}>{FULFILLMENT_LABELS[deal.fulfillmentType] ?? FULFILLMENT_LABELS.STORE_PICKUP}</span>
               </div>
             )}
 

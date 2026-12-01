@@ -7,14 +7,18 @@ import { useQuery, invalidateQueryCache } from "@/hooks/useApi";
 import { useApp } from "@/store";
 import RadiusSelector from "@/components/RadiusSelector";
 import { Loader, MapPin } from "@/components/Icons";
+import { resolveTradeCopy } from "@/lib/businessPackages";
+import { useI18n } from "@/lib/i18n";
 
-// Dedicated editor for the business's service radius — how far bookings,
+// Dedicated editor for the business's reach radius — how far orders/bookings,
 // community posts, and stories reach nearby customers (not general discovery).
 export default function BroadcastRadius() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const { showToast } = useApp();
+  const { t } = useI18n();
   const { data: b, loading, error, refetch } = useQuery(() => businessService.get(id), [id], `business:${id}`);
+  const tradeCopy = resolveTradeCopy(b ?? {});
   const [radius, setRadius] = useState(5);
   const [saving, setSaving] = useState(false);
 
@@ -28,17 +32,17 @@ export default function BroadcastRadius() {
       await businessService.update(id, { broadcastRadius: radius });
       bustBusinessGetCache(id);
       invalidateQueryCache(`business:${id}`, () => bustBusinessGetCache(id));
-      showToast("Service radius updated");
+      showToast(t(tradeCopy.radiusTitle));
       nav(-1);
     } catch (e) {
-      showToast(e instanceof Error ? e.message : "Couldn't save service radius");
+      showToast(e instanceof Error ? e.message : t("cpd_save_failed"));
       setSaving(false);
     }
   }
 
   return (
     <div className="screen">
-      <AppBar title="Service radius" onBack={() => nav(-1)} />
+      <AppBar title={t(tradeCopy.radiusTitle)} onBack={() => nav(-1)} />
       <div className="screen-scroll page-pad col gap-16" style={{ paddingBottom: 40 }}>
         {loading ? (
           <Skeleton h={140} mb={0} />
@@ -47,13 +51,13 @@ export default function BroadcastRadius() {
         ) : (
           <>
             <p className="small muted" style={{ lineHeight: 1.55 }}>
-              Choose how far you&apos;ll take bookings from, and how far your community posts and stories reach nearby customers. It no longer limits how far away customers can find your shop in Explore or Search.
+              {t(tradeCopy.radiusDesc)}
             </p>
             <RadiusSelector
               value={radius}
               onChange={setRadius}
-              label="Service radius"
-              description="Customers within this distance can book you, and see your posts and stories."
+              label={t(tradeCopy.radiusTitle)}
+              description={t(tradeCopy.radiusDesc)}
             />
             <div className="card row gap-10 center-v" style={{ padding: 12, background: "var(--brand-50)", border: "1px solid var(--brand-200)" }}>
               <MapPin size={20} color="var(--brand-600)" style={{ flexShrink: 0 }} />

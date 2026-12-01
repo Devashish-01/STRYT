@@ -225,6 +225,7 @@ export const providerService = {
   // instead of business_id. Packages (provider_packages) were retired in
   // favor of one catalog concept shared by both entity types.
   async addCatalogItem(id: string, item: Partial<CatalogItem>) {
+    await requireMarketplaceEntry({ name: item.name, subCategory: item.description });
     const sb = getSupabase();
     const row = { ...toSnake(item), provider_id: id };
     const { data, error } = await sb.from("catalog_items").insert(row).select().maybeSingle();
@@ -233,6 +234,7 @@ export const providerService = {
     return toCamel<CatalogItem>(data);
   },
   async updateCatalogItem(id: string, itemId: string, patch: Partial<CatalogItem>) {
+    await requireMarketplaceEntry({ name: patch.name, subCategory: patch.description });
     const sb = getSupabase();
     const { data, error } = await sb.from("catalog_items").update(toSnake(patch)).eq("id", itemId).select();
     throwIfError(error);

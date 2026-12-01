@@ -141,6 +141,7 @@ export function EmptyState({
   title,
   text,
   action,
+  compact = false,
 }: {
   emoji: string;
   /** Optional on-brand SVG illustration (see src/components/illustrations.tsx) — when
@@ -150,10 +151,18 @@ export function EmptyState({
   title: string;
   text: string;
   action?: ReactNode;
+  compact?: boolean;
 }) {
   return (
-    <div className="col center fade-up" style={{ padding: "56px 28px", textAlign: "center", gap: 10 }}>
-      {illustration ?? <div style={{ fontSize: 54 }}>{emoji}</div>}
+    <div
+      className="col center fade-up"
+      style={{
+        padding: compact ? "22px 20px 28px" : "56px 28px",
+        textAlign: "center",
+        gap: compact ? 8 : 10,
+      }}
+    >
+      {illustration ?? <div style={{ fontSize: compact ? 40 : 54 }}>{emoji}</div>}
       <h3 className="h2">{title}</h3>
       <p className="muted small" style={{ maxWidth: 260, lineHeight: 1.5 }}>{text}</p>
       {action && <div style={{ marginTop: 8 }}>{action}</div>}

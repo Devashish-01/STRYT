@@ -10,3 +10,15 @@ export function findCategoryNode(tree: Category[], id: string): Category | undef
   }
   return undefined;
 }
+
+/** Collect every descendant category id under a node so parent filters match leaf listings. */
+export function descendantCategoryIds(node?: { id: string; children?: { id: string; children?: unknown }[] }): string[] {
+  return (node?.children ?? []).flatMap((c) => [c.id, ...descendantCategoryIds(c as Category)]);
+}
+
+/** Return [selectedId, ...allDescendantIds] for a category node lookup. */
+export function categoryMatchIds(tree: Category[], id: string | null | undefined): string[] | undefined {
+  if (!id) return undefined;
+  const node = findCategoryNode(tree, id);
+  return node ? [node.id, ...descendantCategoryIds(node)] : [id];
+}

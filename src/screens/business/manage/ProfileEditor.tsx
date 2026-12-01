@@ -12,6 +12,9 @@ import { Camera, MapPin, X } from "@/components/Icons";
 import ManageNav from "./ManageNav";
 import { SelectableChip } from "@/components/ui/SelectableChip";
 import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
+import { getBusinessTheme } from "@/lib/businessPackages";
+import { invalidateQueryCache } from "@/hooks/useApi";
+import { bustBusinessGetCache } from "@/services";
 
 
 export default function ProfileEditor() {
@@ -131,12 +134,31 @@ export default function ProfileEditor() {
       // persisted anything. Business Packages resolves from categoryName, so
       // a silently-ignored category change also meant a silently-stuck
       // package suggestion.
-      const newCat = cats.find((c) => c.id === cat);
+      const allCats = cats.flatMap((c) => [c, ...(c.children ?? [])]);
+      const newCat = allCats.find((c) => c.id === cat);
+      const prevSuggested = b
+        ? getBusinessTheme(b.categoryName, b.subCategory, b.categoryId, b.categorySlug)
+        : "generic";
+      const categoryChanged = Boolean(b && cat && cat !== b.categoryId);
+      const nextSub = categoryChanged ? undefined : b?.subCategory;
+      const nextSuggested = getBusinessTheme(
+        newCat?.name ?? b?.categoryName,
+        nextSub,
+        newCat?.id ?? cat ?? b?.categoryId,
+        newCat?.slug ?? b?.categorySlug
+      );
+      const shouldSyncPackage =
+        categoryChanged && (!b?.packageKey || b.packageKey === prevSuggested) && nextSuggested !== "generic";
+
       await businessService.update(id, {
         name, description: desc, addressLine1: address, city, pincode, phone, whatsapp, broadcastRadius,
         categoryId: cat ?? undefined,
         categoryName: newCat?.name ?? b?.categoryName,
-      });
+        ...(categoryChanged ? { subCategory: "" } : {}),
+        ...(shouldSyncPackage ? { packageKey: nextSuggested, packageMismatchDismissedCategory: null } : {}),
+      } as any);
+      invalidateQueryCache(`business:${id}`, () => bustBusinessGetCache(id));
+      refetch();
       showToast("Profile saved");
     } catch (err) {
       // Without this the button stayed stuck on "Saving…" and still claimed

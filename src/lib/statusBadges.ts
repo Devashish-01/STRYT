@@ -49,3 +49,19 @@ export const APPOINTMENT_STATUS_BADGE: Record<AppointmentStatus, StatusBadge> = 
   CANCELLED: { label: "Cancelled", cls: "badge-gray" },
   NO_SHOW: { label: "No-show", cls: "badge-red" },
 };
+
+const COMMERCE_PACKAGE_KEYS = new Set(["shop", "pharmacy", "takeaway"]);
+
+export function appointmentStatusBadge(
+  status: AppointmentStatus,
+  packageKey?: string | null,
+  t?: (k: string) => string
+): StatusBadge {
+  if (status === "NO_SHOW" && packageKey && COMMERCE_PACKAGE_KEYS.has(packageKey)) {
+    return {
+      label: t ? t("tc_status_uncollected") : "Uncollected",
+      cls: "badge-gray",
+    };
+  }
+  return APPOINTMENT_STATUS_BADGE[status];
+}

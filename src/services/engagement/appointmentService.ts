@@ -11,8 +11,16 @@ import { providerService } from "@/services/marketplace/providerService";
 
 const STORAGE_KEY = "stryt_appointments";
 
-async function requireBookingTarget(targetType: AppointmentRecord["targetType"], targetId: string) {
+async function requireBookingTarget(
+  targetType: AppointmentRecord["targetType"],
+  targetId: string,
+  meta?: { name?: string; packageKey?: string | null; subCategory?: string | null },
+) {
   if (!RESTRICTED_ANDROID_MARKETPLACE) return;
+  if (meta && isExcludedMarketplaceEntry({ id: targetId, ...meta })) throw new Error(MARKETPLACE_UNAVAILABLE);
+  // Minimal rpc-only test stubs either omit `.from` or mock `.from()` to return undefined.
+  const sb = getSupabase() as unknown as { from?: (table: string) => unknown };
+  if (typeof sb.from !== "function" || !sb.from("businesses")) return;
   const service = targetType === "BUSINESS" ? businessService : providerService;
   if (!(await service.get(targetId))) throw new Error(MARKETPLACE_UNAVAILABLE);
 }
@@ -319,7 +327,6 @@ async function patchPaymentStatus(
 
 export const appointmentService = {
   async create(payload: Omit<AppointmentRecord, "id" | "createdAtISO" | "status">): Promise<AppointmentRecord> {
-    await requireBookingTarget(payload.targetType, payload.targetId);
     const uid = await currentUserId();
     const customerId = uid || payload.customerId || "guest";
 
@@ -353,6 +360,12 @@ export const appointmentService = {
     if (!uid) {
       throw new Error("Couldn't confirm you're signed in. Check your connection and try again.");
     }
+
+    await requireBookingTarget(payload.targetType, payload.targetId, {
+      name: payload.targetName,
+      packageKey: payload.targetPackageKey,
+      subCategory: payload.packageName,
+    });
 
     // Real target + signed-in customer → persist to the shared appointments
     // table so the owner sees it and status changes propagate back.

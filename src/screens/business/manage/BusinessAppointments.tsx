@@ -33,7 +33,7 @@ import { OrderPackLines } from "@/components/delivery/OrderPackLines";
 import { OwnerOrderJourney } from "@/components/delivery/OwnerOrderJourney";
 import { amountDue, isAutoOrderNote } from "@/lib/orderLines";
 import { RecordPaymentModal } from "@/components/appointments/RecordPaymentModal";
-import { APPOINTMENT_STATUS_BADGE } from "@/lib/statusBadges";
+import { appointmentStatusBadge } from "@/lib/statusBadges";
 import { haptics } from "@/lib/haptics";
 import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
 import { isLiveOrder } from "@/lib/orderLists";
@@ -42,7 +42,7 @@ import DeliveryAssignControl from "@/components/delivery/DeliveryAssignControl";
 import DeliveryOwnerPanels from "@/components/delivery/DeliveryOwnerPanels";
 import { LiveBoardContent } from "@/components/delivery/LiveBoardContent";
 import { deliveryService } from "@/services";
-import { resolvePackage, BUSINESS_PACKAGES } from "@/lib/businessPackages";
+import { resolvePackage, resolveTradeCopy, BUSINESS_PACKAGES } from "@/lib/businessPackages";
 import { useBusinessAccess } from "@/lib/businessAccess";
 import { errorMessage } from "@/lib/errorMessage";
 
@@ -206,8 +206,9 @@ export default function BusinessAppointments() {
   // Same resolution the storefront and CatalogManager use, so the owner's
   // console calls a booking whatever the customer-facing page called it.
   const bizPackageKey = resolvePackage(b ?? {});
+  const tradeCopy = resolveTradeCopy(b ?? {});
   const vocab = BUSINESS_PACKAGES[bizPackageKey].vocabulary;
-  const nounPluralCap = vocab.nounPlural.charAt(0).toUpperCase() + vocab.nounPlural.slice(1);
+  const apptsTitle = t(tradeCopy.appointmentsTitle);
 
   if (!id) {
     return (
@@ -518,10 +519,10 @@ export default function BusinessAppointments() {
           </div>
           <div className="col gap-4" style={{ alignItems: "flex-end" }}>
             <span
-              className={`badge ${APPOINTMENT_STATUS_BADGE[apt.status].cls}`}
+              className={`badge ${appointmentStatusBadge(apt.status, bizPackageKey, t).cls}`}
               style={{ fontSize: 10, padding: "2px 8px" }}
             >
-              {APPOINTMENT_STATUS_BADGE[apt.status].label}
+              {appointmentStatusBadge(apt.status, bizPackageKey, t).label}
             </span>
             {apt.paymentStatus === "PAID" && (
               <span className="badge badge-green" style={{ fontSize: 9, padding: "2px 7px" }}>
@@ -824,7 +825,7 @@ export default function BusinessAppointments() {
   return (
     <div className="screen with-nav">
       <div style={{ position: "sticky", top: 0, zIndex: 25, background: "var(--surface)", borderBottom: "1px solid var(--line)" }}>
-        <AppBar title={nounPluralCap} subtitle={`Bookings for ${b?.name ?? "your shop"}`} />
+        <AppBar title={apptsTitle} subtitle={`${apptsTitle} · ${b?.name ?? ""}`} />
 
         {/* Tabs */}
         <div className="hscroll chip-fade" style={{ paddingTop: 10, paddingBottom: 8 }}>
@@ -1010,7 +1011,7 @@ export default function BusinessAppointments() {
                   <EmptyState
                     emoji="🛵"
                     title={t("bapt_no_deliveries")}
-                    text={`${nounPluralCap} booked for home delivery will appear here once accepted.`}
+                    text={`${apptsTitle} scheduled for home delivery will appear here once accepted.`}
                     action={
                       finishedDeliveries.length > 0 ? (
                         <button type="button" className="btn btn-outline btn-sm" onClick={() => setDeliveryView("finished")}>
@@ -1083,7 +1084,7 @@ export default function BusinessAppointments() {
                         </div>
                       </div>
                     </div>
-                    <span className={`badge ${APPOINTMENT_STATUS_BADGE[apt.status].cls}`} style={{ fontSize: 10 }}>{APPOINTMENT_STATUS_BADGE[apt.status].label}</span>
+                    <span className={`badge ${appointmentStatusBadge(apt.status, bizPackageKey, t).cls}`} style={{ fontSize: 10 }}>{appointmentStatusBadge(apt.status, bizPackageKey, t).label}</span>
                   </div>
                   <CancelAttributionNote apt={apt} viewpoint="OWNER" />
                 </div>

@@ -1,11 +1,32 @@
 import { termsFromBusiness } from "@/lib/deliveryTerms";
-import { useState, useEffect, type ReactNode } from "react";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { useState, useEffect, useMemo, type ReactNode } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft, Heart, Share2, Phone, Navigation, Clock,
-  BadgeCheck, Star, Plus, Minus, MessageCircle, Flag,
-  Bookmark, Bell, UserPlus, UserCheck, Users, HelpCircle, ThumbsUp, Wallet, Calendar,
-  Package, Store,
+  ArrowRight,
+  Award,
+  BadgeCheck,
+  Bell,
+  Camera,
+  Clock,
+  Edit3,
+  Eye,
+  Flag,
+  HelpCircle,
+  Info,
+  LayoutGrid,
+  MessageCircle,
+  Minus,
+  Navigation,
+  Package,
+  Phone,
+  Plus,
+  Receipt,
+  Share2,
+  Star,
+  Store,
+  ThumbsUp,
+  Users,
+  Wallet,
 } from "@/components/Icons";
 import { resolveStorefrontActions } from "@/lib/storefrontActions";
 import { businessService, communityService, socialService } from "@/services";
@@ -16,10 +37,9 @@ import { useQuery, useQueryWithRealtime } from "@/hooks/useApi";
 import { Skeleton, ErrorView } from "@/components/states";
 import { StarRow, VegDot, EmptyState, SafeImg } from "@/components/common";
 import PhotoViewer, { type PhotoViewerItem } from "@/components/PhotoViewer";
-import { resolvePackage, BUSINESS_PACKAGES } from "@/lib/businessPackages";
+import { resolvePackage, resolveTradeCopy, BUSINESS_PACKAGES } from "@/lib/businessPackages";
 import { BizCatalogGrid } from "./BizCatalogGrid";
 import { useApp } from "@/store";
-import GuestSignInPrompt from "@/components/GuestSignInPrompt";
 import ReportSheet from "@/components/ReportSheet";
 import ShareCard from "@/components/ShareCard";
 import AddToListSheet from "@/components/AddToListSheet";
@@ -33,8 +53,8 @@ import { PaymentStatusCard } from "@/components/PaymentStatusCard";
 import { CompactOrderCard } from "@/components/appointments/CompactOrderCard";
 import { evaluateProviderAvailability, DEFAULT_WORKING_HOURS, formatHoursForDisplay } from "@/utils/availability";
 import { appointmentService } from "@/services/engagement/appointmentService";
-import type { AppointmentRecord, CatalogItem, MyQueueEntry } from "@/types";
-import { inr, formatOrderDateTime } from "@/lib/format";
+import type { AppointmentRecord, CatalogItem, MyQueueEntry, Story } from "@/types";
+import { distanceLabel, inr, formatOrderDateTime } from "@/lib/format";
 import { isOrderActivity, myDealsOrderUrl } from "@/lib/orderLists";
 import { displayName as safeName } from "@/lib/publicName";
 import { pushRecentlyViewed } from "@/lib/recentlyViewed";
@@ -47,7 +67,18 @@ import { openExternal } from "@/lib/openExternal";
 import { errorMessage } from "@/lib/errorMessage";
 import UnderReviewNotice from "@/features/moderation/UnderReviewNotice";
 import { track, EVENTS } from "@/lib/analytics";
-import BusinessStorefrontIdentity from "./BusinessStorefrontIdentity";
+import { useAmbientTheme } from "@/features/ambient/useAmbientTheme";
+import ProfileHighlights from "@/components/profile/ProfileHighlights";
+import ProfileTabs, { type ProfileTabItem } from "@/components/profile/ProfileTabs";
+import ProfilePostsGrid from "@/components/profile/tabs/ProfilePostsGrid";
+import StorefrontTopBar from "@/components/profile/storefront/StorefrontTopBar";
+import StorefrontHeaderCard, { type StorefrontQuickTag } from "@/components/profile/storefront/StorefrontHeaderCard";
+import StorefrontMoreSheet from "@/components/profile/storefront/StorefrontMoreSheet";
+import {
+  buildBusinessStats,
+  resolveStorefrontPayLabel,
+  splitLiveAndHighlightedStories,
+} from "@/lib/storefrontProfileHelpers";
 import "./BusinessStorefront.css";
 
 type BusinessDetailProps = {
@@ -56,6 +87,8 @@ type BusinessDetailProps = {
   toolbarActions?: ReactNode;
   footer?: ReactNode;
 };
+
+type BusinessTabKey = "catalog" | "posts" | "work" | "about" | "reviews" | "mine";
 
 export default function BusinessDetail({ view = "public", ownerActions, toolbarActions, footer }: BusinessDetailProps) {
   const { id = "" } = useParams();
@@ -67,41 +100,71 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
     queuesJoined, joinQueue, isGuest, manageableBusinessIds,
   } = useApp();
   const { t, tf, lang } = useI18n();
+  const ambient = useAmbientTheme(user.lat, user.lng, "customer");
   const ownerView = view === "owner";
   const preview = view === "preview";
   const profilePath = `/business/${encodeURIComponent(id)}/manage/profile`;
   const screenClass = footer ? "screen storefront-screen with-nav" : "screen storefront-screen";
-  const toolbarTitle = preview ? t("business_profile_customer_preview") : ownerView ? t("profile") : t("nav_business");
-  const back = preview ? (
-    <Link to={profilePath} replace className="storefront-toolbar-icon" aria-label={t("business_profile_back")}>
-      <ArrowLeft size={21} />
-    </Link>
-  ) : !ownerView ? (
-    <button type="button" className="storefront-toolbar-icon" aria-label={t("back_word")} onClick={() => nav(-1)}>
-      <ArrowLeft size={21} />
-    </button>
-  ) : null;
-  const toolbar = (actions?: ReactNode) => (
-    <div className="storefront-toolbar">
-      <div className="storefront-toolbar-title">{back}<span>{toolbarTitle}</span></div>
-      {actions && <div className="storefront-toolbar-actions">{actions}</div>}
-    </div>
+
+  const { data: b, loading, error, refetch } = useQuery(
+    () => businessService.get(id, user.lat || undefined, user.lng || undefined),
+    [id, user.lat, user.lng],
+    `business:${id}`
+  );
+  const { data: reviewData, refetch: refetchReviews } = useQueryWithRealtime(
+    () => businessService.reviews(id),
+    "ratings",
+    [id],
+    `ratee_id=eq.${id}`,
+    `business:${id}:reviews`
+  );
+  // What this viewer wrote before, so the review sheet edits it instead of starting blank (CRAT-8).
+  const { data: myReview, refetch: refetchMyReview } = useQuery(
+    () => (view === "public" ? businessService.myReview(id) : Promise.resolve(null)),
+    [id, user.id, view],
+    `business:${id}:my-review:${user.id}:${view}`
+  );
+  const { data: queue } = useQueryWithRealtime(
+    () => businessService.queue(id),
+    "queue_settings",
+    [id],
+    `business_id=eq.${id}`,
+    `business:${id}:queue`
+  );
+  const { data: qnaList, refetch: refetchQna } = useQueryWithRealtime(
+    () => businessService.qna(id),
+    "business_qna",
+    [id],
+    `business_id=eq.${id}`,
+    `business:${id}:qna`
+  );
+  const { data: bizPosts, refetch: refetchBizPosts } = useQueryWithRealtime(
+    () => communityService.byAuthorRef("business", id),
+    "community_posts",
+    [id],
+    `author_ref_id=eq.${id}`,
+    `business:${id}:posts`
+  );
+  const { data: storiesData } = useQuery(
+    () => socialService.activeFor("business", id),
+    [id],
+    `business:${id}:stories`
   );
 
-  const { data: b, loading, error, refetch } = useQuery(() => businessService.get(id, user.lat || undefined, user.lng || undefined), [id, user.lat, user.lng], `business:${id}`);
-  const { data: reviewData, refetch: refetchReviews } = useQueryWithRealtime(() => businessService.reviews(id), "ratings", [id], `ratee_id=eq.${id}`, `business:${id}:reviews`);
-  // What this viewer wrote before, so the review sheet edits it instead of starting blank (CRAT-8).
-  const { data: myReview, refetch: refetchMyReview } = useQuery(() => view === "public" ? businessService.myReview(id) : Promise.resolve(null), [id, user.id, view], `business:${id}:my-review:${user.id}:${view}`);
-  // Live via queue_settings, not queue_tokens: a trigger bumps its
-  // line_changed_at whenever this line moves, and visitors can't read other
-  // customers' tokens (migration 20260957). Also refreshes on open/close.
-  const { data: queue } = useQueryWithRealtime(() => businessService.queue(id), "queue_settings", [id], `business_id=eq.${id}`, `business:${id}:queue`);
-  const { data: qnaList, refetch: refetchQna } = useQueryWithRealtime(() => businessService.qna(id), "business_qna", [id], `business_id=eq.${id}`, `business:${id}:qna`);
-  const { data: bizPosts } = useQueryWithRealtime(() => communityService.byAuthorRef("business", id), "community_posts", [id], `author_ref_id=eq.${id}`, `business:${id}:posts`);
-  const { data: highlightsData } = useQuery(() => socialService.highlightsFor("business", id), [id], `business:${id}:highlights`);
-  const highlights = (highlightsData ?? []).filter((story) => view === "public" || (!story.hiddenAt && story.visibility !== "close_friends"));
+  const visibleStories = useMemo(
+    () =>
+      (storiesData ?? []).filter(
+        (story) => view === "public" || (!story.hiddenAt && story.visibility !== "close_friends")
+      ),
+    [storiesData, view]
+  );
+  const { liveStories, highlights } = useMemo(
+    () => splitLiveAndHighlightedStories(visibleStories),
+    [visibleStories]
+  );
   const storefrontPosts = (bizPosts ?? []).filter((post) => view === "public" || !post.hiddenAt);
   const reviews = (reviewData ?? []).filter((review) => view === "public" || !review.hiddenAt);
+
   const { data: myAppointments, refetch: refetchMyAppointments } = useQuery(
     () => (view === "public" && user.id ? appointmentService.listForCustomer(user.id) : Promise.resolve([])),
     [user.id, view],
@@ -112,7 +175,8 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
     [user.id, view],
     view === "public" ? `home:queues:${user.id}` : undefined
   );
-  const [viewingHighlight, setViewingHighlight] = useState<number | null>(null);
+
+  const [storyViewer, setStoryViewer] = useState<{ stories: Story[]; index: number } | null>(null);
   const [viewingPhotos, setViewingPhotos] = useState<{ photos: PhotoViewerItem[]; startIndex: number } | null>(null);
   const [payingApt, setPayingApt] = useState<AppointmentRecord | null>(null);
   const [payingQueueTokenId, setPayingQueueTokenId] = useState<string | null>(null);
@@ -121,11 +185,12 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
   const [joiningQueue, setJoiningQueue] = useState(false);
   const [partySize, setPartySize] = useState(1);
   const [queueBusy, setQueueBusy] = useState(false);
-  const [tab, setTab] = useState<"catalog" | "posts" | "work" | "about" | "reviews" | "mine">("catalog");
+  const [tab, setTab] = useState<BusinessTabKey>("catalog");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [report, setReport] = useState(false);
   const [share, setShare] = useState(false);
   const [addList, setAddList] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [question, setQuestion] = useState("");
   const [askingNow, setAskingNow] = useState(false);
@@ -133,7 +198,6 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
   const [schedulingPkg, setSchedulingPkg] = useState<{ id: string; name: string; price: number; duration?: string } | null>(null);
   const [cartSheet, setCartSheet] = useState(false);
   const [checkoutMode, setCheckoutMode] = useState(false);
-  /** Set when the customer picked "Home delivery" on the cart sheet, so the order sheet opens with delivery already chosen. */
   const [checkoutDelivery, setCheckoutDelivery] = useState(false);
   const [checkoutNotes, setCheckoutNotes] = useState("");
   const [checkoutItems, setCheckoutItems] = useState<AppointmentRecord["items"]>(undefined);
@@ -146,7 +210,6 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
     if (b.ownerUserId !== user.id && !manageableBusinessIds.includes(b.id)) {
       track(EVENTS.SELLER_VIEWED, { is_guest: isGuest }, { type: "business", id: b.id });
     }
-    // A refetch of the same business should not count as a second view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [b?.id, view]);
 
@@ -175,15 +238,36 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
     }
   }
 
+  const backMode = preview ? "manage-link" : ownerView ? "none" : "pop";
+
   if (loading) {
     return (
-      <div className={screenClass}>
-        {toolbar(ownerView ? toolbarActions : undefined)}
-        <div className="screen-scroll page-pad col gap-12">
-          <Skeleton h={150} r={18} />
-          <Skeleton h={24} w="60%" />
-          <Skeleton h={14} w="40%" />
-          <Skeleton h={44} />
+      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}>
+        <StorefrontTopBar
+          title={preview ? t("business_profile_customer_preview") : t("nav_business")}
+          ambient={ambient}
+          backMode={backMode}
+          backTo={profilePath}
+          backAriaLabel={preview ? t("business_profile_back") : t("back_word")}
+          ownerToolbarActions={ownerView ? toolbarActions : undefined}
+        />
+        <div className="page-pad col gap-14" style={{ paddingTop: 18 }}>
+          <div className="row center-v gap-16">
+            <Skeleton h={84} w={84} r={42} />
+            <div className="row grow space-around gap-8">
+              <Skeleton h={44} w={60} r={10} />
+              <Skeleton h={44} w={60} r={10} />
+              <Skeleton h={44} w={60} r={10} />
+            </div>
+          </div>
+          <Skeleton h={20} w="55%" />
+          <Skeleton h={14} w="72%" />
+          <div className="pf-ig-actions">
+            <Skeleton h={36} r={10} />
+            <Skeleton h={36} r={10} />
+            <Skeleton h={36} w={72} r={10} />
+          </div>
+          <Skeleton h={40} r={12} />
         </div>
         {footer}
       </div>
@@ -192,8 +276,14 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
 
   if (error) {
     return (
-      <div className={screenClass}>
-        {toolbar(ownerView ? toolbarActions : undefined)}
+      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}>
+        <StorefrontTopBar
+          title={t("nav_business")}
+          ambient={ambient}
+          backMode={backMode}
+          backTo={profilePath}
+          ownerToolbarActions={ownerView ? toolbarActions : undefined}
+        />
         <div className="screen-scroll"><ErrorView error={error} onRetry={refetch} /></div>
         {footer}
       </div>
@@ -202,8 +292,14 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
 
   if (!b) {
     return (
-      <div className={screenClass}>
-        {toolbar(ownerView ? toolbarActions : undefined)}
+      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}>
+        <StorefrontTopBar
+          title={t("nav_business")}
+          ambient={ambient}
+          backMode={backMode}
+          backTo={profilePath}
+          ownerToolbarActions={ownerView ? toolbarActions : undefined}
+        />
         <div className="screen-scroll">
           <EmptyState emoji="🏪" title={t("shop_not_found")} text={t("shop_not_found_desc")} />
         </div>
@@ -212,26 +308,15 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
     );
   }
 
-  // Presence ("open right now") is driven by the owner's toggle + working
-  // hours — the same evaluator providers use. Booking is NOT gated on this.
   const evalRes = evaluateProviderAvailability(b.hours, b.isAvailableNow, b.availableUntil);
   const isOwner = view !== "public" || (Boolean(user.id) && b.ownerUserId === user.id);
   const showCustomerActions = !isOwner || preview;
-  // Business Packages (src/lib/businessPackages.ts) — every category resolves
-  // to exactly one package, so this single lookup now drives everything that
-  // used to be split between catalogLabel() (the tab word) and the old
-  // 2-vertical theme (CTA copy, accent, render mode): what this business
-  // calls its catalogue, its CTA copy, its accent color, its layout.
   const bizThemeKey = resolvePackage(b);
   const bizTheme = BUSINESS_PACKAGES[bizThemeKey];
+  const tradeCopy = resolveTradeCopy(b);
+  const localizedCatalogNoun = t(tradeCopy.catalogTitle);
   const sfActions = resolveStorefrontActions(b, t);
-  // Structural "does this business take bookings at all" — null inherits the
-  // resolved package's own default (most do; pharmacy/shop typically don't).
-  // Distinct from b.isOpenNow, which is a TEMPORARY pause and still renders
-  // its own disabled button below; this one hides the CTA entirely.
   const bookingsOn = b.bookingsEnabled ?? bizTheme.bookingsDefault;
-  // The customer is beyond the shop's own service radius — surface a
-  // non-blocking heads-up in the booking sheet (booking stays allowed).
   const outOfRange =
     typeof b.distanceKm === "number" &&
     typeof b.broadcastRadius === "number" &&
@@ -239,11 +324,6 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
     b.distanceKm > b.broadcastRadius;
   const saved = isBookmarked("BUSINESS", b.id);
   const following = isFollowing("BUSINESS", b.id);
-  // Source of truth for "already in this queue" is the customer's live tokens
-  // from the DB (myQueueEntries), not the in-memory queuesJoined set — that set
-  // is wiped on reload/new session, which is exactly what let people re-join and
-  // pile up duplicate tokens. queuesJoined is kept only as an optimistic hint so
-  // the button flips instantly before the refetch lands.
   const activeQueueEntry = (myQueueEntries ?? []).find(
     (q) => q.businessId === b.id && (q.status === "WAITING" || q.status === "CALLED")
   );
@@ -256,9 +336,6 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
     return sum + (item ? (item.salePrice ?? item.price) * qty : 0);
   }, 0);
 
-  // Surface a quick-pay banner when the customer has an unsettled appointment
-  // or queue visit with this exact business, so they don't have to go find it
-  // in My Appointments / My Queue first.
   const payableApt = !isOwner
     ? (myAppointments ?? []).find(
         (a) =>
@@ -275,11 +352,6 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
       ) ?? null
     : null;
 
-  // "Mine" tab — every booking + queue visit this signed-in customer has ever
-  // had with this exact business, newest first. Both lists are already
-  // fetched (cross-business) and already RLS-scoped server-side to this
-  // user, so this is just the same client-side filter payableApt/payableQueue
-  // above already use, applied without the "still unpaid" narrowing.
   type MineRow =
     | { kind: "appointment"; ts: number; apt: AppointmentRecord }
     | { kind: "queue"; ts: number; q: MyQueueEntry };
@@ -311,11 +383,8 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
         }
         const cap = catItem.inventoryType === "FINITE" ? Math.max(0, catItem.quantity ?? 0) : Infinity;
         const qty = Math.min(cap, line.quantity);
-        if (qty > 0) {
-          nextCart[catItem.id] = (nextCart[catItem.id] ?? 0) + qty;
-        } else {
-          skipped++;
-        }
+        if (qty > 0) nextCart[catItem.id] = (nextCart[catItem.id] ?? 0) + qty;
+        else skipped++;
       }
       if (Object.keys(nextCart).length > 0) {
         setCart(nextCart);
@@ -332,7 +401,6 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
 
   function add(itemId: string, delta: number) {
     setCart((c) => {
-      // A finite item can't be ordered past what's left — the stepper used to keep counting up regardless (CAT-5).
       const item = (b?.catalog ?? []).find((i) => i.id === itemId);
       const cap = item?.inventoryType === "FINITE" ? Math.max(0, item.quantity ?? 0) : Infinity;
       const next = Math.min(cap, Math.max(0, (c[itemId] ?? 0) + delta));
@@ -351,6 +419,7 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
     if (url && !photos.has(url)) photos.set(url, { url });
   }
   const galleryPhotos = [...photos.values()];
+  const coverIndex = galleryPhotos.findIndex((photo) => photo.url === b.coverImage);
   const openPhoto = (startIndex: number) => setViewingPhotos({ photos: galleryPhotos, startIndex });
 
   function cartLines() {
@@ -364,9 +433,6 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
   function cartSummary() {
     return cartLines().map((l) => `${l.item.name} x${l.qty}`).join(", ");
   }
-  /** Real per-item cart, not just a collapsed total — this is what lets the
-   *  booking/purchase RPCs reserve the actual quantity of each item instead of
-   *  a "cart" sentinel silently matching no catalog row and reserving nothing. */
   function cartLineItems() {
     return cartLines().map((l) => ({
       catalogItemId: l.item.id,
@@ -376,9 +442,6 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
     }));
   }
 
-  // Checkout reuses the exact same booking + UPI/Cash payment flow as "Book
-  // appointment" — the cart becomes a single locked-in package, itemized in
-  // the notes, and the customer picks a pickup/collection slot to confirm.
   function checkout(delivery = false) {
     const lines = cartLines();
     setCheckoutDelivery(delivery);
@@ -393,807 +456,1090 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
     setScheduling(true);
   }
 
-  return (
-    <div className={screenClass} data-biz-theme={bizThemeKey === "generic" ? undefined : bizThemeKey}>
-      {toolbar(<>
-        {!isGuest && !preview && (
-          <>
-            <button type="button" className="storefront-toolbar-icon" aria-label={t("share_word")} onClick={() => setShare(true)}>
-              <Share2 size={19} />
-            </button>
-            {!isOwner && (
-              <>
-                <button type="button" className="storefront-toolbar-icon" aria-label={t("save_word")} onClick={() => setAddList(true)}>
-                  <Bookmark size={19} />
-                </button>
-                <button type="button" className="storefront-toolbar-icon" aria-label={t("save_word")}
-                  aria-pressed={saved} onClick={() => toggleBookmark("BUSINESS", b.id)}>
-                  <Heart size={19} weight={saved ? "fill" : "regular"} color={saved ? "var(--red-500)" : undefined} />
-                </button>
-              </>
-            )}
-          </>
-        )}
-        {ownerView && toolbarActions}
-      </>)}
+  async function handleStartChat() {
+    if (!b?.ownerUserId) {
+      showToast("Owner info unavailable");
+      return;
+    }
+    try {
+      const conv = await chatService.getOrCreate(b.ownerUserId, {
+        type: "business",
+        id: b.id,
+        name: b.name,
+        avatar: b.coverImage,
+        ownerUserId: b.ownerUserId,
+      });
+      businessService.recordInteraction(b.id, "MESSAGE").catch(() => {});
+      nav(`/chat/${conv.id}`);
+    } catch (e) {
+      showToast(errorMessage(e, "Couldn't open chat. Try again."));
+    }
+  }
 
-      <div className="screen-scroll" style={{ paddingBottom: cartCount ? "calc(88px + var(--safe-area-bottom))" : 24 }}>
-        <div className="page-pad storefront-intro">
-          <BusinessStorefrontIdentity
-            business={b}
-            open={evalRes.isOpenNow}
-            coverIndex={galleryPhotos.findIndex((photo) => photo.url === b.coverImage)}
-            onOpenPhoto={openPhoto}
-            onBrowsePhotos={galleryPhotos.length ? () => {
-              setTab("work");
-              document.getElementById("business-storefront-sections")?.scrollIntoView({ block: "start" });
-            } : undefined}
-            photoCount={galleryPhotos.length}
-          />
-          {ownerView && ownerActions && <div className="storefront-owner-actions">{ownerActions}</div>}
-          <div className="storefront-actions">
-            {/* Call + Directions stay available to guests. They're the whole
-                point of finding a shop nearby, they only use contact details the
-                owner already published, and they create nothing on the account
-                side: recordInteraction's lead insert is already `if (uid)`, so a
-                signed-out tap records no lead. The call/directions counter does
-                still tick, which is correct — the owner's phone really did ring.
-                Everything that needs an *account* (book/message/follow/save) is
-                what's replaced by the prompt below. */}
-            <div className="storefront-contact-actions">
-              {showCustomerActions && b.phone && b.showPhonePublicly !== false && (
-                preview ? <button type="button" className="btn btn-outline grow" disabled><Phone size={17} /> {t("call")}</button>
-                  : <a href={`tel:${b.phone}`} className="btn btn-primary grow" onClick={() => { businessService.recordInteraction(b.id, "CALL").catch(() => {}); track(EVENTS.SELLER_CONTACTED, { contact_method: "call" }, { type: "business", id: b.id }); }}><Phone size={17} /> {t("call")}</a>
-              )}
-              {showCustomerActions && (
+  function handlePayAction() {
+    if (payableApt) setPayingApt(payableApt);
+    else if (payableQueue) setPayingQueueTokenId(payableQueue.tokenId);
+    else if (b!.catalog.length > 0) setWalkInPaying(true);
+    else setCustomPaying(true);
+  }
+
+  const manageBase = `/business/${encodeURIComponent(b.id)}/manage`;
+  const sellerRouteState = {
+    businessId: b.id,
+    businessName: b.name,
+    businessAvatar: b.coverImage,
+  };
+  const openBusinessStoryComposer = () => nav("/story/new", { state: sellerRouteState });
+  const openBusinessPostComposer = () => nav("/community/new", { state: sellerRouteState });
+
+  const place = [b.addressLine1, b.city].filter(Boolean).join(", ");
+  const showDistance = (!isOwner || preview) && b.distanceKm > 0;
+  const locationLine = place
+    ? `${place}${showDistance ? ` · ${distanceLabel(b.distanceKm, t)}` : ""}`
+    : b.city || undefined;
+  const hoursLine = formatHoursForDisplay(b.hours);
+
+  const capabilityTags: string[] = [];
+  if (b.deliveryEnabled || b.fulfillmentCapabilities?.delivery) capabilityTags.push(t("cart_home_delivery"));
+  if (b.fulfillmentCapabilities?.pickup) capabilityTags.push(t("cpd_pickup_field_label"));
+  if (b.upiId) capabilityTags.push(t("notif_pay_method_upi"));
+  const displayTags = [...new Set([...capabilityTags, ...(b.tags ?? [])])];
+
+  const quickTags: StorefrontQuickTag[] = [];
+  if (isOwner && !preview) {
+    quickTags.push({
+      id: "owner-catalog",
+      label: t("biz_tag_catalog"),
+      icon: <LayoutGrid size={13} style={{ flexShrink: 0 }} />,
+      tone: "brand",
+      onClick: () => nav(`${manageBase}/catalog`),
+    });
+    quickTags.push({
+      id: "owner-hours",
+      label: t("prf_hours"),
+      icon: <Clock size={13} style={{ flexShrink: 0 }} />,
+      onClick: () => nav(`${manageBase}/hours`),
+    });
+    if (queue?.isOpen || b.fulfillmentCapabilities?.queue) {
+      quickTags.push({
+        id: "owner-queue",
+        label: t("nav_queue"),
+        icon: <Users size={13} style={{ flexShrink: 0 }} />,
+        tone: queue?.isOpen ? "green" : "default",
+        onClick: () => nav(`${manageBase}/queue`),
+      });
+    }
+    if (!b.isVerified) {
+      quickTags.push({
+        id: "owner-verify",
+        label: t("biz_tag_verify"),
+        icon: <BadgeCheck size={13} style={{ flexShrink: 0 }} />,
+        tone: "amber",
+        onClick: () => nav(`${manageBase}/verify`),
+      });
+    }
+  }
+  if (showCustomerActions && b.phone && b.showPhonePublicly !== false) {
+    quickTags.push({
+      id: "call",
+      label: t("call"),
+      icon: <Phone size={13} style={{ flexShrink: 0 }} />,
+      tone: "brand",
+      href: preview ? undefined : `tel:${b.phone}`,
+      disabled: preview,
+      onClick: preview
+        ? undefined
+        : () => {
+            businessService.recordInteraction(b.id, "CALL").catch(() => {});
+            track(EVENTS.SELLER_CONTACTED, { contact_method: "call" }, { type: "business", id: b.id });
+          },
+    });
+  }
+  if (showCustomerActions) {
+    quickTags.push({
+      id: "directions",
+      label: t("directions"),
+      icon: <Navigation size={13} style={{ flexShrink: 0 }} />,
+      disabled: preview,
+      onClick: () => {
+        businessService.recordInteraction(b.id, "DIRECTIONS").catch(() => {});
+        track(EVENTS.SELLER_CONTACTED, { contact_method: "directions" }, { type: "business", id: b.id });
+        showToast("Opening Google Maps…");
+        const origin = user.lat && user.lng ? `${user.lat},${user.lng}` : "";
+        openExternal(`https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${b.lat},${b.lng}&travelmode=driving`);
+      },
+    });
+  }
+  if (!isGuest && showCustomerActions) {
+    quickTags.push({
+      id: "notify",
+      label: notifying ? t("alerts_on") : t("notify_me"),
+      icon: <Bell size={13} weight={notifying ? "fill" : "regular"} style={{ flexShrink: 0 }} />,
+      tone: notifying ? "amber" : "default",
+      disabled: preview,
+      ariaPressed: notifying,
+      onClick: () => toggleNotify(notifyKey),
+    });
+  }
+
+  const effectiveOwnerActions =
+    isOwner && !preview
+      ? ownerActions ?? (
+          <>
+            <button
+              type="button"
+              className="btn btn-sm pf-ig-action-btn grow"
+              onClick={() => nav(`${manageBase}/edit-profile`)}
+            >
+              <Edit3 size={14} /> {t("pdash_edit_profile")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm pf-ig-action-btn grow"
+              aria-label={t("business_profile_preview")}
+              onClick={() => nav(`${manageBase}/profile/preview`)}
+            >
+              <Eye size={14} /> {t("biz_preview_short")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm pf-ig-action-icon"
+              aria-label={t("share_word")}
+              onClick={() => setShare(true)}
+            >
+              <Share2 size={15} />
+            </button>
+          </>
+        )
+      : undefined;
+
+  const conversionCta =
+    isOwner && !preview
+      ? {
+          label: sfActions.ownerManagementLabel,
+          icon: sfActions.isCommerce ? <Package size={15} /> : <Clock size={15} />,
+          onClick: () => nav(sfActions.ownerManagementPath),
+        }
+      : sfActions.isCommerce
+      ? b.isOpenNow === false
+        ? {
+            label: sfActions.closedLabel,
+            icon: <Store size={15} />,
+            disabled: true,
+            closed: true,
+            onClick: () => {},
+          }
+        : {
+            label: sfActions.primaryCtaLabel,
+            icon: <Store size={15} />,
+            disabled: preview,
+            onClick: () => {
+              if (cartCount > 0) {
+                setCartSheet(true);
+              } else {
+                setTab("catalog");
+                const catEl = document.getElementById("biz-catalog-section");
+                if (catEl) catEl.scrollIntoView({ behavior: "smooth" });
+              }
+            },
+          }
+      : !bookingsOn
+      ? undefined
+      : b.isOpenNow === false
+      ? {
+          label: bizTheme.bookingClosedLabel,
+          icon: <Clock size={15} />,
+          disabled: true,
+          closed: true,
+          onClick: () => {},
+        }
+      : {
+          label: bizTheme.primaryCtaLabel,
+          icon: <Clock size={15} />,
+          disabled: preview,
+          onClick: () => setScheduling(true),
+        };
+
+  const tabItems: ProfileTabItem<BusinessTabKey>[] = [
+    { key: "catalog", label: localizedCatalogNoun, icon: <LayoutGrid size={16} />, count: b.catalog.length },
+    ...(!isOwner && !isGuest && mineRows.length > 0
+      ? [{ key: "mine" as const, label: t("tab_mine"), icon: <Receipt size={16} />, count: mineRows.length }]
+      : []),
+    { key: "work", label: t("bon_step_photos"), icon: <Camera size={16} />, count: galleryPhotos.length },
+    { key: "reviews", label: t("tab_reviews"), icon: <Award size={16} />, count: reviews.length },
+    { key: "posts", label: t("prof_ig_posts"), icon: <MessageCircle size={16} />, count: storefrontPosts.length },
+    { key: "about", label: t("tab_about"), icon: <Info size={16} /> },
+    ...(!isOwner && !isGuest && mineRows.length === 0
+      ? [{ key: "mine" as const, label: t("tab_mine"), icon: <Receipt size={16} /> }]
+      : []),
+  ];
+
+  const stats = buildBusinessStats(b, localizedCatalogNoun, galleryPhotos.length, t);
+
+  function handleAvatarTap() {
+    if (liveStories.length > 0) {
+      if (preview) {
+        setViewingPhotos({
+          photos: liveStories.map((s) => ({ url: s.image, caption: s.caption })),
+          startIndex: 0,
+        });
+      } else {
+        setStoryViewer({ stories: liveStories, index: 0 });
+      }
+      return;
+    }
+    if (galleryPhotos.length > 0) {
+      openPhoto(coverIndex >= 0 ? coverIndex : 0);
+    }
+  }
+
+  function handleSelectStatTab(target: string) {
+    const nextTab = target as BusinessTabKey;
+    setTab(nextTab);
+    document.getElementById("business-storefront-sections")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  const headerProps = {
+    variant: "business" as const,
+    title: b.name,
+    category: b.subCategory || b.categoryName,
+    avatarUrl: b.coverImage,
+    isVerified: b.isVerified,
+    isNew: b.isNew,
+    statusPill: {
+      open: evalRes.isOpenNow,
+      label: t(evalRes.isOpenNow ? "open_now" : "closed_status"),
+      pulse: evalRes.isOpenNow,
+    },
+    locationLine,
+    hoursLine,
+    bio: b.description,
+    tags: displayTags,
+    hasLiveStory: liveStories.length > 0,
+    onTapAvatar: liveStories.length > 0 || galleryPhotos.length > 0 ? handleAvatarTap : undefined,
+    stats,
+    onSelectStatTab: handleSelectStatTab,
+    quickTags,
+    isGuest,
+    isOwner,
+    preview,
+    ownerActions: effectiveOwnerActions,
+    ownerActionGrid: true,
+    following,
+    onToggleFollow: () => toggleFollow("BUSINESS", b.id, b.name),
+    onMessage: () => void handleStartChat(),
+    thirdAction: !isGuest && showCustomerActions
+      ? {
+          label: payableApt || payableQueue
+            ? resolveStorefrontPayLabel({
+                payableAmount: payableApt?.packagePrice,
+                t,
+                tf,
+              })
+            : t("sf_ig_pay_short"),
+          icon: <Wallet size={15} />,
+          tone: "brand" as const,
+          active: Boolean(payableApt || payableQueue),
+          onClick: handlePayAction,
+        }
+      : undefined,
+    conversionCta,
+  };
+
+  const renderLiveQueueBanner = (padded: boolean) => {
+    if (!queue || !queue.isOpen) return null;
+    const mine = activeQueueEntry && activeQueueEntry.status === "WAITING" ? activeQueueEntry : null;
+    const ahead = mine ? mine.peopleAhead : queue.peopleAhead;
+    const waitMin = mine ? mine.estWaitMin ?? queue.estWaitMin : queue.estWaitMin;
+    return (
+      <div className={padded ? "page-pad" : undefined} style={padded ? { paddingTop: 10, paddingBottom: 0 } : undefined}>
+        <div
+          className="card col gap-12"
+          style={{
+            padding: 14,
+            background: ahead === 0 ? "var(--green-100)" : "var(--brand-50)",
+            border: "none",
+          }}
+        >
+          <div className="row gap-12 center-v">
+            <div
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 12,
+                background: "var(--surface)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                flexShrink: 0,
+              }}
+            >
+              <Users size={20} color={ahead === 0 ? "var(--green-500)" : "var(--brand-700)"} />
+            </div>
+            <div className="grow" style={{ minWidth: 0 }}>
+              <div className="semi small">
+                {ahead === 0 ? t("no_wait_now") : tf("people_ahead_count", { count: ahead })}
+              </div>
+              <div className="tiny muted">
+                {ahead === 0 ? t("walk_in_anytime") : tf("min_wait", { min: waitMin })}
+              </div>
+            </div>
+            {isOwner && !preview ? (
               <button
-                className="btn btn-outline grow"
-                disabled={preview}
-                onClick={() => {
-                  businessService.recordInteraction(b.id, "DIRECTIONS").catch(() => {});
-                  track(EVENTS.SELLER_CONTACTED, { contact_method: "directions" }, { type: "business", id: b.id });
-                  showToast("Opening Google Maps…");
-                  const origin = user.lat && user.lng ? `${user.lat},${user.lng}` : "";
-                  const mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${b.lat},${b.lng}&travelmode=driving`;
-                  openExternal(mapsUrl);
-                }}
+                type="button"
+                className="btn btn-sm"
+                style={{ flexShrink: 0, background: "var(--brand-50)", color: "var(--brand-700)", border: "1px solid var(--brand-200)" }}
+                onClick={() => nav(`/business/${b.id}/manage/queue`)}
               >
-                <Navigation size={17} /> {t("directions")}
+                {t("manage_queue")}
               </button>
-              )}
-              {/* Messaging needs a real identity on both sides — guests don't
-                  get a chat thread, so no button. */}
-              {!isGuest && showCustomerActions && (
+            ) : inQueue ? (
+              <span className="badge badge-green">
+                {activeQueueEntry?.status === "CALLED"
+                  ? t("your_turn")
+                  : tf("your_queue_number", { n: activeQueueEntry?.position || queue.peopleAhead + 1 })}
+              </span>
+            ) : isGuest ? null : !joiningQueue ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ flexShrink: 0 }}
+                disabled={preview}
+                onClick={() => { setPartySize(1); setJoiningQueue(true); }}
+              >
+                {t("join_queue")}
+              </button>
+            ) : null}
+          </div>
+
+          {!isOwner && !inQueue && joiningQueue && (
+            <div className="col gap-10" style={{ paddingTop: 4, borderTop: "1px solid var(--brand-100)" }}>
+              <div className="row between center-v">
+                <div style={{ minWidth: 0 }}>
+                  <div className="semi small">{t("party_size_question")}</div>
+                  <div className="tiny muted">{t("party_size_hint")}</div>
+                </div>
+                <div className="row center-v" style={{ background: "var(--surface)", borderRadius: 10, border: "1px solid var(--brand-200)" }}>
+                  <button
+                    type="button"
+                    className="stepper-btn"
+                    style={{ padding: "6px 12px", color: partySize <= 1 ? "var(--ink-300)" : "var(--brand-700)" }}
+                    disabled={partySize <= 1}
+                    onClick={() => { haptics.selection(); setPartySize((n) => Math.max(1, n - 1)); }}
+                    aria-label="Fewer"
+                  >
+                    <Minus size={15} />
+                  </button>
+                  <span className="bold" style={{ minWidth: 24, textAlign: "center" }}>{partySize}</span>
+                  <button
+                    type="button"
+                    className="stepper-btn"
+                    style={{ padding: "6px 12px", color: partySize >= MAX_QUEUE_PARTY_SIZE ? "var(--ink-300)" : "var(--brand-700)" }}
+                    disabled={partySize >= MAX_QUEUE_PARTY_SIZE}
+                    onClick={() => { haptics.selection(); setPartySize((n) => Math.min(MAX_QUEUE_PARTY_SIZE, n + 1)); }}
+                    aria-label="More"
+                  >
+                    <Plus size={15} />
+                  </button>
+                </div>
+              </div>
+              <div className="row gap-8">
                 <button
-                  className="icon-btn"
-                  style={{ background: "var(--brand-50)", color: "var(--brand-700)", width: 48, border: "1.5px solid var(--brand-200)" }}
-                  aria-label={t("message")}
-                  disabled={preview}
+                  type="button"
+                  className="btn btn-outline btn-sm grow"
+                  disabled={queueBusy}
+                  onClick={() => { setJoiningQueue(false); setPartySize(1); }}
+                >
+                  {t("cancel_action")}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm grow"
+                  disabled={queueBusy}
                   onClick={async () => {
-                    if (!b.ownerUserId) { showToast("Owner info unavailable"); return; }
+                    setQueueBusy(true);
                     try {
-                      const conv = await chatService.getOrCreate(b.ownerUserId, {
-                        type: "business", id: b.id, name: b.name, avatar: b.coverImage, ownerUserId: b.ownerUserId,
-                      });
-                      businessService.recordInteraction(b.id, "MESSAGE").catch(() => {});
-                      nav(`/chat/${conv.id}`);
-                    } catch (e) { showToast(errorMessage(e, "Couldn't open chat. Try again.")); }
+                      const label = partySize === 1 ? "1 person" : `${partySize} people`;
+                      await businessService.joinQueueToken(b.id, safeName(user.name, "Customer"), label);
+                      joinQueue(b.id);
+                      setJoiningQueue(false);
+                      setPartySize(1);
+                      refetchMyQueues();
+                    } catch (e) {
+                      showToast(errorMessage(e, "Sign in to join the queue"));
+                    } finally {
+                      setQueueBusy(false);
+                    }
                   }}
                 >
-                  <MessageCircle size={20} />
+                  {queueBusy ? t("joining_ellipsis") : partySize > 1 ? `${t("join_short")} · ${partySize}` : t("join_short")}
                 </button>
-              )}
+              </div>
             </div>
-
-            {/* Always visible, regardless of any existing appointment/queue/
-                catalog relationship — a customer with none of those still
-                needs a way to pay (walk-in tip, deposit, ad-hoc amount). The
-                first three branches below cover an existing claimable
-                relationship; customPaySheet is the fallback with none. */}
-            {showCustomerActions && !isGuest && (
-              <button
-                className="row gap-10"
-                disabled={preview}
-                style={{ width: "100%", marginTop: 10, padding: "12px 14px", background: "var(--brand-50)", border: "1.5px solid var(--brand-200)", borderRadius: 14 }}
-                onClick={() => {
-                  if (payableApt) setPayingApt(payableApt);
-                  else if (payableQueue) setPayingQueueTokenId(payableQueue.tokenId);
-                  else if (b.catalog.length > 0) setWalkInPaying(true);
-                  else setCustomPaying(true);
-                }}
-              >
-                <Wallet size={18} color="var(--brand-700)" />
-                <span className="semi small grow" style={{ textAlign: "left", color: "var(--brand-700)" }}>
-                  {payableApt?.packagePrice ? tf("pay_amount_now", { amount: payableApt.packagePrice }) : t("pay_now")}
-                </span>
-              </button>
-            )}
-
-            {/* Follow / notify / book all write to an account — replaced for
-                guests by the one prompt that gets them one. */}
-            {isGuest ? (
-              <GuestSignInPrompt message="Sign in to book, message or follow" />
-            ) : (
-            <div className="biz-secondary-actions" style={{ marginTop: 12 }}>
-              {showCustomerActions && (
-                <>
-                  <button
-                    className="btn grow btn-sm"
-                    disabled={preview}
-                    style={{ background: following ? "var(--brand-100)" : "var(--ink-50)", color: following ? "var(--brand-700)" : "var(--ink-700)" }}
-                    onClick={() => toggleFollow("BUSINESS", b.id, b.name)}
-                  >
-                    {following ? <><UserCheck size={16} /> {t("following")}</> : <><UserPlus size={16} /> {t("follow")}</>}
-                  </button>
-                  <button
-                    className="btn grow btn-sm"
-                    style={{ background: notifying ? "var(--orange-50)" : "var(--ink-50)", color: notifying ? "var(--accent-600)" : "var(--ink-700)" }}
-                    disabled={preview}
-                    onClick={() => toggleNotify(notifyKey)}
-                  >
-                    <Bell size={16} weight={notifying ? "fill" : "regular"} /> {notifying ? t("alerts_on") : t("notify_me")}
-                  </button>
-                </>
-              )}
-              {isOwner && !preview ? (
-                <button
-                  className="btn grow btn-sm biz-book-cta"
-                  style={{ background: "var(--brand-50)", color: "var(--brand-700)", border: "1px solid var(--brand-200)" }}
-                  onClick={() => nav(sfActions.ownerManagementPath)}
-                >
-                  {sfActions.isCommerce ? <Package size={16} /> : <Clock size={16} />} {sfActions.ownerManagementLabel}
-                </button>
-              ) : sfActions.isCommerce ? (
-                b.isOpenNow === false ? (
-                  <button className="btn grow btn-sm biz-book-cta" style={{ background: "var(--ink-50)", color: "var(--ink-400)" }} disabled>
-                    <Store size={16} /> {sfActions.closedLabel}
-                  </button>
-                ) : (
-                  <button
-                    className="btn grow btn-sm biz-book-cta"
-                    style={{ background: "var(--biz-accent-soft)", color: "var(--biz-accent-strong)", border: "1px solid var(--brand-200)" }}
-                    disabled={preview}
-                    onClick={() => {
-                      if (cartCount > 0) {
-                        setCartSheet(true);
-                      } else {
-                        setTab("catalog");
-                        const catEl = document.getElementById("biz-catalog-section");
-                        if (catEl) catEl.scrollIntoView({ behavior: "smooth" });
-                      }
-                    }}
-                  >
-                    <Store size={16} /> {sfActions.primaryCtaLabel}
-                  </button>
-                )
-              ) : !bookingsOn ? null : b.isOpenNow === false ? (
-                <button className="btn grow btn-sm biz-book-cta" style={{ background: "var(--ink-50)", color: "var(--ink-400)" }} disabled>
-                  <Clock size={16} /> {bizTheme.bookingClosedLabel}
-                </button>
-              ) : (
-                <button
-                  className="btn grow btn-sm biz-book-cta"
-                  style={{ background: "var(--biz-accent-soft)", color: "var(--biz-accent-strong)", border: "1px solid var(--brand-200)" }}
-                  disabled={preview}
-                  onClick={() => setScheduling(true)}
-                >
-                  <Clock size={16} /> {bizTheme.primaryCtaLabel}
-                </button>
-              )}
-            </div>
-            )}
-          </div>
+          )}
         </div>
+      </div>
+    );
+  };
 
-        {/* Live queue */}
-        {queue && queue.isOpen && (() => {
-          // A customer already in the line sees the people ahead of *them*; everyone else sees the whole line.
-          // (queue.peopleAhead counts every waiting token, including this customer's own: "1 ahead · You're #1",
-          // E2E-011.)
-          const mine = activeQueueEntry && activeQueueEntry.status === "WAITING" ? activeQueueEntry : null;
-          const ahead = mine ? mine.peopleAhead : queue.peopleAhead;
-          const waitMin = mine ? mine.estWaitMin ?? queue.estWaitMin : queue.estWaitMin;
-          return (
-          <div className="page-pad" style={{ paddingTop: 8, paddingBottom: 0 }}>
-            <div className="card col gap-12" style={{ padding: 14, background: ahead === 0 ? "var(--green-100)" : "var(--brand-50)", border: "none" }}>
-              <div className="row gap-12 center-v">
-                <div style={{ width: 44, height: 44, borderRadius: 12, background: "var(--surface)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                  <Users size={20} color={ahead === 0 ? "var(--green-500)" : "var(--brand-700)"} />
-                </div>
-                <div className="grow" style={{ minWidth: 0 }}>
-                  <div className="semi small">
-                    {ahead === 0 ? t("no_wait_now") : tf("people_ahead_count", { count: ahead })}
-                  </div>
-                  <div className="tiny muted">{ahead === 0 ? t("walk_in_anytime") : tf("min_wait", { min: waitMin })}</div>
-                </div>
-                {isOwner && !preview ? (
-                  <button
-                    className="btn btn-sm"
-                    style={{ flexShrink: 0, background: "var(--brand-50)", color: "var(--brand-700)", border: "1px solid var(--brand-200)" }}
-                    onClick={() => nav(`/business/${b.id}/manage/queue`)}
-                  >{t("manage_queue")}</button>
-                ) : inQueue ? (
-                  <span className="badge badge-green">
-                    {activeQueueEntry?.status === "CALLED"
-                      ? t("your_turn")
-                      : tf("your_queue_number", { n: activeQueueEntry?.position || queue.peopleAhead + 1 })}
-                  </span>
-                ) : isGuest ? (
-                  // Guests see the live wait (that's the hook) but can't take a
-                  // spot in a real shop's line without an account behind it.
-                  null
-                ) : !joiningQueue ? (
-                  <button
-                    className="btn btn-primary btn-sm"
-                    style={{ flexShrink: 0 }}
-                    disabled={preview}
-                    onClick={() => { setPartySize(1); setJoiningQueue(true); }}
-                  >{t("join_queue")}</button>
-                ) : null}
-              </div>
-
-              {/* Party-size picker — shown after tapping "Join queue". Party size is
-                  passed to joinQueueToken and feeds the weighted wait-time estimate. */}
-              {!isOwner && !inQueue && joiningQueue && (
-                <div className="col gap-10" style={{ paddingTop: 4, borderTop: "1px solid var(--brand-100)" }}>
-                  <div className="row between center-v">
-                    <div style={{ minWidth: 0 }}>
-                      <div className="semi small">{t("party_size_question")}</div>
-                      <div className="tiny muted">{t("party_size_hint")}</div>
-                    </div>
-                    <div className="row center-v" style={{ background: "var(--surface)", borderRadius: 10, border: "1px solid var(--brand-200)" }}>
-                      <button
-                        className="stepper-btn"
-                        style={{ padding: "6px 12px", color: partySize <= 1 ? "var(--ink-300)" : "var(--brand-700)" }}
-                        disabled={partySize <= 1}
-                        onClick={() => { haptics.selection(); setPartySize((n) => Math.max(1, n - 1)); }}
-                        aria-label="Fewer"
-                      ><Minus size={15} /></button>
-                      <span className="bold" style={{ minWidth: 24, textAlign: "center" }}>{partySize}</span>
-                      <button
-                        className="stepper-btn"
-                        style={{ padding: "6px 12px", color: partySize >= MAX_QUEUE_PARTY_SIZE ? "var(--ink-300)" : "var(--brand-700)" }}
-                        disabled={partySize >= MAX_QUEUE_PARTY_SIZE}
-                        onClick={() => { haptics.selection(); setPartySize((n) => Math.min(MAX_QUEUE_PARTY_SIZE, n + 1)); }}
-                        aria-label="More"
-                      ><Plus size={15} /></button>
-                    </div>
-                  </div>
-                  <div className="row gap-8">
-                    <button
-                      className="btn btn-outline btn-sm grow"
-                      disabled={queueBusy}
-                      onClick={() => { setJoiningQueue(false); setPartySize(1); }}
-                    >{t("cancel_action")}</button>
-                    <button
-                      className="btn btn-primary btn-sm grow"
-                      disabled={queueBusy}
-                      onClick={async () => {
-                        setQueueBusy(true);
-                        try {
-                          const label = partySize === 1 ? "1 person" : `${partySize} people`;
-                          await businessService.joinQueueToken(b.id, safeName(user.name, "Customer"), label);
-                          joinQueue(b.id);
-                          setJoiningQueue(false);
-                          setPartySize(1);
-                          refetchMyQueues();
-                        } catch (e) {
-                          showToast(errorMessage(e, "Sign in to join the queue"));
-                        } finally {
-                          setQueueBusy(false);
-                        }
-                      }}
-                    >{queueBusy ? t("joining_ellipsis") : partySize > 1 ? `${t("join_short")} · ${partySize}` : t("join_short")}</button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-          );
-        })()}
-
-        {/* Highlights — stories the owner saved past their normal expiry */}
-        {highlights.length > 0 && (
-          <div className="hscroll" style={{ padding: "12px 16px 4px" }}>
-            {highlights.map((h, i) => (
-              <button type="button" key={h.id} className="col center" style={{ gap: 6, width: 68, flexShrink: 0 }}
-                onClick={() => {
-                  if (preview) {
-                    setViewingPhotos({ photos: highlights.map((story) => ({ url: story.image, caption: story.caption })), startIndex: i });
-                  } else {
-                    setViewingHighlight(i);
-                  }
-                }}>
-                <div style={{ width: 60, height: 60, borderRadius: "50%", padding: 2.5, background: "linear-gradient(135deg,var(--amber-500),var(--amber-500))" }}>
-                  <SafeImg src={h.image} variant="photo" style={{ width: "100%", height: "100%", borderRadius: "50%", objectFit: "cover", border: "2px solid var(--surface)" }} />
-                </div>
-                <span className="tiny semi ellipsis" style={{ maxWidth: 62, textAlign: "center" }}>{h.caption || t("highlight_word")}</span>
+  const renderTabBody = () => {
+    if (tab === "catalog") {
+      return (
+        <div id="biz-catalog-section" role="tabpanel" aria-labelledby="biz-tab-catalog" className="pf-tab-panel page-pad col gap-12" style={{ paddingTop: 12 }}>
+          {isOwner && !preview && (
+            <div className="row between center-v">
+              <span className="tiny semi muted">
+                {b.catalog.length} {localizedCatalogNoun}
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => nav(`${manageBase}/catalog`)}
+              >
+                <Plus size={13} /> {t("manage")}
               </button>
-            ))}
-          </div>
-        )}
-
-        {/* Tabs — Mine is promoted right next to Catalog whenever the customer has prior activity here */}
-        <nav id="business-storefront-sections" className="storefront-sections" aria-label={t("business_profile_sections")}>
-          {([
-            ["catalog", `${bizTheme.catalogNoun} (${b.catalog.length})`],
-            ...(!isOwner && !isGuest && mineRows.length > 0 ? [["mine", tf("tab_mine_count", { count: mineRows.length })]] : []),
-            ["work", t("bon_step_photos")],
-            ["reviews", t("tab_reviews")],
-            ["posts", tf("tab_posts_count", { count: storefrontPosts.length })],
-            ["about", t("tab_about")],
-            ...(!isOwner && !isGuest && mineRows.length === 0 ? [["mine", t("tab_mine")]] : []),
-          ] as [typeof tab, string][]).map(([tabKey, label]) => (
-            <button
-              key={tabKey}
-              type="button"
-              onClick={(e) => {
-                setTab(tabKey);
-                e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "nearest", block: "nearest" });
-              }}
-              className="storefront-section-button"
-              aria-pressed={tab === tabKey}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
-
-        {/* Tab content */}
-        {tab === "catalog" && (
-          <div id="biz-catalog-section" className="page-pad col gap-14" style={{ paddingTop: 18 }}>
-            {b.catalog.length === 0 && (
-              <div className="col center" style={{ padding: "32px 0", gap: 8 }}>
-                <span style={{ fontSize: 32 }}>🛒</span>
-                {/* Matches the tab's own noun, so the two can't disagree. */}
-                <span className="small muted">{bizTheme.catalogEmptyText}</span>
-              </div>
-            )}
-            {bizTheme.catalogRenderMode === "grid" ? (
-              <BizCatalogGrid
-                catalog={b.catalog}
-                cart={cart}
-                add={add}
-                isOwner={isOwner}
-                isGuest={isGuest}
-                bizTheme={bizTheme}
-                bookingsOn={bookingsOn}
-                onOpenPhoto={(item) => setViewingPhotos({ photos: [{ url: item.image, caption: item.name }], startIndex: 0 })}
-                onBook={(item) => { setSchedulingPkg({ id: item.id, name: item.name, price: item.salePrice ?? item.price }); setScheduling(true); }}
-              />
-            ) : b.catalog.map((item) => {
-              const qty = cart[item.id] ?? 0;
-              return (
-                <div key={item.id} className="card row gap-12" style={{ alignItems: "flex-start", padding: "14px 14px 18px" }}>
-                  <div className="grow" style={{ minWidth: 0 }}>
-                    {item.isVeg != null && <VegDot veg={item.isVeg} />}
-                    {item.bestSeller && <span className="badge badge-amber" style={{ marginLeft: 6 }}>⭐ Bestseller</span>}
-                    <div className="semi" style={{ marginTop: 4, fontSize: 15 }}>{item.name}</div>
-                    <div className="row gap-6" style={{ marginTop: 2 }}>
-                      <span className="bold">{inr(item.salePrice ?? item.price)}</span>
-                      {item.salePrice && <span className="tiny muted" style={{ textDecoration: "line-through" }}>{inr(item.price)}</span>}
-                    </div>
-                    <p className="tiny muted clamp-2" style={{ marginTop: 4 }}>{item.description}</p>
-                    {item.stockStatus === "OUT_OF_STOCK" && (
-                      <div className="row gap-8" style={{ marginTop: 6 }}>
-                        <span className="badge badge-red">Out of stock</span>
-                        {!isGuest && (
-                          <button
-                            className="tiny semi row gap-4"
-                            style={{ color: notifySubs.includes(`STOCK:${item.id}`) ? "var(--accent-600)" : "var(--brand-700)" }}
-                            onClick={() => toggleNotify(`STOCK:${item.id}`)}
-                          >
-                            <Bell size={12} /> {notifySubs.includes(`STOCK:${item.id}`) ? "Will notify" : "Notify me"}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    {item.stockStatus === "LIMITED" && <span className="badge badge-amber" style={{ marginTop: 6 }}>Few left</span>}
-                    {item.inventoryType === "FINITE" && item.stockStatus !== "OUT_OF_STOCK" && (item.quantity ?? 0) > 0 && (
-                      <span className="badge badge-amber" style={{ marginTop: 6 }}>{item.quantity} left</span>
-                    )}
-                    {!isOwner && !isGuest && bookingsOn && bizTheme.catalogItemCta.show && item.stockStatus !== "OUT_OF_STOCK" && (
-                      <button
-                        className="btn btn-outline btn-sm"
-                        style={{ marginTop: 8, fontSize: 11, padding: "4px 12px", color: "var(--biz-accent-strong)", borderColor: "var(--brand-200)", width: "fit-content" }}
-                        onClick={() => { setSchedulingPkg({ id: item.id, name: item.name, price: item.salePrice ?? item.price }); setScheduling(true); }}
-                      >{bizTheme.catalogItemCta.label}</button>
-                    )}
-                  </div>
-                  <div style={{ position: "relative", width: 110, flexShrink: 0 }}>
-                    <SafeImg
-                      src={item.image}
-                      alt={item.name}
-                      className="thumb"
-                      style={{ width: 110, height: 96, borderRadius: 14, cursor: "pointer" }}
-                      onClick={() => setViewingPhotos({ photos: [{ url: item.image, caption: item.name }], startIndex: 0 })}
-                    />
-                    {/* Guests read the menu and prices but can't build a cart —
-                        checkout needs an account, so ADD would be a dead end.
-                        Owners don't order from their own catalog. Medical
-                        theme also skips this — a consultation isn't
-                        something you buy multiples of. */}
-                    {isGuest || isOwner || !bizTheme.showCartStepper ? null : qty === 0 ? (
-                      <button
-                        className="btn btn-sm"
-                        style={{ position: "absolute", bottom: -10, left: "50%", transform: "translateX(-50%)", background: "var(--surface)", color: "var(--green-600)", border: "1.5px solid var(--green-500)", boxShadow: "var(--shadow-sm)", fontWeight: 800, padding: "6px 18px" }}
-                        disabled={item.stockStatus === "OUT_OF_STOCK"}
-                        onClick={() => add(item.id, 1)}
-                      >
-                        ADD
-                      </button>
-                    ) : (
-                      <div className="row" style={{ position: "absolute", bottom: -10, left: "50%", transform: "translateX(-50%)", background: "var(--green-500)", borderRadius: 10, color: "var(--white)", boxShadow: "var(--shadow-sm)" }}>
-                        <button style={{ padding: "6px 9px", color: "var(--white)" }} onClick={() => add(item.id, -1)}><Minus size={14} /></button>
-                        <span className="bold" style={{ minWidth: 18, textAlign: "center" }}>{qty}</span>
-                        <button style={{ padding: "6px 9px", color: "var(--white)" }} onClick={() => add(item.id, 1)}><Plus size={14} /></button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {tab === "posts" && (
-          <div className="page-pad col gap-12" style={{ paddingTop: 18 }}>
-            {storefrontPosts.length === 0 ? (
-              <EmptyState emoji="📣" title={t("no_posts_yet")} text={t("biz_no_posts_desc")} />
-            ) : (
-              storefrontPosts.map((p) => {
-                const PostCard = preview ? "article" : "button";
-                return (
-                <PostCard
-                  key={p.id}
-                  className="card col gap-6"
-                  style={{ padding: 14, textAlign: "left" }}
-                  onClick={preview ? undefined : () => nav(`/community/${p.id}`, { state: { post: p } })}
-                >
-                  <div className="row between">
-                    <span className="semi small">{p.title || p.type}</span>
-                    <span className="tiny muted">{p.postedAt}</span>
-                  </div>
-                  {p.body && <p className="small muted clamp-2" style={{ lineHeight: 1.5 }}>{p.body}</p>}
-                  {p.image && <SafeImg src={p.image} style={{ width: "100%", height: 150, borderRadius: 12, objectFit: "cover" }} />}
-                  <div className="row gap-14 tiny muted" style={{ marginTop: 2 }}>
-                    {!p.hideLikeCount && <span className="row gap-4"><Heart size={13} /> {p.likes}</span>}
-                    <span className="row gap-4"><MessageCircle size={13} /> {p.commentsCount}</span>
-                  </div>
-                </PostCard>
-                );
-              })
-            )}
-          </div>
-        )}
-
-        {tab === "work" && (
-          <section className="page-pad">
-            {galleryPhotos.length ? (
-              <div className="storefront-photo-grid">
-                {galleryPhotos.map((photo, index) => (
-                  <button type="button" key={photo.url} onClick={() => openPhoto(index)}
-                    aria-label={photo.caption || tf("photo_n_of_m", { n: index + 1, m: galleryPhotos.length })}>
-                    <SafeImg src={photo.url} alt="" variant="photo" />
-                  </button>
-                ))}
-              </div>
-            ) : <EmptyState emoji="🖼️" title={t("no_work_samples")} text={t("no_portfolio_desc")} />}
-          </section>
-        )}
-
-        {tab === "about" && (
-          <div className="page-pad col gap-16" style={{ paddingTop: 18 }}>
-            {b.description && <p className="small" style={{ lineHeight: 1.7, color: "var(--ink-700)" }}>{b.description}</p>}
-            <div className="card col gap-10" style={{ padding: 16 }}>
-              <div className="small semi" style={{ marginBottom: 6 }}>{bizTheme.hoursLabel}</div>
-              <div className="row between small" style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}><span className="semi">{formatHoursForDisplay(b.hours)}</span></div>
-              <div className="small semi" style={{ marginTop: 10, marginBottom: 6 }}>{t("address_label")}</div>
-              <p className="small muted" style={{ lineHeight: 1.5 }}>{b.addressLine1}, {b.city} – {b.pincode}</p>
             </div>
-            {/* Real location map — one tap opens turn-by-turn directions */}
-            <MiniMap
-              lat={b.lat} lng={b.lng} pinColor="var(--orange-500)" label={b.addressLine1 || b.city}
-              readOnly={preview}
-              onDirections={isOwner ? undefined : () => track(EVENTS.SELLER_CONTACTED, { contact_method: "directions" }, { type: "business", id: b.id })}
+          )}
+          {b.catalog.length === 0 && (
+            <div className="col center" style={{ padding: "32px 0", gap: 8 }}>
+              <span style={{ fontSize: 32 }}>🛒</span>
+              <span className="small muted">{t(tradeCopy.emptyStateDesc)}</span>
+            </div>
+          )}
+          {bizTheme.catalogRenderMode === "grid" ? (
+            <BizCatalogGrid
+              catalog={b.catalog}
+              cart={cart}
+              add={add}
+              isOwner={isOwner}
+              isGuest={isGuest}
+              bizTheme={bizTheme}
+              bookingsOn={bookingsOn}
+              onOpenPhoto={(item) => setViewingPhotos({ photos: [{ url: item.image, caption: item.name }], startIndex: 0 })}
+              onBook={(item) => { setSchedulingPkg({ id: item.id, name: item.name, price: item.salePrice ?? item.price }); setScheduling(true); }}
             />
-
-            {/* Q&A */}
-            <div>
-              <div className="semi small row gap-6" style={{ marginBottom: 8 }}><HelpCircle size={15} color="var(--blue-500)" /> {t("qna_title")}</div>
-              {/* Guests read existing Q&A but can't post one — an unanswerable
-                  question from an anonymous stranger helps nobody. Owners
-                  answer questions, they don't ask themselves one. */}
-              {!isGuest && !isOwner && (
-                <div className="card card-condensed">
-                  <textarea
-                    className="input"
-                    placeholder={t("ask_owner_placeholder")}
-                    value={question}
-                    onChange={(e) => setQuestion(e.target.value)}
-                    style={{ minHeight: 56 }}
-                  />
-                  <button className="btn btn-primary btn-sm btn-block" style={{ marginTop: 8 }} disabled={question.trim().length < 5 || askingNow} onClick={submitQuestion}>
-                    {askingNow ? t("sending_ellipsis") : t("ask_question")}
-                  </button>
-                </div>
-              )}
-              {(qnaList ?? []).filter((q) => !q.answer).length > 0 && (
-                <div className="col gap-10" style={{ marginTop: 10 }}>
-                  <div className="tiny semi muted">{t("waiting_for_answer")}</div>
-                  {[...(qnaList ?? [])].filter((q) => !q.answer).sort((a, b) => b.upvotes - a.upvotes).map((q) => (
-                    <div key={q.id} className="card card-condensed row gap-10">
-                      {/* Guests see the upvote count, but can't cast one. Same for owners. */}
-                      {isGuest || isOwner ? (
-                        <div
-                          className="col center"
-                          style={{ gap: 2, flexShrink: 0, color: "var(--ink-400)", cursor: "default", minWidth: 44, minHeight: 44, justifyContent: "center" }}
-                          aria-label={`${q.upvotes} upvotes`}
-                        >
-                          <ThumbsUp size={16} weight="regular" />
-                          <span className="tiny semi">{q.upvotes}</span>
-                        </div>
-                      ) : (
+          ) : b.catalog.map((item) => {
+            const qty = cart[item.id] ?? 0;
+            const showStepperGap = !isGuest && !isOwner && bizTheme.showCartStepper;
+            return (
+              <div
+                key={item.id}
+                className="card row gap-12"
+                style={{ alignItems: "flex-start", padding: showStepperGap ? "12px 12px 16px" : 12 }}
+              >
+                <div className="grow" style={{ minWidth: 0 }}>
+                  {item.isVeg != null && <VegDot veg={item.isVeg} />}
+                  {item.bestSeller && <span className="badge badge-amber" style={{ marginLeft: 6 }}>⭐ Bestseller</span>}
+                  <div className="semi" style={{ marginTop: 4, fontSize: 15 }}>{item.name}</div>
+                  <div className="row gap-6" style={{ marginTop: 2 }}>
+                    <span className="bold">{inr(item.salePrice ?? item.price)}</span>
+                    {item.salePrice && <span className="tiny muted" style={{ textDecoration: "line-through" }}>{inr(item.price)}</span>}
+                  </div>
+                  <p className="tiny muted clamp-2" style={{ marginTop: 4 }}>{item.description}</p>
+                  {item.stockStatus === "OUT_OF_STOCK" && (
+                    <div className="row gap-8" style={{ marginTop: 6 }}>
+                      <span className="badge badge-red">Out of stock</span>
+                      {!isGuest && (
                         <button
                           type="button"
-                          className="col center"
-                          onClick={() => toggleQuestionUpvote(q)}
-                          aria-pressed={q.upvoted}
-                          aria-label={`Upvote question (${q.upvotes} upvotes)`}
-                          style={{
-                            gap: 2,
-                            flexShrink: 0,
-                            color: q.upvoted ? "var(--brand-700)" : "var(--ink-400)",
-                            cursor: "pointer",
-                            minWidth: 44,
-                            minHeight: 44,
-                            justifyContent: "center",
-                            background: "transparent",
-                            border: "none",
-                            padding: 0,
-                          }}
+                          className="tiny semi row gap-4"
+                          style={{ color: notifySubs.includes(`STOCK:${item.id}`) ? "var(--accent-600)" : "var(--brand-700)" }}
+                          onClick={() => toggleNotify(`STOCK:${item.id}`)}
                         >
-                          <ThumbsUp size={16} weight={q.upvoted ? "fill" : "regular"} />
-                          <span className="tiny semi">{q.upvotes}</span>
+                          <Bell size={12} /> {notifySubs.includes(`STOCK:${item.id}`) ? "Will notify" : "Notify me"}
                         </button>
                       )}
-                      <div className="grow">
-                        <div className="row between">
-                          <span className="semi small">{q.askerName}</span>
-                          <span className="tiny muted">{q.askedAt}</span>
-                        </div>
-                        <p className="small" style={{ marginTop: 4 }}>{q.question}</p>
-                      </div>
                     </div>
-                  ))}
+                  )}
+                  {item.stockStatus === "LIMITED" && <span className="badge badge-amber" style={{ marginTop: 6 }}>Few left</span>}
+                  {item.inventoryType === "FINITE" && item.stockStatus !== "OUT_OF_STOCK" && (item.quantity ?? 0) > 0 && (
+                    <span className="badge badge-amber" style={{ marginTop: 6 }}>{item.quantity} left</span>
+                  )}
+                  {!isOwner && !isGuest && bookingsOn && bizTheme.catalogItemCta.show && item.stockStatus !== "OUT_OF_STOCK" && (
+                    <button
+                      type="button"
+                      className="btn btn-outline btn-sm"
+                      style={{ marginTop: 8, fontSize: 11, padding: "4px 12px", color: "var(--biz-accent-strong)", borderColor: "var(--brand-200)", width: "fit-content" }}
+                      onClick={() => { setSchedulingPkg({ id: item.id, name: item.name, price: item.salePrice ?? item.price }); setScheduling(true); }}
+                    >
+                      {bizTheme.catalogItemCta.label}
+                    </button>
+                  )}
                 </div>
-              )}
-              {(qnaList ?? []).filter((q) => q.answer).length > 0 && (
-                <div className="col gap-10" style={{ marginTop: 14 }}>
-                  {(qnaList ?? []).filter((q) => q.answer).map((q) => (
-                    <div key={q.id} className="card card-condensed">
+                <div style={{ position: "relative", width: 92, flexShrink: 0 }}>
+                  <SafeImg
+                    src={item.image}
+                    alt={item.name}
+                    className="thumb"
+                    style={{ width: 92, height: 84, borderRadius: 12, cursor: "pointer" }}
+                    onClick={() => setViewingPhotos({ photos: [{ url: item.image, caption: item.name }], startIndex: 0 })}
+                  />
+                  {isGuest || isOwner || !bizTheme.showCartStepper ? null : qty === 0 ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      style={{ position: "absolute", bottom: -10, left: "50%", transform: "translateX(-50%)", background: "var(--surface)", color: "var(--green-600)", border: "1.5px solid var(--green-500)", boxShadow: "var(--shadow-sm)", fontWeight: 800, padding: "6px 18px" }}
+                      disabled={item.stockStatus === "OUT_OF_STOCK"}
+                      onClick={() => add(item.id, 1)}
+                    >
+                      ADD
+                    </button>
+                  ) : (
+                    <div className="row" style={{ position: "absolute", bottom: -10, left: "50%", transform: "translateX(-50%)", background: "var(--green-500)", borderRadius: 10, color: "var(--white)", boxShadow: "var(--shadow-sm)" }}>
+                      <button type="button" style={{ padding: "6px 9px", color: "var(--white)" }} onClick={() => add(item.id, -1)}><Minus size={14} /></button>
+                      <span className="bold" style={{ minWidth: 18, textAlign: "center" }}>{qty}</span>
+                      <button type="button" style={{ padding: "6px 9px", color: "var(--white)" }} onClick={() => add(item.id, 1)}><Plus size={14} /></button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    if (tab === "posts") {
+      const hasPostsOrStories = storefrontPosts.length + liveStories.length + highlights.length > 0;
+      return (
+        <>
+          {isOwner && !preview && hasPostsOrStories && (
+            <div className="row gap-8 page-pad" style={{ paddingTop: 12 }}>
+              <button type="button" className="btn btn-primary btn-sm grow" onClick={openBusinessStoryComposer}>
+                <Plus size={13} /> {t("create_story_title")}
+              </button>
+              <button type="button" className="btn btn-outline btn-sm grow" onClick={openBusinessPostComposer}>
+                <Plus size={13} /> {t("create_post_title")}
+              </button>
+            </div>
+          )}
+          <ProfilePostsGrid
+            posts={storefrontPosts}
+            activeStories={liveStories}
+            highlights={highlights}
+            loading={false}
+            error={null}
+            onRetry={refetchBizPosts}
+            onOpenStory={(stories, index) => {
+              if (preview) {
+                setViewingPhotos({
+                  photos: stories.map((s) => ({ url: s.image, caption: s.caption })),
+                  startIndex: index,
+                });
+              } else {
+                setStoryViewer({ stories, index });
+              }
+            }}
+            isPublicView
+            canCreate={isOwner && !preview}
+            onCreateStory={openBusinessStoryComposer}
+            onCreatePost={openBusinessPostComposer}
+            emptyTitle={t("no_posts_yet")}
+            emptyText={t("biz_no_posts_desc")}
+            panelIdPrefix="biz"
+          />
+        </>
+      );
+    }
+
+    if (tab === "work") {
+      return (
+        <section id="biz-panel-work" role="tabpanel" aria-labelledby="biz-tab-work" className="pf-tab-panel page-pad" style={{ paddingTop: 12 }}>
+          {isOwner && !preview && (
+            <div className="row between center-v" style={{ marginBottom: 10 }}>
+              <span className="tiny semi muted">
+                {galleryPhotos.length} {t("bon_step_photos")}
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => nav(`${manageBase}/portfolio`)}
+              >
+                <Plus size={13} /> {t("biz_manage_photos")}
+              </button>
+            </div>
+          )}
+          {galleryPhotos.length ? (
+            <div className="storefront-photo-grid">
+              {galleryPhotos.map((photo, index) => (
+                <button
+                  type="button"
+                  key={photo.url}
+                  onClick={() => openPhoto(index)}
+                  aria-label={photo.caption || tf("photo_n_of_m", { n: index + 1, m: galleryPhotos.length })}
+                >
+                  <SafeImg src={photo.url} alt="" variant="photo" />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <EmptyState emoji="🖼️" title={t("no_work_samples")} text={t("no_portfolio_desc")} />
+          )}
+        </section>
+      );
+    }
+
+    if (tab === "about") {
+      return (
+        <div id="biz-panel-about" role="tabpanel" aria-labelledby="biz-tab-about" className="pf-tab-panel page-pad col gap-16" style={{ paddingTop: 14 }}>
+          {b.description && <p className="small" style={{ lineHeight: 1.7, color: "var(--ink-700)" }}>{b.description}</p>}
+          <div className="card col gap-10" style={{ padding: 16 }}>
+            <div className="small semi" style={{ marginBottom: 6 }}>{bizTheme.hoursLabel}</div>
+            <div className="row between small" style={{ padding: "8px 0", borderBottom: "1px solid var(--line)" }}>
+              <span className="semi">{formatHoursForDisplay(b.hours)}</span>
+            </div>
+            <div className="small semi" style={{ marginTop: 10, marginBottom: 6 }}>{t("address_label")}</div>
+            <p className="small muted" style={{ lineHeight: 1.5 }}>{b.addressLine1}, {b.city} – {b.pincode}</p>
+          </div>
+          <MiniMap
+            lat={b.lat}
+            lng={b.lng}
+            pinColor="var(--orange-500)"
+            label={b.addressLine1 || b.city}
+            readOnly={preview}
+            onDirections={isOwner ? undefined : () => track(EVENTS.SELLER_CONTACTED, { contact_method: "directions" }, { type: "business", id: b.id })}
+          />
+          <div>
+            <div className="semi small row gap-6" style={{ marginBottom: 8 }}>
+              <HelpCircle size={15} color="var(--blue-500)" /> {t("qna_title")}
+            </div>
+            {!isGuest && !isOwner && (
+              <div className="card card-condensed">
+                <textarea
+                  className="input"
+                  placeholder={t("ask_owner_placeholder")}
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  style={{ minHeight: 56 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm btn-block"
+                  style={{ marginTop: 8 }}
+                  disabled={question.trim().length < 5 || askingNow}
+                  onClick={submitQuestion}
+                >
+                  {askingNow ? t("sending_ellipsis") : t("ask_question")}
+                </button>
+              </div>
+            )}
+            {(qnaList ?? []).filter((q) => !q.answer).length > 0 && (
+              <div className="col gap-10" style={{ marginTop: 10 }}>
+                <div className="tiny semi muted">{t("waiting_for_answer")}</div>
+                {[...(qnaList ?? [])].filter((q) => !q.answer).sort((a, c) => c.upvotes - a.upvotes).map((q) => (
+                  <div key={q.id} className="card card-condensed row gap-10">
+                    {isGuest || isOwner ? (
+                      <div
+                        className="col center"
+                        style={{ gap: 2, flexShrink: 0, color: "var(--ink-400)", cursor: "default", minWidth: 44, minHeight: 44, justifyContent: "center" }}
+                        aria-label={`${q.upvotes} upvotes`}
+                      >
+                        <ThumbsUp size={16} weight="regular" />
+                        <span className="tiny semi">{q.upvotes}</span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="col center"
+                        onClick={() => toggleQuestionUpvote(q)}
+                        aria-pressed={q.upvoted}
+                        aria-label={`Upvote question (${q.upvotes} upvotes)`}
+                        style={{
+                          gap: 2,
+                          flexShrink: 0,
+                          color: q.upvoted ? "var(--brand-700)" : "var(--ink-400)",
+                          cursor: "pointer",
+                          minWidth: 44,
+                          minHeight: 44,
+                          justifyContent: "center",
+                          background: "transparent",
+                          border: "none",
+                          padding: 0,
+                        }}
+                      >
+                        <ThumbsUp size={16} weight={q.upvoted ? "fill" : "regular"} />
+                        <span className="tiny semi">{q.upvotes}</span>
+                      </button>
+                    )}
+                    <div className="grow">
                       <div className="row between">
                         <span className="semi small">{q.askerName}</span>
                         <span className="tiny muted">{q.askedAt}</span>
                       </div>
                       <p className="small" style={{ marginTop: 4 }}>{q.question}</p>
-                      <div className="card card-condensed" style={{ marginTop: 8, background: "var(--brand-50)", border: "none" }}>
-                        <div className="tiny semi row gap-4" style={{ color: "var(--brand-700)", marginBottom: 2, alignItems: "center" }}>
-                          <BadgeCheck size={12} /> {t("verified_answer")}
-                        </div>
-                        <p className="small">{q.answer}</p>
-                      </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {tab === "reviews" && (
-          <div className="page-pad col gap-14" style={{ paddingTop: 18 }}>
-            {/* Guests read reviews; writing one needs a real, rateable identity.
-                Owners don't review their own business. */}
-            {!isGuest && !isOwner && (
-              <button className="btn btn-outline btn-block" onClick={() => setReviewing(true)}>
-                <Star size={16} /> {t("write_review")}
-              </button>
-            )}
-            <div className="card row gap-16" style={{ padding: 18 }}>
-              <div className="col center">
-                <span className="bold" style={{ fontSize: 34, lineHeight: 1 }}>{b.ratingAvg}</span>
-                <StarRow value={b.ratingAvg} size={13} />
-                <span className="tiny muted" style={{ marginTop: 2 }}>{b.ratingCount} {t("ratings_suffix")}</span>
-              </div>
-              <div className="grow col gap-4">
-                {[5, 4, 3, 2, 1].map((s) => {
-                  // Real distribution from the loaded reviews; empty when none.
-                  const total = reviews.length;
-                  const pct = total === 0 ? 0 : Math.round((reviews.filter((rv) => Math.round(rv.rating) === s).length / total) * 100);
-                  return (
-                    <div key={s} className="row gap-6 tiny">
-                      <span style={{ width: 8 }}>{s}</span>
-                      <Star size={10} fill="var(--amber-500)" strokeWidth={0} />
-                      <div style={{ flex: 1, height: 6, background: "var(--ink-100)", borderRadius: 6, overflow: "hidden" }}>
-                        <div style={{ width: `${pct}%`, height: "100%", background: "var(--amber-500)" }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            {reviews.length === 0 && (
-              <EmptyState emoji="⭐" title={t("no_reviews_yet")} text={isGuest ? t("no_one_reviewed") : t("be_first_review")} />
-            )}
-            {reviews.map((rv) => (
-              <div key={rv.id} className="card row gap-12" style={{ alignItems: "flex-start", padding: "14px 14px" }}>
-                <SafeImg src={rv.raterAvatar} variant="avatar" className="avatar" style={{ width: 40, height: 40, flexShrink: 0 }} />
-                <div className="grow">
-                  <div className="row between"><span className="semi small">{rv.raterName}</span><span className="tiny muted">{rv.date}</span></div>
-                  <div className="row gap-8 align-center">
-                    <StarRow value={rv.rating} size={12} />
-                    {rv.isVerifiedBooking && (
-                      <span className="tiny semi row gap-2" style={{ color: "var(--green-600)", alignItems: "center" }}>
-                        <BadgeCheck size={11} /> {t("verified_booking")}
-                      </span>
-                    )}
                   </div>
-                  <p className="small" style={{ marginTop: 6, lineHeight: 1.55 }}>{rv.comment}</p>
-                  {rv.hiddenAt && <UnderReviewNotice kind="item" />}
-                  {rv.ownerReply && (
-                    <div className="card card-condensed" style={{ marginTop: 10, background: "var(--ink-50)", border: "none" }}>
-                      <div className="tiny semi" style={{ color: "var(--brand-700)" }}>{b.name} (Owner reply)</div>
-                      <p className="small" style={{ marginTop: 2, lineHeight: 1.45 }}>{rv.ownerReply}</p>
-                    </div>
-                  )}
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
-        )}
-
-        {tab === "mine" && (
-          <div className="page-pad col gap-10" style={{ paddingTop: 18 }}>
-            {mineRows.length === 0 ? (
-              <EmptyState emoji="🧾" title={t("nothing_here_yet")} text={t("biz_mine_empty_desc")} />
-            ) : (
-              mineRows.map((row) => {
-                if (row.kind === "appointment") {
-                  if (isOrderActivity(row.apt)) {
-                    return (
-                      <CompactOrderCard
-                        key={`a:${row.apt.id}`}
-                        apt={row.apt}
-                        titleMode="items"
-                        hideViewShop
-                        alwaysShowActions
-                        onRebook={reorderFromMine}
-                        onPay={(a) => setPayingApt(a)}
-                        onViewInDeals={(a) => nav(myDealsOrderUrl(a))}
-                      />
-                    );
-                  }
-                  const aptWhen = formatOrderDateTime(
-                    row.apt.scheduledForISO || row.apt.createdAtISO,
-                    lang,
-                    t,
-                    { dateLabel: row.apt.dateLabel, timeLabel: row.apt.timeLabel }
-                  );
-                  return (
-                    <div key={`a:${row.apt.id}`} className="card col gap-8" style={{ padding: 14 }}>
-                      <div className="row between">
-                        <div>
-                          <div className="bold small">{row.apt.packageName || "Appointment"}</div>
-                          <div className="tiny muted row gap-4 center-v" style={{ marginTop: 2 }}>
-                            <Calendar size={12} color="var(--brand-600)" /> {aptWhen}
-                          </div>
-                        </div>
-                        <span
-                          className={`badge ${
-                            row.apt.status === "ACCEPTED" || row.apt.status === "COMPLETED" ? "badge-green"
-                            : row.apt.status === "REJECTED" || row.apt.status === "CANCELLED" || row.apt.status === "NO_SHOW" ? "badge-gray"
-                            : "badge-purple"
-                          }`}
-                          style={{ fontSize: 10, padding: "3px 9px", flexShrink: 0 }}
-                        >
-                          {row.apt.status === "ACCEPTED" ? "CONFIRMED" : row.apt.status.replace("_", " ")}
-                        </span>
-                      </div>
-                      {row.apt.paymentStatus && row.apt.paymentStatus !== "UNPAID" && (
-                        <div style={{ background: "var(--ink-50)", border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
-                          <PaymentStatusCard
-                            variant="inline"
-                            paymentStatus={row.apt.paymentStatus}
-                            paymentMethod={row.apt.paymentMethod}
-                            paymentAmount={row.apt.paymentAmount}
-                            paymentReference={row.apt.paymentReference}
-                            claimantName="You"
-                            viewerIsPayer
-                          />
-                        </div>
-                      )}
-                      <button type="button" className="tiny semi" style={{ color: "var(--brand-700)", alignSelf: "flex-start" }} onClick={() => nav("/appointments")}>
-                        {t("view_in_my_appointments")}
-                      </button>
-                    </div>
-                  );
-                }
-
-                const qWhen = formatOrderDateTime(row.q.joinedAtISO, lang, t);
-                return (
-                  <div key={`q:${row.q.tokenId}`} className="card col gap-8" style={{ padding: 14 }}>
+            )}
+            {(qnaList ?? []).filter((q) => q.answer).length > 0 && (
+              <div className="col gap-10" style={{ marginTop: 14 }}>
+                {(qnaList ?? []).filter((q) => q.answer).map((q) => (
+                  <div key={q.id} className="card card-condensed">
                     <div className="row between">
-                      <div>
-                        <div className="bold small">Live queue</div>
-                        <div className="tiny muted row gap-6 center-v" style={{ marginTop: 2 }}>
-                          <span className="row gap-4 center-v"><Users size={12} /> {row.q.partySize}</span>
-                          {qWhen && <span>· {qWhen}</span>}
-                        </div>
-                      </div>
-                      <span
-                        className={`badge ${
-                          row.q.status === "SERVED" ? "badge-gray"
-                          : row.q.status === "CALLED" ? "badge-green"
-                          : row.q.status === "WAITING" ? "badge-purple"
-                          : "badge-gray"
-                        }`}
-                        style={{ fontSize: 10, padding: "3px 9px", flexShrink: 0 }}
-                      >
-                        {row.q.status === "WAITING" ? t("queue_status_waiting") : row.q.status === "CALLED" ? t("queue_status_called") : row.q.status === "SERVED" ? t("queue_status_served") : row.q.status === "LEFT" ? t("queue_status_left") : t("closed_status")}
-                      </span>
+                      <span className="semi small">{q.askerName}</span>
+                      <span className="tiny muted">{q.askedAt}</span>
                     </div>
-                    {row.q.paymentStatus && row.q.paymentStatus !== "UNPAID" && (
-                      <div style={{ background: "var(--ink-50)", border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
-                        <PaymentStatusCard
-                          variant="inline"
-                          paymentStatus={row.q.paymentStatus}
-                          paymentMethod={row.q.paymentMethod}
-                          paymentAmount={row.q.paymentAmount}
-                          paymentReference={row.q.paymentReference}
-                          claimantName="You"
-                          viewerIsPayer
-                        />
+                    <p className="small" style={{ marginTop: 4 }}>{q.question}</p>
+                    <div className="card card-condensed" style={{ marginTop: 8, background: "var(--brand-50)", border: "none" }}>
+                      <div className="tiny semi row gap-4" style={{ color: "var(--brand-700)", marginBottom: 2, alignItems: "center" }}>
+                        <BadgeCheck size={12} /> {t("verified_answer")}
                       </div>
-                    )}
-                    <button type="button" className="tiny semi" style={{ color: "var(--brand-700)", alignSelf: "flex-start" }} onClick={() => nav("/queues")}>
-                      {t("view_in_my_queues")}
-                    </button>
+                      <p className="small">{q.answer}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    if (tab === "reviews") {
+      return (
+        <div id="biz-panel-reviews" role="tabpanel" aria-labelledby="biz-tab-reviews" className="pf-tab-panel page-pad col gap-14" style={{ paddingTop: 14 }}>
+          {!isGuest && !isOwner && (
+            <button type="button" className="btn btn-outline btn-block" onClick={() => setReviewing(true)}>
+              <Star size={16} /> {t("write_review")}
+            </button>
+          )}
+          <div className="card row gap-16" style={{ padding: 18 }}>
+            <div className="col center">
+              <span className="bold" style={{ fontSize: 34, lineHeight: 1 }}>{b.ratingAvg}</span>
+              <StarRow value={b.ratingAvg} size={13} />
+              <span className="tiny muted" style={{ marginTop: 2 }}>{b.ratingCount} {t("ratings_suffix")}</span>
+            </div>
+            <div className="grow col gap-4">
+              {[5, 4, 3, 2, 1].map((s) => {
+                const total = reviews.length;
+                const pct = total === 0 ? 0 : Math.round((reviews.filter((rv) => Math.round(rv.rating) === s).length / total) * 100);
+                return (
+                  <div key={s} className="row gap-6 tiny">
+                    <span style={{ width: 8 }}>{s}</span>
+                    <Star size={10} fill="var(--amber-500)" strokeWidth={0} />
+                    <div style={{ flex: 1, height: 6, background: "var(--ink-100)", borderRadius: 6, overflow: "hidden" }}>
+                      <div style={{ width: `${pct}%`, height: "100%", background: "var(--amber-500)" }} />
+                    </div>
                   </div>
                 );
-              })
+              })}
+            </div>
+          </div>
+          {reviews.length === 0 && (
+            <EmptyState emoji="⭐" title={t("no_reviews_yet")} text={isGuest ? t("no_one_reviewed") : t("be_first_review")} />
+          )}
+          {reviews.map((rv) => (
+            <div key={rv.id} className="card row gap-12" style={{ alignItems: "flex-start", padding: "14px 14px" }}>
+              <SafeImg src={rv.raterAvatar} variant="avatar" className="avatar" style={{ width: 40, height: 40, flexShrink: 0 }} />
+              <div className="grow">
+                <div className="row between"><span className="semi small">{rv.raterName}</span><span className="tiny muted">{rv.date}</span></div>
+                <div className="row gap-8 align-center">
+                  <StarRow value={rv.rating} size={12} />
+                  {rv.isVerifiedBooking && (
+                    <span className="tiny semi row gap-2" style={{ color: "var(--green-600)", alignItems: "center" }}>
+                      <BadgeCheck size={11} /> {t("verified_booking")}
+                    </span>
+                  )}
+                </div>
+                <p className="small" style={{ marginTop: 6, lineHeight: 1.55 }}>{rv.comment}</p>
+                {rv.hiddenAt && <UnderReviewNotice kind="item" />}
+                {rv.ownerReply && (
+                  <div className="card card-condensed" style={{ marginTop: 10, background: "var(--ink-50)", border: "none" }}>
+                    <div className="tiny semi" style={{ color: "var(--brand-700)" }}>{b.name} (Owner reply)</div>
+                    <p className="small" style={{ marginTop: 2, lineHeight: 1.45 }}>{rv.ownerReply}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    return (
+      <div id="biz-panel-mine" role="tabpanel" aria-labelledby="biz-tab-mine" className="pf-tab-panel page-pad col gap-10" style={{ paddingTop: 14 }}>
+        {mineRows.length === 0 ? (
+          <EmptyState emoji="🧾" title={t("nothing_here_yet")} text={t("biz_mine_empty_desc")} />
+        ) : (
+          mineRows.map((row) => {
+            if (row.kind === "appointment") {
+              if (isOrderActivity(row.apt)) {
+                return (
+                  <CompactOrderCard
+                    key={`a:${row.apt.id}`}
+                    apt={row.apt}
+                    titleMode="items"
+                    hideViewShop
+                    alwaysShowActions
+                    onRebook={reorderFromMine}
+                    onPay={(a) => setPayingApt(a)}
+                    onViewInDeals={(a) => nav(myDealsOrderUrl(a))}
+                  />
+                );
+              }
+              const aptWhen = formatOrderDateTime(
+                row.apt.scheduledForISO || row.apt.createdAtISO,
+                lang,
+                t,
+                { dateLabel: row.apt.dateLabel, timeLabel: row.apt.timeLabel }
+              );
+              return (
+                <div key={`a:${row.apt.id}`} className="card col gap-8" style={{ padding: 14 }}>
+                  <div className="row between">
+                    <div>
+                      <div className="bold small">{row.apt.packageName || "Appointment"}</div>
+                      <div className="tiny muted row gap-4 center-v" style={{ marginTop: 2 }}>
+                        <CalendarIcon label={aptWhen} />
+                      </div>
+                    </div>
+                    <span
+                      className={`badge ${
+                        row.apt.status === "ACCEPTED" || row.apt.status === "COMPLETED" ? "badge-green"
+                        : row.apt.status === "REJECTED" || row.apt.status === "CANCELLED" || row.apt.status === "NO_SHOW" ? "badge-gray"
+                        : "badge-purple"
+                      }`}
+                      style={{ fontSize: 10, padding: "3px 9px", flexShrink: 0 }}
+                    >
+                      {row.apt.status === "ACCEPTED" ? "CONFIRMED" : row.apt.status.replace("_", " ")}
+                    </span>
+                  </div>
+                  {row.apt.paymentStatus && row.apt.paymentStatus !== "UNPAID" && (
+                    <div style={{ background: "var(--ink-50)", border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
+                      <PaymentStatusCard
+                        variant="inline"
+                        paymentStatus={row.apt.paymentStatus}
+                        paymentMethod={row.apt.paymentMethod}
+                        paymentAmount={row.apt.paymentAmount}
+                        paymentReference={row.apt.paymentReference}
+                        claimantName="You"
+                        viewerIsPayer
+                      />
+                    </div>
+                  )}
+                  <button type="button" className="tiny semi" style={{ color: "var(--brand-700)", alignSelf: "flex-start" }} onClick={() => nav("/appointments")}>
+                    {t("view_in_my_appointments")}
+                  </button>
+                </div>
+              );
+            }
+
+            const qWhen = formatOrderDateTime(row.q.joinedAtISO, lang, t);
+            return (
+              <div key={`q:${row.q.tokenId}`} className="card col gap-8" style={{ padding: 14 }}>
+                <div className="row between">
+                  <div>
+                    <div className="bold small">Live queue</div>
+                    <div className="tiny muted row gap-6 center-v" style={{ marginTop: 2 }}>
+                      <span className="row gap-4 center-v"><Users size={12} /> {row.q.partySize}</span>
+                      {qWhen && <span>· {qWhen}</span>}
+                    </div>
+                  </div>
+                  <span
+                    className={`badge ${
+                      row.q.status === "SERVED" ? "badge-gray"
+                      : row.q.status === "CALLED" ? "badge-green"
+                      : row.q.status === "WAITING" ? "badge-purple"
+                      : "badge-gray"
+                    }`}
+                    style={{ fontSize: 10, padding: "3px 9px", flexShrink: 0 }}
+                  >
+                    {row.q.status === "WAITING" ? t("queue_status_waiting") : row.q.status === "CALLED" ? t("queue_status_called") : row.q.status === "SERVED" ? t("queue_status_served") : row.q.status === "LEFT" ? t("queue_status_left") : t("closed_status")}
+                  </span>
+                </div>
+                {row.q.paymentStatus && row.q.paymentStatus !== "UNPAID" && (
+                  <div style={{ background: "var(--ink-50)", border: "1px solid var(--line)", borderRadius: 8, padding: "8px 10px" }}>
+                    <PaymentStatusCard
+                      variant="inline"
+                      paymentStatus={row.q.paymentStatus}
+                      paymentMethod={row.q.paymentMethod}
+                      paymentAmount={row.q.paymentAmount}
+                      paymentReference={row.q.paymentReference}
+                      claimantName="You"
+                      viewerIsPayer
+                    />
+                  </div>
+                )}
+                <button type="button" className="tiny semi" style={{ color: "var(--brand-700)", alignSelf: "flex-start" }} onClick={() => nav("/queues")}>
+                  {t("view_in_my_queues")}
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+    );
+  };
+
+  const showTopVisitorSocial = !isGuest && !preview;
+  const topBarSharedProps = {
+    title: b.name,
+    isVerified: b.isVerified,
+    badgeLabel: preview ? t("business_profile_customer_preview") : undefined,
+    ambient,
+    backMode: backMode as "pop" | "manage-link" | "none",
+    backTo: profilePath,
+    backAriaLabel: preview ? t("business_profile_back") : t("back_word"),
+    showVisitorSocial: showTopVisitorSocial,
+    showSaveActions: !isOwner,
+    saved,
+    onShare: () => setShare(true),
+    onOpenList: () => setAddList(true),
+    onToggleFavorite: () => toggleBookmark("BUSINESS", b.id),
+    onOpenMore: () => setMoreOpen(true),
+    ownerToolbarActions: ownerView ? toolbarActions : undefined,
+  };
+
+  return (
+    <div
+      className={screenClass}
+      style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}
+      data-biz-theme={bizThemeKey === "generic" ? undefined : bizThemeKey}
+    >
+      {/* Mobile Storefront Showcase */}
+      <div className={footer ? "mobile-only pf-mobile-shell" : "mobile-only pf-mobile-shell pf-mobile-shell--no-nav"}>
+        <StorefrontTopBar {...topBarSharedProps} />
+
+        <div
+          className="screen-scroll"
+          style={{ paddingBottom: !isOwner && cartCount > 0 ? "calc(96px + var(--safe-area-bottom))" : 24 }}
+        >
+          <StorefrontHeaderCard {...headerProps} />
+
+          {renderLiveQueueBanner(true)}
+
+          <ProfileHighlights
+            highlights={highlights}
+            canCreate={isOwner && !preview}
+            onCreate={openBusinessStoryComposer}
+            emptyHint={t("biz_highlights_hint")}
+            onSelect={(i) => {
+              if (preview) {
+                setViewingPhotos({
+                  photos: highlights.map((story) => ({ url: story.image, caption: story.caption })),
+                  startIndex: i,
+                });
+              } else {
+                setStoryViewer({ stories: highlights, index: i });
+              }
+            }}
+          />
+
+          <div id="business-storefront-sections">
+            <ProfileTabs
+              activeTab={tab}
+              onChange={setTab}
+              tabs={tabItems}
+              scrollable
+              panelPrefix="biz"
+            />
+          </div>
+
+          {renderTabBody()}
+
+          {!isGuest && !isOwner && (
+            <div className="page-pad" style={{ paddingTop: 8 }}>
+              <button type="button" className="row gap-6 tiny muted center" style={{ width: "100%", padding: 10 }} onClick={() => setReport(true)}>
+                <Flag size={13} /> {t("report_business")}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Desktop 2-Column Storefront Showcase */}
+      <div className="desktop-only pf-desktop-wrap">
+        <StorefrontTopBar isDesktop {...topBarSharedProps} />
+
+        <div className="pf-desktop-grid">
+          <div className="pf-desktop-left">
+            <StorefrontHeaderCard isDesktop {...headerProps} />
+          </div>
+
+          <div className="pf-desktop-right">
+            {renderLiveQueueBanner(false)}
+
+            <ProfileHighlights
+              isDesktop
+              highlights={highlights}
+              canCreate={isOwner && !preview}
+              onCreate={openBusinessStoryComposer}
+              emptyHint={t("biz_highlights_hint")}
+              onSelect={(i) => {
+                if (preview) {
+                  setViewingPhotos({
+                    photos: highlights.map((story) => ({ url: story.image, caption: story.caption })),
+                    startIndex: i,
+                  });
+                } else {
+                  setStoryViewer({ stories: highlights, index: i });
+                }
+              }}
+            />
+
+            <div className="card pf-desktop-showcase">
+              <div id="business-storefront-sections">
+                <ProfileTabs
+                  isDesktop
+                  activeTab={tab}
+                  onChange={setTab}
+                  tabs={tabItems}
+                  scrollable
+                  panelPrefix="biz"
+                />
+              </div>
+              {renderTabBody()}
+            </div>
+
+            {!isGuest && !isOwner && (
+              <button type="button" className="row gap-6 tiny muted center" style={{ padding: 6 }} onClick={() => setReport(true)}>
+                <Flag size={13} /> {t("report_business")}
+              </button>
             )}
           </div>
-        )}
-
-        {/* Reporting is an action against a real business — it needs an account
-            behind it, both so the owner isn't exposed to anonymous reports and
-            so moderation has someone to follow up with. Owners can't report
-            themselves. */}
-        {!isGuest && !isOwner && (
-          <div className="page-pad">
-            <button className="row gap-6 tiny muted center" style={{ width: "100%", padding: 10 }} onClick={() => setReport(true)}>
-              <Flag size={13} /> {t("report_business")}
-            </button>
-          </div>
-        )}
+        </div>
       </div>
 
       {footer}
 
-      {/* Cart bar — opens the buy-now vs book-later fork rather than jumping
-          straight into scheduling. */}
       {!isOwner && cartCount > 0 && (
-        <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, padding: "14px 14px calc(14px + var(--safe-area-bottom))", zIndex: 30 }}>
+        <div className="storefront-cart-bar">
           <button
-            className="btn btn-green btn-block row between"
-            style={{ boxShadow: "var(--shadow-lg)" }}
-            onClick={() => setCartSheet(true)}
+            type="button"
+            className="btn btn-green btn-block storefront-cart-cta"
+            onClick={() => {
+              haptics.selection();
+              setCartSheet(true);
+            }}
           >
-            <span>{cartCount} {cartCount > 1 ? t("items_word") : t("item_word")} • {inr(cartTotal)}</span>
-            <span className="row gap-4">{t("checkout")} <ArrowLeft size={16} style={{ transform: "rotate(180deg)" }} /></span>
+            <div className="col" style={{ alignItems: "flex-start", gap: 1, minWidth: 0, textAlign: "left" }}>
+              <span className="bold" style={{ fontSize: 14 }}>
+                {cartCount} {cartCount > 1 ? t("items_word") : t("item_word")} • {inr(cartTotal)}
+              </span>
+              <span style={{ fontSize: 11, opacity: 0.92, fontWeight: 500 }}>
+                {t("cart_pay_options_hint")}
+              </span>
+            </div>
+            <span className="row gap-6 center-v bold" style={{ flexShrink: 0, fontSize: 14 }}>
+              <Wallet size={15} />
+              <span>{t("cart_pay_checkout")}</span>
+              <ArrowRight size={15} />
+            </span>
           </button>
         </div>
+      )}
+
+      {!isGuest && !isOwner && (
+        <StorefrontMoreSheet
+          isOpen={moreOpen}
+          onClose={() => setMoreOpen(false)}
+          title={b.name}
+          onShare={() => setShare(true)}
+          onAddToList={() => setAddList(true)}
+          notifyOption={{ active: notifying, onToggle: () => toggleNotify(notifyKey) }}
+          reportLabel={t("report_business")}
+          onReport={() => setReport(true)}
+        />
       )}
 
       {cartSheet && (
@@ -1252,8 +1598,12 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
         />
       )}
 
-      {viewingHighlight !== null && (
-        <StoryViewer stories={highlights} startIndex={viewingHighlight} onClose={() => setViewingHighlight(null)} />
+      {storyViewer && storyViewer.stories.length > 0 && (
+        <StoryViewer
+          stories={storyViewer.stories}
+          startIndex={storyViewer.index}
+          onClose={() => setStoryViewer(null)}
+        />
       )}
       {viewingPhotos && (
         <PhotoViewer photos={viewingPhotos.photos} startIndex={viewingPhotos.startIndex} onClose={() => setViewingPhotos(null)} />
@@ -1264,8 +1614,6 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
           subjects={{
             kind: "business",
             id: b.id,
-            // A visitor gets link/WhatsApp/QR; only someone who manages this
-            // shop is offered its counter stand or payment QR.
             viewerManages: manageableBusinessIds.includes(b.id),
             upiId: b.upiId,
             title: b.name,
@@ -1319,12 +1667,25 @@ export default function BusinessDetail({ view = "public", ownerActions, toolbarA
           shopLat={b.lat}
           shopLng={b.lng}
           shopReachKm={b.broadcastRadius}
-          vocabulary={bizTheme.vocabulary}
+          vocabulary={{
+            ...bizTheme.vocabulary,
+            notesHeading: t(tradeCopy.notesLabel),
+            notesPlaceholder: t(tradeCopy.notesPlaceholder),
+          }}
           targetPackageKey={bizThemeKey}
           onBooked={() => { if (checkoutMode) setCart({}); }}
           onClose={() => { setScheduling(false); setSchedulingPkg(null); setCheckoutMode(false); setCheckoutDelivery(false); setCheckoutNotes(""); setCheckoutItems(undefined); }}
         />
       )}
     </div>
+  );
+}
+
+function CalendarIcon({ label }: { label: string }) {
+  return (
+    <span className="row gap-4 center-v">
+      <Clock size={12} color="var(--brand-600)" />
+      <span>{label}</span>
+    </span>
   );
 }

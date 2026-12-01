@@ -58,7 +58,7 @@ describe("consoleFor", () => {
     // genericConsoleFor(kind)` fallback line itself covered — using a real
     // "generic"-keyed package would short-circuit on the separate
     // `pkg.key === "generic"` branch above it instead.
-    const unauthored = { ...BUSINESS_PACKAGES.clinic, console: undefined };
+    const unauthored = { ...BUSINESS_PACKAGES.salon, console: undefined };
     expect(consoleFor(unauthored)).toBe(BUSINESS_PACKAGES.generic.console);
     // ...and the provider default when asked as a provider.
     expect(consoleFor(unauthored, "provider").storeTabLabel).toBe("Services");

@@ -18,15 +18,17 @@ vi.mock("@/lib/supabaseClient", () => ({
   getSupabase: () => ({
     auth: { getSession: async () => ({ data: { session: { user: { id: "user-1" } } } }) },
     rpc,
-    from: () => {
+    from: (table: string) => {
+      const rows = table === "businesses" ? [{ id: "b_1", name: "Shop" }] : [dealRow];
       const builder: any = {
         select: () => builder,
         eq: () => builder,
+        in: () => builder,
         is: () => builder,
         order: () => builder,
         limit: () => builder,
         then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
-          Promise.resolve({ data: [dealRow], error: null }).then(resolve, reject),
+          Promise.resolve({ data: rows, error: null }).then(resolve, reject),
       };
       return builder;
     },

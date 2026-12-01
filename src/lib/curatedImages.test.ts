@@ -34,7 +34,7 @@ describe("curatedImages engine", () => {
   });
 
   it("resolves category fallback cover for unknown businesses", () => {
-    const cover = getRelatableBusinessCover({ name: "Dr. Sharma Dental", categoryName: "Clinic" });
+    const cover = getRelatableBusinessCover({ name: "PowerHouse Fitness", categoryName: "Gym" });
     expect(cover).toContain("unsplash.com");
   });
 
@@ -74,7 +74,7 @@ describe("curatedImages engine", () => {
   });
 
   it("resolves provider avatars with authentic portrait photographs", () => {
-    const avatar = getRelatableProviderAvatar({ id: "p_demo_u1", displayName: "Dr. Devashish Patel" });
+    const avatar = getRelatableProviderAvatar({ id: "p_demo_u2", displayName: "Devashish India" });
     expect(avatar).toContain("unsplash.com");
     expect(avatar).not.toContain("dicebear");
   });

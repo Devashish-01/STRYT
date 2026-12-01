@@ -12,7 +12,16 @@ import { useQueryWithRealtime, invalidateQueryCache } from "@/hooks/useApi";
 import { ListSkeleton, ErrorView } from "@/components/states";
 import { useApp } from "@/store";
 import type { CatalogItem } from "@/types";
-import { resolvePackage, BUSINESS_PACKAGES, type BusinessPackage } from "@/lib/businessPackages";
+import {
+  resolvePackage,
+  resolveTradeCopy,
+  BUSINESS_PACKAGES,
+  type BusinessPackage,
+  type BusinessPackageKey,
+  type PackageMismatchInfo,
+} from "@/lib/businessPackages";
+import { PackageMismatchBanner } from "@/components/business/PackageMismatchBanner";
+import { PackageSwitchConfirmSheet } from "@/components/business/PackageSwitchConfirmSheet";
 import ManageNav from "@/screens/business/manage/ManageNav";
 import ProviderManageNav from "@/screens/provider/manage/ProviderManageNav";
 import { useI18n } from "@/lib/i18n";
@@ -25,11 +34,21 @@ import { SelectableChip } from "@/components/ui/SelectableChip";
 export function CatalogManager({ kind }: { kind: Kind }) {
   const { id = "" } = useParams();
   const { showToast } = useApp();
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const service = serviceFor(kind);
   // Realtime on the catalog rows: two people (or two devices) editing the same shop used to see each other's
   // changes only after a manual refresh (CAT-7).
-  const { data: entity, loading, refetch } = useQueryWithRealtime<{ catalog: CatalogItem[]; defaultSlotCapacity?: number; categoryName?: string; subCategory?: string; packageKey?: string | null } | undefined>(
+  const { data: entity, loading, refetch } = useQueryWithRealtime<{
+    id?: string;
+    catalog: CatalogItem[];
+    defaultSlotCapacity?: number;
+    categoryId?: string;
+    categorySlug?: string | null;
+    categoryName?: string;
+    subCategory?: string;
+    packageKey?: string | null;
+    packageMismatchDismissedCategory?: string | null;
+  } | undefined>(
     () => (kind === "business" ? businessService.get(id) : providerService.get(id)),
     kind === "business" ? "catalog_items" : "provider_packages",
     [id],
@@ -40,8 +59,9 @@ export function CatalogManager({ kind }: { kind: Kind }) {
   const [editing, setEditing] = useState<CatalogItem | null>(null);
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<CatalogItem | null>(null);
+  const [pendingMismatch, setPendingMismatch] = useState<PackageMismatchInfo | null>(null);
 
-  const kindTitle = kind === "provider" ? "Services" : "Catalog";
+  const kindTitle = kind === "provider" ? t("tc_service_title") : t("cat_loading_title");
 
   if (!id) {
     return (
@@ -55,11 +75,14 @@ export function CatalogManager({ kind }: { kind: Kind }) {
   if (loading) return <div className="screen"><AppBar title={kindTitle} /><ListSkeleton count={3} /></div>;
   if (!entity) return null;
   const catalog: CatalogItem[] = entity.catalog ?? [];
-  // Business Packages — same resolution the storefront (BusinessDetail.tsx)
-  // uses, so the owner's form and the customer's page always agree on what
-  // this business/provider calls its listings. Works for providers too now
-  // (previously only businesses ever got a theme).
   const bizTheme = BUSINESS_PACKAGES[resolvePackage(entity)];
+  const tradeCopy = resolveTradeCopy(entity);
+  const countSubtitle =
+    catalog.length === 0
+      ? t(tradeCopy.itemCountZero)
+      : catalog.length === 1
+      ? t(tradeCopy.itemCountOne)
+      : tf(tradeCopy.itemCountMany, { count: catalog.length });
 
   async function remove(item: CatalogItem) {
     try {
@@ -99,21 +122,24 @@ export function CatalogManager({ kind }: { kind: Kind }) {
   return (
     <div className="screen with-nav">
       <AppBar
-        // Every category resolves to a package now, business or provider —
-        // no more hardcoding every provider to "Services" regardless of what
-        // they actually do (a photographer-provider now correctly says
-        // "Packages", not "Services").
-        title={bizTheme.catalogNoun}
-        subtitle={catalog.length > 0 ? `${catalog.length} listing${catalog.length === 1 ? "" : "s"}` : "Products, services & items"}
-        right={catalog.length > 0 ? <button className="icon-btn" onClick={() => setCreating(true)}><Plus size={20} /></button> : undefined}
+        title={t(tradeCopy.catalogTitle)}
+        subtitle={countSubtitle}
+        right={catalog.length > 0 ? <button className="icon-btn" onClick={() => setCreating(true)} aria-label={t(tradeCopy.addItem)}><Plus size={20} /></button> : undefined}
       />
       <div className="screen-scroll page-pad col gap-12" style={{ paddingBottom: 30 }}>
+        {kind === "business" && (
+          <PackageMismatchBanner
+            business={{ ...entity, id }}
+            onReviewSwitch={(m) => setPendingMismatch(m)}
+            onDismissed={() => refetch()}
+          />
+        )}
         {catalog.length === 0 && (
           <EmptyState
             emoji="🏷️"
-            title={t("catlist_empty_title")}
-            text={t("cat_no_listings_text")}
-            action={<button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>{t("cat_add_first")}</button>}
+            title={t(tradeCopy.emptyStateTitle)}
+            text={t(tradeCopy.emptyStateDesc)}
+            action={<button className="btn btn-primary btn-sm" onClick={() => setCreating(true)}>{t(tradeCopy.addItem)}</button>}
           />
         )}
         {catalog.map((item) => (
@@ -166,6 +192,7 @@ export function CatalogManager({ kind }: { kind: Kind }) {
           item={editing}
           businessDefaultCapacity={kind === "business" ? entity.defaultSlotCapacity : undefined}
           bizTheme={bizTheme}
+          tradeCopy={tradeCopy}
           onClose={() => { setCreating(false); setEditing(null); }}
           onSaved={() => {
             if (kind === "business") {
@@ -177,6 +204,21 @@ export function CatalogManager({ kind }: { kind: Kind }) {
             }
             setCreating(false);
             setEditing(null);
+            refetch();
+          }}
+        />
+      )}
+
+      {kind === "business" && pendingMismatch && (
+        <PackageSwitchConfirmSheet
+          isOpen={true}
+          businessId={id}
+          currentKey={pendingMismatch.current as BusinessPackageKey}
+          targetKey={pendingMismatch.suggested as BusinessPackageKey}
+          reason={`Aligned to category (${entity.subCategory || entity.categoryName || ""}) from catalog`}
+          onClose={() => setPendingMismatch(null)}
+          onSwitched={() => {
+            setPendingMismatch(null);
             refetch();
           }}
         />
@@ -204,7 +246,7 @@ export function CatalogManager({ kind }: { kind: Kind }) {
 }
 
 export function ItemEditor({
-  kind, targetId, item, businessDefaultCapacity, bizTheme, onClose, onSaved,
+  kind, targetId, item, businessDefaultCapacity, bizTheme, tradeCopy, onClose, onSaved,
 }: {
   kind: Kind;
   targetId: string;
@@ -214,11 +256,13 @@ export function ItemEditor({
    *  Undefined for providers — see the gating note below. */
   businessDefaultCapacity?: number;
   bizTheme: BusinessPackage;
+  tradeCopy?: ReturnType<typeof resolveTradeCopy>;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const { showToast } = useApp();
   const { t } = useI18n();
+  const activeTradeCopy = tradeCopy ?? resolveTradeCopy({ packageKey: bizTheme.key });
   const service = serviceFor(kind);
   const fileRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(item?.name ?? "");
@@ -312,7 +356,7 @@ export function ItemEditor({
     <AccessibleSheet
       isOpen={true}
       onClose={onClose}
-      title={item ? `Edit ${bizTheme.itemNounSingular}` : `New ${bizTheme.itemNounSingular}`}
+      title={item ? t(activeTradeCopy.editItemTitle) : t(activeTradeCopy.newItemTitle)}
       variant="bottom-sheet"
     >
       {/* Photo picker */}
@@ -383,8 +427,8 @@ export function ItemEditor({
           </div>
           <p className="tiny muted" style={{ marginTop: 6, lineHeight: 1.4 }}>
             {invType === "FINITE"
-              ? "Each booking uses one unit. Sells out at zero — raise the count to restock."
-              : "Services like a haircut or consultation — bookable any number of times."}
+              ? t(activeTradeCopy.availabilityFiniteHelp)
+              : t(activeTradeCopy.availabilityInfiniteHelp)}
           </p>
         </div>
 
@@ -497,7 +541,7 @@ export function ItemEditor({
       </div>
 
       <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} disabled={!canSave || saving || uploading} onClick={save}>
-        {saving ? "Saving…" : item ? "Save changes" : "Add listing"}
+        {saving ? t("saving_ellipsis") : item ? t("save_changes") : t(activeTradeCopy.addItem)}
       </button>
     </AccessibleSheet>
   );

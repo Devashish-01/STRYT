@@ -14,8 +14,19 @@ import {
 } from "@/lib/commentPolicy";
 import { normalizeFeedSort, type FeedSort } from "@/lib/feedSort";
 import { extractAliases, isValidReaction } from "@/lib/mentions";
+import { isExcludedMarketplaceEntry, MARKETPLACE_UNAVAILABLE, RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
 import type { CommentPolicy, CommunityPostType, PostTag } from "@/types";
 import type { Page } from "@/lib/apiClient";
+
+export function isVisibleCommunityPost(post: Pick<CommunityPost, "title" | "body" | "authorName" | "taggedListing">): boolean {
+  if (!RESTRICTED_ANDROID_MARKETPLACE) return true;
+  return !isExcludedMarketplaceEntry({
+    name: post.title,
+    displayName: post.body,
+    subCategory: post.taggedListing?.name,
+    categoryName: post.authorName,
+  });
+}
 
 function makePage<T>(rows: T[], count: number | null, from: number, limit: number): Page<T> {
   const nextStart = from + rows.length;
@@ -259,6 +270,7 @@ export const communityService = {
     const posts = rows
       .map((r) => mapPost(r, likedIds, userVotes, voteCounts, opts.lat, opts.lng, savedIds))
       .filter((post) => {
+        if (!isVisibleCommunityPost(post)) return false;
         if (opts.lat && opts.lng && post.lat && post.lng) {
           return post.distanceKm === undefined || post.distanceKm <= radiusLimit;
         }
@@ -308,7 +320,8 @@ export const communityService = {
         .eq("post_id", id);
       if (data?.length) savedIds.add(id);
     }
-    return mapPost(row, likedIds, userVotes, voteCounts, lat, lng, savedIds);
+    const post = mapPost(row, likedIds, userVotes, voteCounts, lat, lng, savedIds);
+    return isVisibleCommunityPost(post) ? post : undefined;
   },
 
   /** Community posts authored by a given user (e.g. a business owner). */
@@ -335,7 +348,7 @@ export const communityService = {
         .in("post_id", rows.map((r) => r.id));
       (likes ?? []).forEach((l) => likedIds.add(l.post_id));
     }
-    return rows.map((r) => mapPost(r, likedIds, {}, {}));
+    return rows.map((r) => mapPost(r, likedIds, {}, {})).filter(isVisibleCommunityPost);
   },
 
   /** Community posts made "as" a specific business/provider — used on that seller's public Posts tab. */
@@ -361,10 +374,13 @@ export const communityService = {
         .in("post_id", rows.map((r) => r.id));
       (likes ?? []).forEach((l) => likedIds.add(l.post_id));
     }
-    return rows.map((r) => mapPost(r, likedIds, {}, {}));
+    return rows.map((r) => mapPost(r, likedIds, {}, {})).filter(isVisibleCommunityPost);
   },
 
   async create(data: Partial<CommunityPost> & { lat?: number; lng?: number }): Promise<CommunityPost> {
+    if (!isVisibleCommunityPost({ title: data.title ?? "", body: data.body ?? "", authorName: data.authorName ?? "", taggedListing: data.taggedListing })) {
+      throw new Error(MARKETPLACE_UNAVAILABLE);
+    }
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) throw new Error("Not authenticated");
@@ -518,7 +534,8 @@ export const communityService = {
     return ids
       .map((pid: string) => byId.get(pid))
       .filter(Boolean)
-      .map((r) => mapPost(r, likedIds, {}, {}, undefined, undefined, savedIds));
+      .map((r) => mapPost(r, likedIds, {}, {}, undefined, undefined, savedIds))
+      .filter(isVisibleCommunityPost);
   },
 
   /** Cast or CHANGE a vote. `ignoreDuplicates` used to be true, which made the
@@ -791,6 +808,9 @@ export const communityService = {
       hideLikeCount?: boolean;
     }
   ): Promise<void> {
+    if (!isVisibleCommunityPost({ title: patch.title, body: patch.body ?? "", authorName: "", taggedListing: patch.taggedListing })) {
+      throw new Error(MARKETPLACE_UNAVAILABLE);
+    }
     const sb = getSupabase();
     const media = patch.media
       ? patch.media.filter((m) => !!m).slice(0, MAX_POST_MEDIA)
@@ -815,8 +835,8 @@ export const communityService = {
       // goes through the explicit flag instead.
       ...(patch.taggedListing !== undefined
         ? (patch.taggedListing
-            ? { p_tagged_listing: patch.taggedListing }
-            : { p_clear_tagged_listing: true })
+          ? { p_tagged_listing: patch.taggedListing }
+          : { p_clear_tagged_listing: true })
         : {}),
       ...(patch.commentPolicy !== undefined ? { p_comment_policy: patch.commentPolicy } : {}),
       ...(patch.hideLikeCount !== undefined ? { p_hide_like_count: patch.hideLikeCount } : {}),

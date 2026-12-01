@@ -89,6 +89,8 @@ export interface AppState {
   follows: FollowKey[];
   toggleFollow: (type: "BUSINESS" | "PROVIDER" | "USER", id: string, name?: string) => void;
   isFollowing: (type: "BUSINESS" | "PROVIDER" | "USER", id: string) => boolean;
+  /** Re-hydrates follows, bookmarks, lists & social state from Supabase. */
+  refreshSocial?: () => Promise<void>;
 
   // stories viewed
   viewedStories: string[];

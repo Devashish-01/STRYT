@@ -228,6 +228,7 @@ export { Link as Link2 } from "@phosphor-icons/react";
 export { Link as Link } from "@phosphor-icons/react";
 export { ListChecks };
 export { ListPlus } from "@phosphor-icons/react";
+export { List as Menu } from "@phosphor-icons/react";
 export { CircleNotch as Loader };
 export { SignOut as LogOut };
 export { MapPin as MapPinPlus }; // Fallback

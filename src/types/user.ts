@@ -1,3 +1,5 @@
+import type { CommunityPost } from "./social";
+
 // The signed-in user, public profiles, and app-wide notification/bookmark
 // primitives that don't belong to any single other domain.
 
@@ -330,7 +332,7 @@ export interface PublicUser {
    *  `hiddenOnProfile` was never populated from the DB — the hide control used
    *  to write only to the viewer's own localStorage, so it hid nothing from
    *  anyone else (COMMUNITY_POSTS_GAP_LOG #7). */
-  posts?: { id: string; title?: string; body: string; type: string; area?: string; date: string; likesCount: number; commentsCount: number; hiddenOnProfile?: boolean; showOnProfile?: boolean }[];
+  posts?: (CommunityPost & { date?: string; likesCount?: number })[];
   requests?: { id: string; categoryName?: string; description: string; status: string; budget?: number; date: string }[];
   // requestId is nullable in the column (a proposal whose request was deleted keeps the row).
   proposalsGiven?: { id: string; requestId: string | null; requestTitle: string; price: number; note: string; date: string }[];

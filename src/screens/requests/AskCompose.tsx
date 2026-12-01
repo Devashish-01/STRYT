@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { AppBar } from "@/components/common";
 import { SelectableChip } from "@/components/ui/SelectableChip";
 import { Camera, MapPin, IndianRupee, Sparkles, X, Flame, Repeat, EyeOff, Mic, Clock, ChevronDown, SlidersHorizontal, Image, RefreshCw } from "@/components/Icons";
@@ -80,6 +80,11 @@ const SLOTS = [
 
 export default function AskCompose() {
   const nav = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawReturnTo = searchParams.get("returnTo");
+  const returnTo = rawReturnTo && rawReturnTo.startsWith("/") && !rawReturnTo.startsWith("//")
+    ? rawReturnTo
+    : "/explore?tab=requests";
   const { area, user, showToast } = useApp();
   const { t, tf, lang } = useI18n();
   const { data: categories, loading: catLoading, error: catError, refetch: refetchCats } = useQuery(() => catalogService.getCategories(), [], "categories");
@@ -345,7 +350,7 @@ export default function AskCompose() {
       });
       clearRequestDraft();
       showToast("Request posted! Notifying nearby providers…");
-      setTimeout(() => nav("/explore?tab=requests"), 600);
+      setTimeout(() => nav(returnTo), 600);
     } catch (e) {
       showToast(e instanceof Error && e.message ? e.message : "Couldn't post. Try again.");
       setPosting(false);

@@ -29,7 +29,6 @@ export type BusinessOperatingModel =
   | "RETAIL_COMMERCE"
   | "FOOD_DINING_TAKEAWAY"
   | "SERVICE_APPOINTMENT"
-  | "HEALTHCARE_CONSULT"
   | "FIELD_SERVICE_DISPATCH"
   | "BATCH_OR_SESSION"
   | "PROFESSIONAL_QUOTE"
@@ -134,6 +133,8 @@ export interface Business {
    *  null/undefined means "not chosen yet", so resolvePackage() falls back to
    *  deriving one from categoryName/subCategory. */
   packageKey?: string | null;
+  categorySlug?: string | null;
+  packageMismatchDismissedCategory?: string | null;
   /** Whether this business takes bookings at all. Null = inherit the resolved
    *  package's own default (most do; a pure retail shop typically doesn't).
    *  Distinct from `isOpenNow`, which is a TEMPORARY pause, not a structural

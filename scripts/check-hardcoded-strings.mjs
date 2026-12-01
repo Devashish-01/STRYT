@@ -33,6 +33,11 @@ const args = process.argv.slice(2);
 const maxArg = args.indexOf("--max");
 const max = maxArg >= 0 ? Number(args[maxArg + 1]) : null;
 const byFile = args.includes("--by-file");
+const checkTradeNouns = args.includes("--trade-nouns");
+const FORBIDDEN_TRADE_LITERALS = [
+  /["'`](?:Add listing|listing\$\{|Services, prices, offers and stock|Services like a haircut)["'`]/,
+];
+const tradeNounFindings = [];
 
 /** A string worth translating: at least two letters, and not a lone token like "OK" inside code. */
 const hasWords = (s) => (s.match(/[A-Za-z]/g) ?? []).length >= 2;
@@ -69,6 +74,14 @@ function scanFile(file) {
       return;
     }
     if (trimmed.startsWith("//") || trimmed.startsWith("*")) return;
+
+    if (
+      checkTradeNouns &&
+      (rel.startsWith("src/screens/business/") || rel.startsWith("src/components/profile/storefront/")) &&
+      FORBIDDEN_TRADE_LITERALS.some((re) => re.test(line))
+    ) {
+      tradeNounFindings.push({ file: rel, line: i + 1, text: trimmed.slice(0, 80) });
+    }
 
     const report = (kind, text) => {
       // Only JSX text can be a stray code fragment: a toast argument is a string literal already, and toasts do
@@ -121,5 +134,9 @@ if (byFile) {
 console.log(`${findings.length} hardcoded user-facing string(s)${max === null ? "" : ` (limit ${max})`}`);
 if (max !== null && findings.length > max) {
   console.error(`FAIL: ${findings.length} > ${max}. Translate the new strings, or add a reasoned entry to scripts/i18n-allowlist.json.`);
+  process.exit(1);
+}
+if (checkTradeNouns && tradeNounFindings.length > 0) {
+  for (const tf of tradeNounFindings) console.error(`${tf.file}:${tf.line}: [trade-noun] ${tf.text}`);
   process.exit(1);
 }

@@ -62,91 +62,163 @@ function withDistance<T extends { lat?: number; lng?: number; distanceKm?: numbe
   };
 }
 
+function isMissingSortOverloadError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false;
+  const code = String(err.code ?? "");
+  const msg = String(err.message ?? "").toLowerCase();
+  return code === "PGRST202" || code === "42883" || msg.includes("in_sort") || msg.includes("could not find the function");
+}
+
+function sortNearbyRows<T extends { ratingAvg?: number; ratingCount?: number; isNew?: boolean; distanceKm?: number; isBoosted?: boolean; openingDate?: string }>(
+  rows: T[],
+  sort: "nearby" | "rating" | "new"
+): T[] {
+  if (sort === "nearby") return rows;
+  return [...rows].sort((a, b) => {
+    if (sort === "rating") {
+      const boostDiff = Number(Boolean(b.isBoosted)) - Number(Boolean(a.isBoosted));
+      if (boostDiff !== 0) return boostDiff;
+      const ratingDiff = (b.ratingAvg ?? 0) - (a.ratingAvg ?? 0);
+      if (ratingDiff !== 0) return ratingDiff;
+      const countDiff = (b.ratingCount ?? 0) - (a.ratingCount ?? 0);
+      if (countDiff !== 0) return countDiff;
+    } else if (sort === "new") {
+      const newDiff = Number(Boolean(b.isNew)) - Number(Boolean(a.isNew));
+      if (newDiff !== 0) return newDiff;
+      const dateDiff = (b.openingDate ? Date.parse(b.openingDate) : 0) - (a.openingDate ? Date.parse(a.openingDate) : 0);
+      if (dateDiff !== 0) return dateDiff;
+    }
+    return (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
+  });
+}
+
+async function queryNearbyRpc(
+  rpcName: "businesses_nearby" | "providers_nearby",
+  params: FeedParams,
+  userLat: number,
+  userLng: number,
+  viewerRadius: number | undefined,
+  from: number,
+  limit: number
+): Promise<{ rows: unknown[]; usedFallbackSort: boolean }> {
+  const sb = getSupabase();
+  const sort = params.sort ?? "nearby";
+  const baseArgs = {
+    in_lng: userLng,
+    in_lat: userLat,
+    in_radius_km: viewerRadius ?? GLOBAL_RADIUS_KM,
+    in_category: params.category ?? undefined,
+    in_category_ids: params.categoryIds ?? undefined,
+  };
+
+  if (sort === "nearby") {
+    const { data, error } = await sb.rpc(rpcName, {
+      ...baseArgs,
+      in_limit: limit,
+      in_offset: from,
+    });
+    throwIfError(error);
+    return { rows: (data as unknown[]) ?? [], usedFallbackSort: false };
+  }
+
+  const sortedArgs = {
+    ...baseArgs,
+    in_limit: limit,
+    in_offset: from,
+    in_sort: sort,
+  } as typeof baseArgs & { in_limit: number; in_offset: number };
+  const sortedRes = await sb.rpc(rpcName, sortedArgs);
+
+  if (!sortedRes.error) {
+    return { rows: (sortedRes.data as unknown[]) ?? [], usedFallbackSort: false };
+  }
+
+  if (!isMissingSortOverloadError(sortedRes.error)) {
+    throwIfError(sortedRes.error);
+  }
+
+  // Fallback when the 8-arg RPC migration has not yet been applied: fetch up to
+  // the 100-row RPC cap inside the same ST_DWithin radius and sort client-side.
+  const fallbackRes = await sb.rpc(rpcName, {
+    ...baseArgs,
+    in_limit: 100,
+    in_offset: 0,
+  });
+  throwIfError(fallbackRes.error);
+  return { rows: (fallbackRes.data as unknown[]) ?? [], usedFallbackSort: true };
+}
+
+function paginateNearby<T>(
+  visible: T[],
+  rawCount: number,
+  usedFallbackSort: boolean,
+  sort: "nearby" | "rating" | "new",
+  from: number,
+  limit: number,
+  sortFn: (rows: T[]) => T[]
+): Page<T> {
+  const data = usedFallbackSort ? sortFn(visible).slice(from, from + limit) : visible;
+  const hasMore = usedFallbackSort ? from + limit < visible.length : rawCount === limit;
+  return {
+    data,
+    page: {
+      next_cursor: hasMore ? String(from + limit) : null,
+      has_more: hasMore,
+    },
+  };
+}
+
 export const discoveryService = {
   async businesses(p: FeedParams = {}): Promise<Page<Business>> {
-    const sb = getSupabase();
-    const { from, to, limit } = cursorToRange(p.cursor);
+    const { from, limit } = cursorToRange(p.cursor);
     const userLat = p.lat ?? DEFAULT_LAT;
     const userLng = p.lng ?? DEFAULT_LNG;
     const viewerRadius = resolveViewerRadius(p.radius);
+    const sort = p.sort ?? "nearby";
 
-    // Nearby sort uses the PostGIS RPC; rating/new use a plain ordered select.
-    if (!p.sort || p.sort === "nearby") {
-      const { data, error } = await sb.rpc("businesses_nearby", {
-        in_lng: userLng,
-        in_lat: userLat,
-        in_radius_km: viewerRadius ?? GLOBAL_RADIUS_KM,
-        in_category: p.category ?? undefined,
-        in_limit: limit,
-        in_offset: from,
-        in_category_ids: p.categoryIds ?? undefined,
-      });
-      throwIfError(error);
-      const page = toPage<Business>(data as unknown[], null, from, limit);
-      page.data = (await visibleMarketplaceEntries(page.data)).map((b) => ({
-        ...withDistance(b, userLat, userLng),
-        coverImage: getRelatableBusinessCover(b),
-        gallery: getRelatableBusinessGallery(b),
-      }));
-      return page;
-    }
-    let q = sb.from("businesses").select("*", { count: "exact" }).eq("status", "ACTIVE").eq("owner_enabled", true).is("deleted_at", null);
-    if (p.category) q = q.eq("category_id", p.category);
-    if (p.categoryIds) q = q.in("category_id", p.categoryIds);
-    q = p.sort === "new" ? q.order("is_new", { ascending: false }).order("opening_date", { ascending: false })
-                         : q.order("rating_avg", { ascending: false });
-    const { data, error, count } = await q.range(from, to);
-    throwIfError(error);
-    const page = toPage<Business>(data, count, from, limit);
-    page.data = (await visibleMarketplaceEntries(page.data)).map((b) => ({
+    const { rows, usedFallbackSort } = await queryNearbyRpc(
+      "businesses_nearby",
+      p,
+      userLat,
+      userLng,
+      viewerRadius,
+      from,
+      limit
+    );
+    const visible = (await visibleMarketplaceEntries(toCamel<Business[]>(rows))).map((b) => ({
       ...withDistance(b, userLat, userLng),
       coverImage: getRelatableBusinessCover(b),
       gallery: getRelatableBusinessGallery(b),
     }));
-    return page;
+
+    return paginateNearby(visible, rows.length, usedFallbackSort, sort, from, limit, (r) => sortNearbyRows(r, sort));
   },
 
   async providers(p: FeedParams = {}): Promise<Page<Provider>> {
     if (localStorage.getItem("settings_new_prov") === "false") {
       return toPage<Provider>([], 0, 0, 10);
     }
-    const sb = getSupabase();
-    const { from, to, limit } = cursorToRange(p.cursor);
+    const { from, limit } = cursorToRange(p.cursor);
     const userLat = p.lat ?? DEFAULT_LAT;
     const userLng = p.lng ?? DEFAULT_LNG;
     const viewerRadius = resolveViewerRadius(p.radius);
+    const sort = p.sort ?? "nearby";
 
-    if (!p.sort || p.sort === "nearby") {
-      const { data, error } = await sb.rpc("providers_nearby", {
-        in_lng: userLng,
-        in_lat: userLat,
-        in_radius_km: viewerRadius ?? GLOBAL_RADIUS_KM,
-        in_category: p.category ?? undefined,
-        in_limit: limit,
-        in_offset: from,
-        in_category_ids: p.categoryIds ?? undefined,
-      });
-      throwIfError(error);
-      const page = toPage<Provider>(data as unknown[], null, from, limit);
-      page.data = (await visibleMarketplaceEntries(page.data)).map((prov) => ({
-        ...withDistance(prov, userLat, userLng),
-        avatar: getRelatableProviderAvatar(prov),
-      }));
-      return page;
-    }
-    let q = sb.from("providers").select("*", { count: "exact" }).eq("status", "ACTIVE").eq("owner_enabled", true).is("deleted_at", null);
-    if (p.category) q = q.eq("category_id", p.category);
-    if (p.categoryIds) q = q.in("category_id", p.categoryIds);
-    q = p.sort === "new" ? q.order("is_new", { ascending: false })
-                         : q.order("rating_avg", { ascending: false });
-    const { data, error, count } = await q.range(from, to);
-    throwIfError(error);
-    const page = toPage<Provider>(data, count, from, limit);
-    page.data = (await visibleMarketplaceEntries(page.data)).map((prov) => ({
+    const { rows, usedFallbackSort } = await queryNearbyRpc(
+      "providers_nearby",
+      p,
+      userLat,
+      userLng,
+      viewerRadius,
+      from,
+      limit
+    );
+    const visible = (await visibleMarketplaceEntries(toCamel<Provider[]>(rows))).map((prov) => ({
       ...withDistance(prov, userLat, userLng),
       avatar: getRelatableProviderAvatar(prov),
     }));
-    return page;
+
+    return paginateNearby(visible, rows.length, usedFallbackSort, sort, from, limit, (r) => sortNearbyRows(r, sort));
   },
 
   // Plain public select + client-side distance filter, not a PostGIS RPC like

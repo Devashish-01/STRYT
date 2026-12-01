@@ -9,16 +9,18 @@ export function roundToHalf(v: number): number {
 /** Shared preset-selection + custom-snap-to-0.5 state behind the two radius
  *  pickers in the app (RadiusSelector's card chip row, MapView's floating
  *  RadiusStrip) — same logic, each component keeps its own visual chrome. */
-export function useRadiusPresets(value: number, onChange: (km: number) => void) {
+export function useRadiusPresets(value: number, onChange: (km: number) => void, maxKm?: number) {
   const [showCustom, setShowCustom] = useState(false);
   const [customVal, setCustomVal] = useState("");
   const customInputRef = useRef<HTMLInputElement>(null);
 
-  const presetKms = new Set<number>(RADIUS_OPTIONS.map((o) => o.km));
+  const presets = maxKm ? RADIUS_OPTIONS.filter((o) => o.km <= maxKm) : RADIUS_OPTIONS;
+  const presetKms = new Set<number>(presets.map((o) => o.km));
   const isCustomActive = !presetKms.has(value);
+  const clampKm = (km: number) => (maxKm ? Math.min(maxKm, km) : km);
 
   function selectPreset(km: number) {
-    onChange(km);
+    onChange(clampKm(km));
     setShowCustom(false);
   }
 
@@ -30,7 +32,7 @@ export function useRadiusPresets(value: number, onChange: (km: number) => void) 
 
   function applyCustom() {
     const n = parseFloat(customVal);
-    if (!isNaN(n) && n > 0) onChange(roundToHalf(n));
+    if (!isNaN(n) && n > 0) onChange(clampKm(roundToHalf(n)));
     setShowCustom(false);
   }
 
@@ -39,10 +41,10 @@ export function useRadiusPresets(value: number, onChange: (km: number) => void) 
   }
 
   const parsedCustom = parseFloat(customVal);
-  const snapPreview = customVal && !isNaN(parsedCustom) && parsedCustom > 0 ? roundToHalf(parsedCustom) : null;
+  const snapPreview = customVal && !isNaN(parsedCustom) && parsedCustom > 0 ? clampKm(roundToHalf(parsedCustom)) : null;
 
   return {
-    presets: RADIUS_OPTIONS,
+    presets,
     showCustom,
     customVal,
     setCustomVal,

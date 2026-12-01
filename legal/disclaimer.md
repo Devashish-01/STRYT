@@ -82,7 +82,7 @@ We apply reasonable security measures, but **no system is completely secure** an
 
 ## 13. Not professional advice
 
-Content on the Platform, including community posts, is provided by Users for general information and is **not** professional, legal, financial, medical, or safety advice. Verify independently before relying on it.
+Content on the Platform, including community posts, is provided by Users for general information and is **not** professional, legal, financial, or safety advice. Verify independently before relying on it.
 
 ---
 

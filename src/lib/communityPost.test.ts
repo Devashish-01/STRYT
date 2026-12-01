@@ -18,7 +18,7 @@ import { emptyDraft, type CommunityDraft } from "./communityDraft";
 import { MAX_POST_MEDIA } from "./communityTypes";
 
 function draft(over: Partial<CommunityDraft> = {}): CommunityDraft {
-  return emptyDraft({ type: "RECOMMENDATION", title: "Good dentist near KP?", ...over });
+  return emptyDraft({ type: "RECOMMENDATION", title: "Good electrician near KP?", ...over });
 }
 
 const URLS = Array.from({ length: 6 }, (_, i) => `https://cdn/p${i}.jpg`);

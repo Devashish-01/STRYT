@@ -1,21 +1,24 @@
 import { useNavigate } from "react-router-dom";
-import { Eye, Camera, UserCircle, ChevronRight } from "@/components/Icons";
+import { Eye, Camera, UserCircle, ChevronRight, Sparkles } from "@/components/Icons";
 import { useApp } from "@/store";
+import { useI18n } from "@/lib/i18n";
 
-/** Quick actions for your own avatar — tap to view the photo full-screen,
- *  jump to changing it, or open your public profile. Snapchat-style tap
- *  affordance on an avatar that used to be purely decorative. */
+/** Quick actions for your own avatar — view active story, view photo, change photo, or open public profile. */
 export default function AvatarActionSheet({
   onClose,
   onViewPhoto,
+  onViewStory,
 }: {
   onClose: () => void;
   onViewPhoto: () => void;
+  onViewStory?: () => void;
 }) {
   const nav = useNavigate();
   const { user } = useApp();
+  const { t } = useI18n();
 
   const rows: { icon: React.ReactNode; label: string; onClick: () => void }[] = [
+    ...(onViewStory ? [{ icon: <Sparkles size={19} color="var(--brand-600)" />, label: t("prof_ig_view_story"), onClick: onViewStory }] : []),
     { icon: <Eye size={19} />, label: "View photo", onClick: onViewPhoto },
     { icon: <Camera size={19} />, label: "Change photo", onClick: () => { onClose(); nav("/profile/edit"); } },
     { icon: <UserCircle size={19} />, label: "View public profile", onClick: () => { onClose(); nav(`/u/${user.id}`); } },

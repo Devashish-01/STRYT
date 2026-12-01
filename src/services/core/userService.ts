@@ -7,6 +7,8 @@ import type { TablesUpdate } from "@/lib/dbTypes";
 import type { PublicUser, CurrentUser } from "@/types";
 import { PROFILE_BADGE_THRESHOLDS } from "@/lib/badges";
 import { deletionPurgeAt } from "@/lib/accountDeletion";
+import { isExcludedMarketplaceEntry, RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
+import { isVisibleCommunityPost, mapPost } from "@/services/engagement/communityService";
 
 export interface OwnedEntities {
   /**
@@ -124,11 +126,11 @@ export const userService = {
     // reads as broken and leaks the phone everywhere the name is shown. Leaving
     // it "New user" routes them through onboarding to pick a real name.
     const name = (au.user_metadata?.full_name as string | undefined)
-              || (au.email ? au.email.split("@")[0] : undefined)
-              || "New user";
+      || (au.email ? au.email.split("@")[0] : undefined)
+      || "New user";
     const avatar = (au.user_metadata?.avatar_url as string | undefined)
-                || (au.user_metadata?.picture as string | undefined)
-                || null;
+      || (au.user_metadata?.picture as string | undefined)
+      || null;
     const { error: upsertErr } = await sb.from("users").upsert(
       { id: uid, name, phone: au.phone ?? null, email: au.email ?? null, avatar, roles: ["customer"] },
       { onConflict: "id", ignoreDuplicates: true }
@@ -280,7 +282,7 @@ export const userService = {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) throw toApiError({ code: "UNAUTHENTICATED", message: "Not signed in" }, 401);
-    
+
     // 1. Update users profile — only touch `area` when the caller supplies one.
     const patch: TablesUpdate<"users"> = { lat, lng };
     if (area !== undefined) patch.area = area;
@@ -317,12 +319,12 @@ export const userService = {
       sb.from("ratings").select("id, rating, comment, created_at, ratee_type, ratee_id").eq("rater_user_id", id).order("created_at", { ascending: false }).limit(10),
       // Customer profile strictly shows personal posts — business and provider posts belong on their own listing profiles
       sb.from("community_posts")
-        .select("id, title, body, type, area, created_at, likes_count, comments_count, show_on_profile")
+        .select("*")
         .eq("author_user_id", id)
         .or("author_type.eq.user,author_type.is.null")
         .is("author_ref_id", null)
         .order("created_at", { ascending: false })
-        .limit(20),
+        .limit(30),
       sb.from("requests").select("id, category_name, description, status, budget_max, created_at").eq("requester_user_id", id).order("created_at", { ascending: false }).limit(20),
       // proposals keeps the responder's note in `message` (there is no `note` column; E2E-004).
       sb.from("proposals").select("id, request_id, price, message, created_at").eq("responder_user_id", id).order("created_at", { ascending: false }).limit(20),
@@ -365,29 +367,35 @@ export const userService = {
       return (userN.data ?? []).find((x) => x.id === tid)?.name ?? "A neighbor";
     };
 
-    const firstProv = (userProvidersData.data ?? [])[0];
-    const firstBiz = (userBusinessesData.data ?? [])[0];
+    const visibleProviders = (userProvidersData.data ?? []).filter((p) =>
+      !RESTRICTED_ANDROID_MARKETPLACE || !isExcludedMarketplaceEntry({ id: p.id, displayName: p.display_name, categoryName: p.category_name })
+    );
+    const visibleBusinesses = (userBusinessesData.data ?? []).filter((b) =>
+      !RESTRICTED_ANDROID_MARKETPLACE || !isExcludedMarketplaceEntry({ id: b.id, name: b.name, categoryName: b.category_name })
+    );
+    const firstProv = visibleProviders[0];
+    const firstBiz = visibleBusinesses[0];
     const ownedProvider = firstProv
       ? {
-          id: firstProv.id,
-          displayName: firstProv.display_name,
-          avatar: firstProv.avatar,
-          ratingAvg: Number(firstProv.rating_avg ?? 0),
-          ratingCount: firstProv.rating_count ?? 0,
-          category: firstProv.category_name,
-          isVerified: Boolean(firstProv.is_verified || firstProv.verification_status === "APPROVED"),
-        }
+        id: firstProv.id,
+        displayName: firstProv.display_name,
+        avatar: firstProv.avatar,
+        ratingAvg: Number(firstProv.rating_avg ?? 0),
+        ratingCount: firstProv.rating_count ?? 0,
+        category: firstProv.category_name,
+        isVerified: Boolean(firstProv.is_verified || firstProv.verification_status === "APPROVED"),
+      }
       : null;
     const ownedBusiness = firstBiz
       ? {
-          id: firstBiz.id,
-          name: firstBiz.name,
-          coverImage: firstBiz.cover_image,
-          ratingAvg: Number(firstBiz.rating_avg ?? 0),
-          ratingCount: firstBiz.rating_count ?? 0,
-          category: firstBiz.category_name,
-          isVerified: Boolean(firstBiz.is_verified),
-        }
+        id: firstBiz.id,
+        name: firstBiz.name,
+        coverImage: firstBiz.cover_image,
+        ratingAvg: Number(firstBiz.rating_avg ?? 0),
+        ratingCount: firstBiz.rating_count ?? 0,
+        category: firstBiz.category_name,
+        isVerified: Boolean(firstBiz.is_verified),
+      }
       : null;
 
     return {
@@ -417,9 +425,9 @@ export const userService = {
       ownedBusiness,
       badges: [
         ...((helpedRes.count ?? 0) >= PROFILE_BADGE_THRESHOLDS.goodNeighbor ? ["Good Neighbor"] : []),
-        ...((helpedRes.count ?? 0) >= PROFILE_BADGE_THRESHOLDS.topHelper    ? ["Top Helper"]     : []),
+        ...((helpedRes.count ?? 0) >= PROFILE_BADGE_THRESHOLDS.topHelper ? ["Top Helper"] : []),
         ...((requestsRes.count ?? 0) >= PROFILE_BADGE_THRESHOLDS.activeMember ? ["Active Member"] : []),
-        ...((vouchCount ?? 0) >= PROFILE_BADGE_THRESHOLDS.wellVouched   ? ["Well Vouched"]    : []),
+        ...((vouchCount ?? 0) >= PROFILE_BADGE_THRESHOLDS.wellVouched ? ["Well Vouched"] : []),
       ],
       // PROF-10: this was hardcoded empty, so a verified neighbour looked unverified. Phone is verified by the OTP
       // sign-in itself; "id" comes from an approved KYC review on a service profile they own.
@@ -436,18 +444,18 @@ export const userService = {
         comment: r.comment ?? "",
         date: relDate(r.created_at),
       })),
-      posts: (postsRes.data ?? []).map((p) => ({
-        id: p.id,
-        title: p.title ?? undefined,
-        body: p.body ?? "",
-        type: p.type ?? "DISCUSSION",
-        area: p.area ?? undefined,
-        date: relDate(p.created_at),
-        likesCount: p.likes_count ?? 0,
-        commentsCount: p.comments_count ?? 0,
-        showOnProfile: p.show_on_profile ?? true,
-      })),
-      requests: (userRequestsData.data ?? []).map((r) => ({
+      posts: (postsRes.data ?? []).map((p) => {
+        const mapped = mapPost(p as any, new Set(), {}, {});
+        return {
+          ...mapped,
+          date: mapped.postedAt,
+          likesCount: mapped.likes,
+          showOnProfile: p.show_on_profile ?? true,
+        };
+      }).filter(isVisibleCommunityPost),
+      requests: (userRequestsData.data ?? [])
+        .filter((r) => !RESTRICTED_ANDROID_MARKETPLACE || !isExcludedMarketplaceEntry({ id: r.id, categoryName: r.category_name, name: r.description }))
+        .map((r) => ({
         id: r.id,
         categoryName: r.category_name ?? undefined,
         description: r.description ?? "",

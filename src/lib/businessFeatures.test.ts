@@ -62,11 +62,11 @@ describe("ranking", () => {
     rankFeatures(pkg, (BUSINESS_PACKAGES[pkg].console?.actions ?? []).map((a) => a.id), c);
 
   it("puts what suits this kind of business first, and the rest under 'more'", () => {
-    const clinic = rank("clinic");
-    expect(ids(clinic.recommended)).toContain("bookings");
-    expect(ids(clinic.recommended)).toContain("queue");
-    expect(ids(clinic.recommended)).not.toContain("delivery"); // a clinic doesn't deliver
-    expect(ids(clinic.more)).toContain("delivery");
+    const salon = rank("salon");
+    expect(ids(salon.recommended)).toContain("bookings");
+    expect(ids(salon.recommended)).toContain("queue");
+    expect(ids(salon.recommended)).not.toContain("delivery"); // a salon doesn't deliver
+    expect(ids(salon.more)).toContain("delivery");
   });
 
   it("recommends delivery to a shop but not bookings", () => {
@@ -76,12 +76,12 @@ describe("ranking", () => {
   });
 
   it("follows the package's own order of importance", () => {
-    const clinic = ids(rank("clinic").recommended);
-    expect(clinic.indexOf("bookings")).toBeLessThan(clinic.indexOf("verify"));
+    const salon = ids(rank("salon").recommended);
+    expect(salon.indexOf("bookings")).toBeLessThan(salon.indexOf("verify"));
   });
 
   it("moves what is already working out of the suggestions", () => {
-    const r = rank("clinic", ctx({ bookingsOn: true, catalogCount: 4 }));
+    const r = rank("salon", ctx({ bookingsOn: true, catalogCount: 4 }));
     expect(ids(r.active)).toEqual(expect.arrayContaining(["bookings", "catalog"]));
     expect(ids(r.recommended)).not.toContain("bookings");
   });

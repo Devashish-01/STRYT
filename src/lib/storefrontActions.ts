@@ -14,7 +14,6 @@ export type StorefrontFulfillmentKind =
   | "RETAIL_COMMERCE"
   | "FOOD_DINING_TAKEAWAY"
   | "SERVICE_APPOINTMENT"
-  | "HEALTHCARE_CONSULT"
   | "FIELD_SERVICE_DISPATCH"
   | "BATCH_OR_SESSION"
   | "PROFESSIONAL_QUOTE"
@@ -46,12 +45,10 @@ export function resolveStorefrontActions(
   let model: StorefrontFulfillmentKind = b.operatingModel || "RETAIL_COMMERCE";
 
   if (!b.operatingModel) {
-    if (pkgKey === "shop" || pkgKey === "pharmacy") {
+    if (pkgKey === "shop") {
       model = "RETAIL_COMMERCE";
     } else if (pkgKey === "takeaway" || pkgKey === "dining") {
       model = "FOOD_DINING_TAKEAWAY";
-    } else if (pkgKey === "clinic" || pkgKey === "diagnostics" || pkgKey === "vet") {
-      model = "HEALTHCARE_CONSULT";
     } else if (pkgKey === "salon" || pkgKey === "fitness") {
       model = "SERVICE_APPOINTMENT";
     } else if (pkgKey === "homeservice") {

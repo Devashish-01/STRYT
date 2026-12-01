@@ -32,15 +32,14 @@ const GROUPS: { label: CatalogLabel; keywords: string[] }[] = [
     label: "Services",
     keywords: [
       "salon", "barber", "spa", "massage", "nail", "gym", "fitness", "yoga",
-      "dentist", "physician", "doctor", "clinic", "lab", "diagnostic", "vet",
-      "veterinar", "health", "medical", "repair", "service", "tailor", "laundry",
+      "repair", "service", "tailor", "laundry",
     ],
   },
   {
     // Things you take away off a shelf.
     label: "Products",
     keywords: [
-      "grocery", "kirana", "pharmacy", "chemist", "clothing", "footwear",
+      "grocery", "kirana", "clothing", "footwear",
       "electronics", "mobile", "book", "stationery", "pet", "retail", "shop",
       "store", "hardware", "furniture",
     ],

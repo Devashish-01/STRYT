@@ -1,6 +1,6 @@
-import { type CSSProperties } from "react";
+import { useId, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
-import { Heart, MapPin, BadgeCheck } from "@/components/Icons";
+import { ArrowRight, BadgeCheck, Clock, Heart, MapPin, Phone } from "@/components/Icons";
 import type { Provider } from "@/types";
 import { Rating, SafeImg } from "../common";
 import { useApp } from "@/store";
@@ -10,17 +10,39 @@ import { displayName as safeName } from "@/lib/publicName";
 import { inr, distanceLabel } from "@/lib/format";
 import { openProfile } from "@/lib/profileSheet";
 import { haptics } from "@/lib/haptics";
+import { CardBookmarkButton, CardExpandButton, CardExpandDrawer } from "./ExpandableCardParts";
 
 /* ---------------- Provider card ---------------- */
 
-export function ProviderCard({ p, style, entranceClass = "fade-up" }: { p: Provider; style?: CSSProperties; entranceClass?: string }) {
-  const { t } = useI18n();
+export function ProviderCard({
+  p,
+  style,
+  entranceClass = "fade-up",
+  expandable = true,
+  defaultExpanded = false,
+}: {
+  p: Provider;
+  style?: CSSProperties;
+  entranceClass?: string;
+  expandable?: boolean;
+  defaultExpanded?: boolean;
+}) {
+  const { t, tf } = useI18n();
   const nav = useNavigate();
   const { isBookmarked, toggleBookmark, isGuest } = useApp();
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const drawerId = useId();
   const saved = isBookmarked("PROVIDER", p.id);
   const evalRes = evaluateProviderAvailability(p.availabilityNote, p.isAvailableNow, p.availableUntil);
+  const categoryLine = [p.categoryName, p.subCategory].filter(Boolean).join(" · ");
+  const canCall = p.showPhonePublicly !== false && Boolean(p.phone);
+
   return (
-    <div className={`card card-interactive ${entranceClass}`} style={{ padding: 12, borderRadius: "var(--radius-lg)", ...style }} onClick={() => nav(`/provider/${p.id}`)}>
+    <div
+      className={`card card-interactive ${entranceClass}`}
+      style={{ padding: 12, borderRadius: "var(--radius-lg)", ...style }}
+      onClick={() => nav(`/provider/${p.id}`)}
+    >
       <div className="row gap-12" style={{ alignItems: "flex-start" }}>
         <div style={{ position: "relative", flexShrink: 0 }}>
           <SafeImg
@@ -28,7 +50,7 @@ export function ProviderCard({ p, style, entranceClass = "fade-up" }: { p: Provi
             alt={p.displayName}
             variant="avatar"
             className="avatar"
-            style={{ width: 64, height: 64, cursor: "pointer", border: "2px solid var(--brand-100)" }}
+            style={{ width: 60, height: 60, cursor: "pointer", border: "2px solid var(--brand-100)" }}
             onClick={(e) => {
               e.stopPropagation();
               openProfile(p.id, "PROVIDER", { name: p.displayName, avatar: p.avatar });
@@ -48,46 +70,96 @@ export function ProviderCard({ p, style, entranceClass = "fade-up" }: { p: Provi
           />
         </div>
         <div className="grow" style={{ minWidth: 0 }}>
-          <div className="row between">
-            <div className="row gap-6" style={{ minWidth: 0 }}>
+          <div className="row between gap-8" style={{ alignItems: "flex-start" }}>
+            <div className="row gap-6 center-v" style={{ minWidth: 0, paddingTop: 2 }}>
               <span className="bold ellipsis" style={{ fontSize: 15.5, letterSpacing: "-0.1px" }}>{safeName(p.displayName, "Local provider")}</span>
-              {p.isVerified && <BadgeCheck size={15} color="var(--brand-600)" fill="var(--brand-100)" />}
+              {p.isVerified && <BadgeCheck size={15} color="var(--brand-600)" fill="var(--brand-100)" style={{ flexShrink: 0 }} />}
             </div>
             <div className="row gap-6 center-v" style={{ flexShrink: 0 }}>
-              <Rating value={p.ratingAvg} size={11} />
               {!isGuest && (
-                <button
-                  className="icon-btn"
-                  style={{
-                    width: 30, height: 30, flexShrink: 0,
-                    background: saved ? "var(--red-50)" : "var(--ink-100)",
-                    border: saved ? "1px solid var(--red-100)" : "1px solid var(--ink-200)",
-                  }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    haptics.selection();
-                    toggleBookmark("PROVIDER", p.id);
-                  }}
-                  aria-label={t("card_save_aria")}
-                >
-                  <Heart size={14} weight={saved ? "fill" : "regular"} color={saved ? "var(--red-500)" : "var(--ink-600)"} />
-                </button>
+                <CardBookmarkButton saved={saved} onToggle={() => toggleBookmark("PROVIDER", p.id)} />
+              )}
+              {expandable && (
+                <CardExpandButton
+                  expanded={expanded}
+                  controlsId={drawerId}
+                  onToggle={() => setExpanded((v) => !v)}
+                />
               )}
             </div>
           </div>
-          <div className="tiny muted ellipsis" style={{ marginTop: 3 }}>{p.categoryName} • {p.subCategory}</div>
-          <div className="row gap-8 tiny muted" style={{ marginTop: 7 }}>
-            <span className="row gap-4"><MapPin size={12} /> {distanceLabel(p.distanceKm)}</span>
-            <span className="tabular-nums" style={{ color: "var(--green-500)", fontWeight: 700 }}>From {inr(p.startingPrice)}</span>
+
+          <div className="row gap-6 center-v" style={{ marginTop: 4, minWidth: 0 }}>
+            <Rating value={p.ratingAvg} size={12} />
+            {categoryLine && (
+              <span className="tiny muted ellipsis" style={{ minWidth: 0 }}>
+                · {categoryLine}
+              </span>
+            )}
+          </div>
+
+          <div className="row gap-8 tiny muted center-v" style={{ marginTop: 6 }}>
+            <span className="row gap-4 center-v"><MapPin size={12} /> {distanceLabel(p.distanceKm)}</span>
+            <span className="tabular-nums" style={{ color: "var(--green-500)", fontWeight: 700 }}>
+              {tf("card_starting_from", { amount: inr(p.startingPrice) })}
+            </span>
             <span
               className={`badge ${evalRes.isOpenNow ? "badge-green" : "badge-gray"}`}
-              style={{ fontSize: 10, padding: "1px 6px", marginLeft: "auto" }}
+              style={{ fontSize: 11, padding: "2px 7px", marginLeft: "auto" }}
             >
               {evalRes.isOpenNow ? "Available" : "Offline"}
             </span>
           </div>
         </div>
       </div>
+
+      {expandable && (
+        <CardExpandDrawer id={drawerId} expanded={expanded}>
+          {(p.isVerified || p.jobsDone > 0 || p.responseTime) && (
+            <div className="row wrap gap-6 center-v tiny muted">
+              {p.isVerified && <span className="badge badge-purple" style={{ fontSize: 11, padding: "2px 7px" }}>{t("card_verified_badge")}</span>}
+              {p.jobsDone > 0 && <span>{tf("card_jobs_done", { count: p.jobsDone })}</span>}
+              {p.responseTime && (
+                <span className="row gap-4 center-v"><Clock size={12} /> {p.responseTime}</span>
+              )}
+            </div>
+          )}
+
+          {p.bio && (
+            <p className="tiny muted clamp-2" style={{ margin: 0, lineHeight: 1.45 }}>{p.bio}</p>
+          )}
+
+          {(p.skills?.length ?? 0) > 0 && (
+            <div className="row wrap gap-6">
+              {p.skills.slice(0, 4).map((skill) => (
+                <span key={skill} className="badge badge-gray" style={{ fontSize: 11, padding: "2px 7px" }}>{skill}</span>
+              ))}
+            </div>
+          )}
+
+          <div className="row between center-v gap-8" style={{ paddingTop: 2 }}>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ flex: 1 }}
+              onClick={() => nav(`/provider/${p.id}`)}
+            >
+              <span>{t("card_view_provider")}</span>
+              <ArrowRight size={14} />
+            </button>
+            {canCall && (
+              <a
+                href={`tel:${p.phone}`}
+                className="btn btn-outline btn-sm"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Phone size={14} />
+                <span>{t("call")}</span>
+              </a>
+            )}
+          </div>
+        </CardExpandDrawer>
+      )}
     </div>
   );
 }

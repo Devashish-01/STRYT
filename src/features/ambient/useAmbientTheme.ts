@@ -162,7 +162,7 @@ export function useAmbientTheme(
       dayPart === "morning"   ? ["tiffin", "milk", "newspaper", "breakfast", "food-beverage"] :
       dayPart === "afternoon" ? ["food-beverage", "groceries", "home-repair"] :
       dayPart === "evening"   ? ["food-beverage", "groceries", "available-now"] :
-                                ["pharmacy", "emergency", "home-repair"];
+                                ["groceries", "food-beverage", "home-repair"];
 
     let banner: string | null = null;
     let accent = "var(--brand-500)";
