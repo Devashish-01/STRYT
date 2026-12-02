@@ -3084,6 +3084,21 @@ const strings: Record<string, string> = {
     pkg_switch_saved: "पेज प्रकार सफलतापूर्वक बदला गया",
     footer_hold_to_switch: "बदलने के लिए दबाए रखें",
     footer_profile_switch_aria: "{label} — खाता बदलने के लिए दबाए रखें",
+    sf_guest_signin_prompt: "बुक करने, संदेश भेजने या फ़ॉलो करने के लिए साइन इन करें",
+    prov_create_title: "प्रोवाइडर के रूप में जोड़ें या पोस्ट करें",
+    prov_create_service: "सेवा या पैकेज जोड़ें",
+    prov_create_service_sub: "सेवाएँ, कीमतें या उपलब्धता अपडेट करें",
+    prov_create_story_sub: "24 घंटे का काम अपडेट या हाइलाइट पिन करें",
+    prov_create_post_sub: "पड़ोस में अपडेट, टिप्स या उपलब्ध स्लॉट साझा करें",
+    prov_create_portfolio: "काम के नमूने अपलोड करें",
+    prov_create_portfolio_sub: "पूरे किए गए काम और असली फ़ोटो दिखाएँ",
+    prov_tag_verify: "प्रोफ़ाइल सत्यापित करें",
+    prov_highlights_hint: "काम की झलक, कौशल या अपडेट पिन करें",
+    prov_skills_more: "+{n} और",
+    prov_starting_from: "{price} से",
+    prov_profile_back: "प्रोफ़ाइल पर लौटें",
+    prov_profile_preview: "ग्राहक पूर्वावलोकन",
+    prov_manage_profile: "प्रोवाइडर प्रोफ़ाइल संभालें",
 
   };
 

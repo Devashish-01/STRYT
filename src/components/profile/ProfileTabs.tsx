@@ -17,6 +17,7 @@ export default function ProfileTabs<T extends string = ProfileTabKey>({
   isDesktop = false,
   scrollable = false,
   panelPrefix = "pf",
+  ariaLabel,
 }: {
   activeTab: T;
   onChange: (tab: T) => void;
@@ -24,6 +25,7 @@ export default function ProfileTabs<T extends string = ProfileTabKey>({
   isDesktop?: boolean;
   scrollable?: boolean;
   panelPrefix?: string;
+  ariaLabel?: string;
 }) {
   const { t } = useI18n();
 
@@ -51,7 +53,7 @@ export default function ProfileTabs<T extends string = ProfileTabKey>({
         scrollable ? "pf-tabs--scroll" : "",
       ].filter(Boolean).join(" ")}
       role="tablist"
-      aria-label={t("profile")}
+      aria-label={ariaLabel ?? t("profile")}
     >
       {tabs.map((tab, idx) => {
         const selected = activeTab === tab.key;

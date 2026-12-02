@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, BadgeCheck, Bookmark, DotsThree, Heart, Share2 } from "@/components/Icons";
+import { ArrowLeft, BadgeCheck, Bookmark, Briefcase, DotsThree, Heart, Share2, Store } from "@/components/Icons";
 import type { AmbientTheme } from "@/features/ambient/useAmbientTheme";
 import { useSmartBack } from "@/hooks/useSmartBack";
 import { useI18n } from "@/lib/i18n";
 
 interface StorefrontTopBarProps {
+  variant?: "business" | "provider";
   title: string;
   isVerified?: boolean;
   badgeLabel?: string;
@@ -25,6 +26,7 @@ interface StorefrontTopBarProps {
 }
 
 export default function StorefrontTopBar({
+  variant,
   title,
   isVerified = false,
   badgeLabel,
@@ -44,6 +46,7 @@ export default function StorefrontTopBar({
 }: StorefrontTopBarProps) {
   const goBack = useSmartBack("/explore");
   const { t } = useI18n();
+  const verifiedColor = variant === "provider" ? "var(--prov-accent-text)" : "var(--biz-accent-strong)";
 
   return (
     <header className={isDesktop ? "pf-topbar pf-topbar--desktop" : "pf-topbar"}>
@@ -70,11 +73,23 @@ export default function StorefrontTopBar({
           ) : null}
 
           <div className="row center-v gap-6" style={{ minWidth: 0 }}>
-            <span className="pf-handle-text ellipsis" style={{ maxWidth: isDesktop ? 280 : 165 }}>
+            {variant && (
+              <span
+                className={
+                  variant === "provider"
+                    ? "pf-sf-role-icon pf-sf-role-icon--provider"
+                    : "pf-sf-role-icon pf-sf-role-icon--business"
+                }
+                aria-hidden="true"
+              >
+                {variant === "provider" ? <Briefcase size={13} /> : <Store size={13} />}
+              </span>
+            )}
+            <span className="pf-handle-text ellipsis" style={{ maxWidth: isDesktop ? 260 : 155 }}>
               {title}
             </span>
             {isVerified && (
-              <BadgeCheck size={16} weight="fill" color="var(--brand-600)" style={{ flexShrink: 0 }} />
+              <BadgeCheck size={16} weight="fill" color={verifiedColor} style={{ flexShrink: 0 }} />
             )}
             {badgeLabel && <span className="pf-pub-badge">{badgeLabel}</span>}
           </div>

@@ -2517,6 +2517,12 @@ textarea.input {
   --biz-accent: var(--brand-600);
   --biz-accent-strong: var(--brand-700);
   --biz-accent-soft: var(--brand-50);
+  --pf-tab-accent: var(--brand-600);
+  --pf-tab-accent-text: var(--brand-700);
+  --prov-accent: var(--green-600);
+  --prov-accent-text: var(--green-700);
+  --prov-accent-soft: var(--green-50);
+  --prov-accent-border: var(--green-200);
 }
 [data-biz-theme="fitness"] {
   --biz-accent: var(--green-500);
@@ -9819,8 +9825,8 @@ button.set-row:active {
   cursor: pointer;
 }
 .pf-tab.active {
-  color: var(--brand-700);
-  border-bottom-color: var(--brand-600);
+  color: var(--pf-tab-accent-text);
+  border-bottom-color: var(--pf-tab-accent);
 }
 .pf-tab-label {
   font-size: 11px;
@@ -10209,4 +10215,389 @@ button.set-row:active {
   font-weight: 700;
   cursor: pointer;
   padding: 4px 6px;
+}
+
+/* ============================================================
+   Persona-Distinct Storefront & Specialist Profile Headers
+   (Customer .pf-ig-* stays untouched; Business & Provider each
+   get a distinct silhouette while sharing the same concept.)
+   ============================================================ */
+[data-sf-persona="business"] {
+  --pf-tab-accent: var(--biz-accent);
+  --pf-tab-accent-text: var(--biz-accent-strong);
+}
+
+[data-sf-persona="provider"] {
+  --pf-tab-accent: var(--prov-accent);
+  --pf-tab-accent-text: var(--prov-accent-text);
+}
+
+/* ── Business Storefront Hero ── */
+.pf-biz-head {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.pf-biz-head--desktop {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+  padding: 0;
+}
+.pf-biz-cover {
+  position: relative;
+  height: 106px;
+  background: linear-gradient(135deg, var(--biz-accent-soft), var(--amber-50));
+  overflow: hidden;
+}
+.pf-biz-head--desktop .pf-biz-cover {
+  height: 118px;
+}
+.pf-biz-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.pf-biz-cover-fallback {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--biz-accent-strong);
+  opacity: 0.25;
+}
+.pf-biz-cover-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(26, 21, 48, 0.14) 0%, rgba(26, 21, 48, 0.56) 100%);
+  pointer-events: none;
+}
+.pf-biz-cover-top {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 2;
+}
+.pf-biz-cover-cat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 65%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink-900);
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: var(--shadow-sm);
+}
+.pf-biz-body {
+  padding: 0 16px 14px;
+}
+.pf-biz-head--desktop .pf-biz-body {
+  padding: 0 20px 18px;
+}
+.pf-biz-identity-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: -34px;
+  position: relative;
+  z-index: 3;
+}
+.pf-biz-logo-wrap {
+  flex-shrink: 0;
+  padding: 3px;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+.pf-biz-title-col {
+  min-width: 0;
+  flex: 1;
+  padding-top: 38px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pf-biz-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 800;
+  line-height: 1.22;
+  letter-spacing: -0.015em;
+  color: var(--ink-900);
+}
+.pf-biz-scorecard {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--ink-50);
+  overflow: hidden;
+}
+.pf-biz-score-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 9px 6px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  min-width: 0;
+}
+.pf-biz-score-cell + .pf-biz-score-cell {
+  border-left: 1px solid var(--line);
+}
+.pf-biz-score-cell:active {
+  background: var(--ink-100);
+}
+.pf-biz-score-num {
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--ink-900);
+}
+.pf-biz-score-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-600);
+  max-width: 100%;
+}
+.pf-biz-offer-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--amber-200);
+  background: var(--amber-50);
+  color: var(--amber-900);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.pf-biz-fulfill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.pf-biz-fulfill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  color: var(--ink-700);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+/* ── Provider Specialist Hero ── */
+.pf-prov-head {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+.pf-prov-head--desktop {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 0;
+}
+.pf-prov-band {
+  padding: 14px 16px 12px;
+  border-top: 3px solid var(--prov-accent);
+  background: linear-gradient(180deg, var(--prov-accent-soft) 0%, var(--surface) 100%);
+}
+.pf-prov-head--desktop .pf-prov-band {
+  padding: 18px 20px 12px;
+}
+.pf-prov-hero-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.pf-prov-avatar-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+.pf-prov-presence {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2.5px solid var(--surface);
+  background: var(--ink-400);
+}
+.pf-prov-presence.is-online {
+  background: var(--green-500);
+  box-shadow: 0 0 0 2px var(--green-100);
+}
+.pf-prov-intro {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pf-prov-name {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 800;
+  line-height: 1.22;
+  letter-spacing: -0.015em;
+  color: var(--ink-900);
+}
+.pf-prov-rate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+.pf-prov-rate-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--prov-accent-soft);
+  border: 1px solid var(--prov-accent-border);
+  color: var(--prov-accent-text);
+  font-size: 12px;
+  font-weight: 800;
+}
+.pf-prov-response-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink-700);
+  font-size: 11px;
+  font-weight: 650;
+}
+.pf-prov-credentials {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 16px;
+}
+.pf-prov-head--desktop .pf-prov-credentials {
+  padding: 0 20px;
+}
+.pf-prov-cred-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--ink-50);
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+}
+.pf-prov-cred-tile:active {
+  background: var(--ink-100);
+}
+.pf-prov-cred-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--prov-accent-text);
+}
+.pf-prov-cred-num {
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--ink-900);
+}
+.pf-prov-cred-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-600);
+  max-width: 100%;
+}
+.pf-prov-body {
+  padding: 10px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pf-prov-head--desktop .pf-prov-body {
+  padding: 12px 20px 18px;
+}
+.pf-prov-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pf-prov-skill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--prov-accent-soft);
+  border: 1px solid var(--prov-accent-border);
+  color: var(--prov-accent-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+.pf-prov-vouch-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--ink-50);
+  border: 1px solid var(--line);
+}
+.pf-prov-vouch-avatars {
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+  flex-shrink: 0;
+}
+.pf-prov-vouch-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  margin-left: -6px;
+  object-fit: cover;
+}
+.pf-sf-role-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.pf-sf-role-icon--business {
+  background: var(--biz-accent-soft);
+  color: var(--biz-accent-strong);
+}
+.pf-sf-role-icon--provider {
+  background: var(--prov-accent-soft);
+  color: var(--prov-accent-text);
 }

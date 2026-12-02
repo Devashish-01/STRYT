@@ -8,7 +8,7 @@ const base = "/provider/p_a/manage";
 describe("Provider console tabs", () => {
   it.each([
     ["", "home"], ["/", "home"], ["/dashboard", "home"], ["/jobs", "jobs"], ["/find-work", "find-work"],
-    ["/leads", "find-work"], ["/money", "money"], ["/profile", "profile"], ["/reviews", "profile"],
+    ["/leads", "find-work"], ["/money", "money"], ["/profile", "profile"], ["/profile/preview", "profile"], ["/reviews", "profile"],
     ["/community", "profile"], ["/inbox", "profile"], ["/money-example", undefined],
   ])("maps %s to %s", (path, expected) => {
     expect(activeProviderTab(base, base + path)).toBe(expected);

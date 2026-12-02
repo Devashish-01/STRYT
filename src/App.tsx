@@ -904,6 +904,7 @@ export default function App() {
                   <Route path="/provider/:id/manage/dashboard" element={<ProviderDashboard />} />
                 </Route>
                 <Route path="/provider/:id/manage/profile" element={<ProviderProfileHub />} />
+                <Route path="/provider/:id/manage/profile/preview" element={<ProviderProfileHub preview />} />
                 <Route path="/provider/:id/manage/edit-profile" element={<ProviderProfileEditor />} />
                 <Route path="/provider/:id/manage/availability" element={<ProviderAvailability />} />
                 <Route path="/provider/:id/manage/catalog" element={<ProviderCatalog />} />

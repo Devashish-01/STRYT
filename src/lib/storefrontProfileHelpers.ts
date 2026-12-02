@@ -110,3 +110,11 @@ export function buildProviderStats(
     },
   ];
 }
+
+/** Scrolls to the currently visible instance of a responsive section marker (mobile vs desktop). */
+export function scrollToVisibleTarget(target: string, block: ScrollLogicalPosition = "start") {
+  if (typeof document === "undefined") return;
+  const els = Array.from(document.querySelectorAll<HTMLElement>(`[data-sf-scroll="${target}"]`));
+  const visible = els.find((el) => el.getClientRects().length > 0);
+  visible?.scrollIntoView({ behavior: "smooth", block });
+}

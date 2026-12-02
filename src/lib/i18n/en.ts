@@ -3090,6 +3090,21 @@ const strings = {
     pkg_switch_saved: "Page type switched cleanly",
     footer_hold_to_switch: "Hold to switch",
     footer_profile_switch_aria: "{label} — hold to switch account",
+    sf_guest_signin_prompt: "Sign in to book, message or follow",
+    prov_create_title: "Add or publish as provider",
+    prov_create_service: "Add service or package",
+    prov_create_service_sub: "Update offerings, pricing, or availability",
+    prov_create_story_sub: "Share a 24h work update or pin a highlight",
+    prov_create_post_sub: "Share updates, tips, or openings nearby",
+    prov_create_portfolio: "Upload work samples",
+    prov_create_portfolio_sub: "Showcase completed jobs and real work photos",
+    prov_tag_verify: "Verify profile",
+    prov_highlights_hint: "Pin work showcases, skills, or updates",
+    prov_skills_more: "+{n} more",
+    prov_starting_from: "From {price}",
+    prov_profile_back: "Back to profile",
+    prov_profile_preview: "Preview as customer",
+    prov_manage_profile: "Manage provider profile",
 
   };
 

@@ -3084,6 +3084,21 @@ const strings: Record<string, string> = {
   pkg_switch_saved: "पेज प्रकार यशस्वीरित्या बदलला",
   footer_hold_to_switch: "बदलण्यासाठी दाबून ठेवा",
   footer_profile_switch_aria: "{label} — खाते बदलण्यासाठी दाबून ठेवा",
+  sf_guest_signin_prompt: "बुक करण्यासाठी, संदेश पाठवण्यासाठी किंवा फॉलो करण्यासाठी साइन इन करा",
+  prov_create_title: "प्रोव्हायडर म्हणून जोडा किंवा पोस्ट करा",
+  prov_create_service: "सेवा किंवा पॅकेज जोडा",
+  prov_create_service_sub: "सेवा, दर किंवा उपलब्धता अपडेट करा",
+  prov_create_story_sub: "24 तासांची कामाची स्टोरी किंवा हायलाइट पिन करा",
+  prov_create_post_sub: "परिसरात अपडेट्स, टिप्स किंवा उपलब्ध वेळा शेअर करा",
+  prov_create_portfolio: "कामाचे नमुने अपलोड करा",
+  prov_create_portfolio_sub: "पूर्ण झालेली कामे आणि खरे फोटो दाखवा",
+  prov_tag_verify: "प्रोफाइल पडताळा",
+  prov_highlights_hint: "कामाचे नमुने, कौशल्ये किंवा अपडेट्स पिन करा",
+  prov_skills_more: "+{n} आणखी",
+  prov_starting_from: "{price} पासून",
+  prov_profile_back: "प्रोफाइलवर परत जा",
+  prov_profile_preview: "ग्राहक पूर्वावलोकन",
+  prov_manage_profile: "प्रोव्हायडर प्रोफाइल व्यवस्थापित करा",
 
 };
 

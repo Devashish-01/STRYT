@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   Award,
@@ -8,12 +8,14 @@ import {
   CheckCircle2,
   Clock,
   Edit3,
+  Eye,
   Flag,
-  HandshakeIcon,
   Info,
+  LayoutGrid,
   MapPin,
   MessageCircle,
   Phone,
+  Plus,
   Share2,
   Star,
   ThumbsUp,
@@ -54,25 +56,32 @@ import ProfileHighlights from "@/components/profile/ProfileHighlights";
 import ProfileTabs, { type ProfileTabItem } from "@/components/profile/ProfileTabs";
 import ProfilePostsGrid from "@/components/profile/tabs/ProfilePostsGrid";
 import StorefrontTopBar from "@/components/profile/storefront/StorefrontTopBar";
-import StorefrontHeaderCard, { type StorefrontQuickTag } from "@/components/profile/storefront/StorefrontHeaderCard";
+import ProviderHeaderCard from "@/components/profile/storefront/ProviderHeaderCard";
+import type { StorefrontQuickTag } from "@/components/profile/storefront/StorefrontHeaderShared";
 import StorefrontMoreSheet from "@/components/profile/storefront/StorefrontMoreSheet";
 import {
   buildProviderStats,
   resolveStorefrontPayLabel,
+  scrollToVisibleTarget,
   splitLiveAndHighlightedStories,
 } from "@/lib/storefrontProfileHelpers";
 
-const Handshake = HandshakeIcon as any;
-
 type ProviderTabKey = "about" | "posts" | "portfolio" | "reviews";
 
-export default function ProviderDetail() {
+type ProviderDetailProps = {
+  view?: "public" | "owner" | "preview";
+  ownerActions?: ReactNode;
+  toolbarActions?: ReactNode;
+  footer?: ReactNode;
+};
+
+export default function ProviderDetail(props: ProviderDetailProps = {}) {
   const { id = "" } = useParams();
   const { user } = useApp();
-  return <ProviderDetailContent key={JSON.stringify([user.id, id])} id={id} />;
+  return <ProviderDetailContent key={JSON.stringify([user.id, id, props.view])} id={id} {...props} />;
 }
 
-function ProviderDetailContent({ id }: { id: string }) {
+function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActions, footer }: ProviderDetailProps & { id: string }) {
   const nav = useNavigate();
   const {
     user,
@@ -82,6 +91,12 @@ function ProviderDetailContent({ id }: { id: string }) {
   } = useApp();
   const { t, tf } = useI18n();
   const ambient = useAmbientTheme(user.lat, user.lng, "customer");
+  const ownerView = view === "owner";
+  const preview = view === "preview";
+  const profilePath = `/provider/${encodeURIComponent(id)}/manage/profile`;
+  const manageBase = `/provider/${encodeURIComponent(id)}/manage`;
+  const backMode = preview ? "manage-link" : ownerView ? "none" : "pop";
+  const screenClass = footer ? "screen storefront-screen with-nav" : "screen storefront-screen";
 
   const { data: p, loading, error, refetch } = useQuery(
     () => providerService.get(id, user.lat || undefined, user.lng || undefined),
@@ -131,34 +146,42 @@ function ProviderDetailContent({ id }: { id: string }) {
     `author_ref_id=eq.${id}`,
     `provider:${id}:posts`
   );
-  const { data: storiesData } = useQuery(
+  const { data: storiesData, refetch: refetchStories } = useQuery(
     () => socialService.activeFor("provider", id),
     [id],
     `provider:${id}:stories`
   );
+  const visibleStories = useMemo(
+    () =>
+      (storiesData ?? []).filter(
+        (story) => view === "public" || (!story.hiddenAt && story.visibility !== "close_friends")
+      ),
+    [storiesData, view]
+  );
   const { liveStories, highlights } = useMemo(
-    () => splitLiveAndHighlightedStories(storiesData ?? []),
-    [storiesData]
+    () => splitLiveAndHighlightedStories(visibleStories),
+    [visibleStories]
   );
 
   const { data: myAppointments, refetch: refetchMyAppointments } = useQuery(
-    () => (user.id ? appointmentService.listForCustomer(user.id) : Promise.resolve([])),
-    [user.id],
-    `home:appointments:${user.id}`
+    () => (view === "public" && user.id ? appointmentService.listForCustomer(user.id) : Promise.resolve([])),
+    [user.id, view],
+    view === "public" ? `home:appointments:${user.id}` : undefined
   );
 
   useEffect(() => {
+    if (view !== "public") return;
     providerService.recordView(id).catch(() => {});
-  }, [id]);
+  }, [id, view]);
 
   useEffect(() => {
-    if (!p) return;
+    if (view !== "public" || !p) return;
     pushRecentlyViewed({ type: "provider", id: p.id, name: p.displayName, image: p.avatar });
     if (p.userId !== user.id && ownedProviderId !== p.id) {
       track(EVENTS.SELLER_VIEWED, { is_guest: isGuest }, { type: "provider", id: p.id });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p?.id]);
+  }, [p?.id, view]);
 
   const [tab, setTab] = useState<ProviderTabKey>("about");
   const [report, setReport] = useState(false);
@@ -173,45 +196,73 @@ function ProviderDetailContent({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <div className="screen storefront-screen" style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}>
-        <StorefrontTopBar title={t("local_provider_fallback")} ambient={ambient} backMode="pop" />
+      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }} data-sf-persona="provider">
+        <StorefrontTopBar
+          variant="provider"
+          title={preview ? t("business_profile_customer_preview") : t("local_provider_fallback")}
+          ambient={ambient}
+          backMode={backMode}
+          backTo={profilePath}
+          backAriaLabel={preview ? t("prov_profile_back") : t("back_word")}
+          ownerToolbarActions={ownerView ? toolbarActions : undefined}
+        />
         <div className="page-pad col gap-14" style={{ paddingTop: 18 }}>
-          <div className="row center-v gap-16">
-            <Skeleton h={84} w={84} r={42} />
-            <div className="row grow space-around gap-8">
-              <Skeleton h={44} w={60} r={10} />
-              <Skeleton h={44} w={60} r={10} />
-              <Skeleton h={44} w={60} r={10} />
+          <div className="row center-v gap-14">
+            <Skeleton h={76} w={76} r={38} />
+            <div className="col grow gap-6">
+              <Skeleton h={20} w="56%" />
+              <Skeleton h={14} w="38%" />
+              <Skeleton h={22} w="68%" r={999} />
             </div>
           </div>
-          <Skeleton h={20} w="52%" />
-          <Skeleton h={14} w="70%" />
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+            <Skeleton h={52} r={12} />
+            <Skeleton h={52} r={12} />
+            <Skeleton h={52} r={12} />
+          </div>
           <div className="pf-ig-actions">
             <Skeleton h={36} r={10} />
             <Skeleton h={36} r={10} />
             <Skeleton h={36} w={72} r={10} />
           </div>
         </div>
+        {footer}
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="screen storefront-screen" style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}>
-        <StorefrontTopBar title={t("local_provider_fallback")} ambient={ambient} backMode="pop" />
+      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }} data-sf-persona="provider">
+        <StorefrontTopBar
+          variant="provider"
+          title={t("local_provider_fallback")}
+          ambient={ambient}
+          backMode={backMode}
+          backTo={profilePath}
+          ownerToolbarActions={ownerView ? toolbarActions : undefined}
+        />
         <div className="screen-scroll"><ErrorView error={error} onRetry={refetch} /></div>
+        {footer}
       </div>
     );
   }
 
   if (!p) {
     return (
-      <div className="screen storefront-screen" style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}>
-        <StorefrontTopBar title={t("local_provider_fallback")} ambient={ambient} backMode="pop" />
+      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }} data-sf-persona="provider">
+        <StorefrontTopBar
+          variant="provider"
+          title={t("local_provider_fallback")}
+          ambient={ambient}
+          backMode={backMode}
+          backTo={profilePath}
+          ownerToolbarActions={ownerView ? toolbarActions : undefined}
+        />
         <div className="screen-scroll">
           <EmptyState emoji="👤" title={t("provider_not_found")} text={t("provider_not_found_desc")} />
         </div>
+        {footer}
       </div>
     );
   }
@@ -219,7 +270,8 @@ function ProviderDetailContent({ id }: { id: string }) {
   const saved = isBookmarked("PROVIDER", p.id);
   const portfolio = Array.isArray(p.portfolio) ? p.portfolio : [];
   const following = isFollowing("PROVIDER", p.id);
-  const isOwner = p.userId === user.id;
+  const isOwner = view !== "public" || (Boolean(user.id) && p.userId === user.id);
+  const showVisitorActions = !isOwner || preview;
   const outOfRange =
     typeof p.distanceKm === "number" &&
     typeof p.serviceRadiusKm === "number" &&
@@ -237,6 +289,15 @@ function ProviderDetailContent({ id }: { id: string }) {
     : null;
   const vouchList = vouches ?? [];
   const hasVouched = vouched.includes(p.id);
+  const isUserInVouchList = vouchList.some((v) => v.byUserId === user.id);
+  const displayVouches = hasVouched && !isUserInVouchList
+    ? [...vouchList, { byUserId: user.id, byName: user.name || "You", byAvatar: user.avatar || "", createdAt: new Date().toISOString() }]
+    : !hasVouched && isUserInVouchList
+      ? vouchList.filter((v) => v.byUserId !== user.id)
+      : vouchList;
+  const effectiveVouchCount = vouchList.length > 0
+    ? Math.max(vouchTotal ?? 0, vouchList.length) + (hasVouched && !isUserInVouchList ? 1 : 0) - (!hasVouched && isUserInVouchList ? 1 : 0)
+    : Math.max(0, (vouchTotal ?? 0) + (hasVouched ? 1 : 0));
   const endorseList = (() => {
     const rows = endorsements ?? [];
     const known = new Set(rows.map((e) => e.skill));
@@ -273,9 +334,24 @@ function ProviderDetailContent({ id }: { id: string }) {
     }
   }
 
+  const sellerRouteState = {
+    providerId: p.id,
+    providerName: p.displayName,
+    providerAvatar: p.avatar,
+  };
+  const openProviderStoryComposer = () => nav("/story/new", { state: sellerRouteState });
+  const openProviderPostComposer = () => nav("/community/new", { state: sellerRouteState });
+
   function handleAvatarTap() {
     if (liveStories.length > 0) {
-      setStoryViewer({ stories: liveStories, index: 0 });
+      if (preview) {
+        setViewingPhotos({
+          photos: liveStories.map((s) => ({ url: s.image, caption: s.caption })),
+          startIndex: 0,
+        });
+      } else {
+        setStoryViewer({ stories: liveStories, index: 0 });
+      }
       return;
     }
     const gallery: PhotoViewerItem[] = [
@@ -288,6 +364,7 @@ function ProviderDetailContent({ id }: { id: string }) {
   }
 
   const displayName = safeName(p.displayName, t("local_provider_fallback"));
+  const isOnline = Boolean(avail) || (p.isOpenNow !== false && evalRes.isOpenNow);
   const statusPill = avail
     ? { open: true, label: `⚡ Free till ${avail.availableUntil}`, pulse: true }
     : p.isOpenNow === false
@@ -297,73 +374,114 @@ function ProviderDetailContent({ id }: { id: string }) {
     : { open: true, label: t("open_now"), pulse: true };
 
   const locationLine = `${tf("serves_within_km", { km: p.serviceRadiusKm })}${p.distanceKm > 0 ? tf("km_from_you", { km: p.distanceKm }) : ""}`;
-  const hoursLine = `${p.availabilityNote ? formatHoursForDisplay(p.availabilityNote) : t("available_on_request")} · ${p.responseTime}`;
+  const hoursLine = p.availabilityNote ? formatHoursForDisplay(p.availabilityNote) : t("available_on_request");
 
   const quickTags: StorefrontQuickTag[] = [];
-  if (!isOwner && p.phone && p.showPhonePublicly !== false) {
+  if (isOwner && !preview) {
+    quickTags.push({
+      id: "owner-services",
+      label: t("pphub_services"),
+      icon: <LayoutGrid size={13} style={{ flexShrink: 0 }} />,
+      tone: "green",
+      onClick: () => nav(`${manageBase}/catalog`),
+    });
+    quickTags.push({
+      id: "owner-availability",
+      label: t("pphub_hours"),
+      icon: <Clock size={13} style={{ flexShrink: 0 }} />,
+      onClick: () => nav(`${manageBase}/availability`),
+    });
+    quickTags.push({
+      id: "owner-portfolio",
+      label: t("pon_step_portfolio"),
+      icon: <Camera size={13} style={{ flexShrink: 0 }} />,
+      onClick: () => nav(`${manageBase}/portfolio`),
+    });
+    if (!p.isVerified) {
+      quickTags.push({
+        id: "owner-verify",
+        label: t("prov_tag_verify"),
+        icon: <BadgeCheck size={13} style={{ flexShrink: 0 }} />,
+        tone: "amber",
+        onClick: () => nav(`${manageBase}/verify`),
+      });
+    }
+  }
+  if (showVisitorActions && p.phone && p.showPhonePublicly !== false) {
     quickTags.push({
       id: "call",
       label: t("call"),
       icon: <Phone size={13} style={{ flexShrink: 0 }} />,
-      tone: "brand",
-      href: `tel:${p.phone}`,
+      tone: "green",
+      href: preview ? undefined : `tel:${p.phone}`,
+      disabled: preview,
+      onClick: preview
+        ? undefined
+        : () => {
+            providerService.recordInteraction(p.id, "CALL").catch(() => {});
+            track(EVENTS.SELLER_CONTACTED, { contact_method: "call" }, { type: "provider", id: p.id });
+          },
+    });
+  }
+  if (showVisitorActions) {
+    quickTags.push({
+      id: "map",
+      label: t("service_area_label"),
+      icon: <MapPin size={13} style={{ flexShrink: 0 }} />,
+      disabled: preview,
       onClick: () => {
-        providerService.recordInteraction(p.id, "CALL").catch(() => {});
-        track(EVENTS.SELLER_CONTACTED, { contact_method: "call" }, { type: "provider", id: p.id });
+        setTab("about");
+        setTimeout(() => {
+          scrollToVisibleTarget("prov-map", "center");
+        }, 60);
       },
     });
   }
-  quickTags.push({
-    id: "map",
-    label: t("service_area_label"),
-    icon: <MapPin size={13} style={{ flexShrink: 0 }} />,
-    onClick: () => {
-      setTab("about");
-      setTimeout(() => {
-        document.getElementById("prov-map-section")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }, 60);
-    },
-  });
-  if (payableApt && !isGuest && !isOwner) {
+  if (payableApt && !isGuest && showVisitorActions) {
     quickTags.push({
       id: "vouch",
       label: hasVouched ? t("vouched") : t("vouch"),
       icon: <ThumbsUp size={13} weight={hasVouched ? "fill" : "regular"} style={{ flexShrink: 0 }} />,
       tone: hasVouched ? "green" : "default",
+      disabled: preview,
       ariaPressed: hasVouched,
       onClick: () => toggleVouch(p.id),
     });
   }
 
-  const ownerActions = isOwner ? (
-    <>
-      <button
-        type="button"
-        className="btn btn-sm pf-ig-action-btn grow"
-        onClick={() => nav(`/provider/${encodeURIComponent(p.id)}/manage/profile`)}
-      >
-        <Edit3 size={14} /> {t("pdash_edit_profile")}
-      </button>
-      <button
-        type="button"
-        className="btn btn-sm pf-ig-action-btn grow"
-        onClick={() => setShare(true)}
-      >
-        <Share2 size={14} /> {t("share_word")}
-      </button>
-      <button
-        type="button"
-        className="btn btn-sm pf-ig-action-btn"
-        style={{ padding: "0 12px" }}
-        onClick={() => nav(`/provider/${encodeURIComponent(p.id)}/manage/jobs`)}
-      >
-        <Briefcase size={14} /> {t("view_jobs_appointments")}
-      </button>
-    </>
-  ) : undefined;
+  const effectiveOwnerActions =
+    isOwner && !preview
+      ? ownerActions ?? (
+          <>
+            <button
+              type="button"
+              className="btn btn-sm pf-ig-action-btn grow"
+              onClick={() => nav(`${manageBase}/edit-profile`)}
+            >
+              <Edit3 size={14} /> {t("pdash_edit_profile")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm pf-ig-action-btn grow"
+              aria-label={t("prov_profile_preview")}
+              onClick={() => nav(`${manageBase}/profile/preview`)}
+            >
+              <Eye size={14} /> {t("biz_preview_short")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm pf-ig-action-icon"
+              aria-label={t("share_word")}
+              onClick={() => setShare(true)}
+            >
+              <Share2 size={15} />
+            </button>
+          </>
+        )
+      : undefined;
 
   const thirdVisitorAction =
-    !isGuest && !isOwner
+    !isGuest && showVisitorActions
       ? payableApt
         ? {
             label: resolveStorefrontPayLabel({ payableAmount: payableApt.packagePrice, t, tf }),
@@ -381,6 +499,15 @@ function ProviderDetailContent({ id }: { id: string }) {
           }
       : undefined;
 
+  const ownerConversionCta =
+    isOwner && !preview
+      ? {
+          label: t("view_jobs_appointments"),
+          icon: <Briefcase size={15} />,
+          onClick: () => nav(`${manageBase}/jobs`),
+        }
+      : undefined;
+
   const stats = buildProviderStats(p, t);
   const tabItems: ProfileTabItem<ProviderTabKey>[] = [
     { key: "about", label: t("tab_about"), icon: <Info size={16} /> },
@@ -390,69 +517,120 @@ function ProviderDetailContent({ id }: { id: string }) {
   ];
 
   const headerProps = {
-    variant: "provider" as const,
     title: displayName,
     category: [p.categoryName, p.subCategory].filter(Boolean).join(" • "),
     avatarUrl: p.avatar,
     isVerified: p.isVerified,
     isNew: p.isNew,
+    isOnline,
     statusPill,
-    priceTag: `${t("starting_label")} ${inr(p.startingPrice)}`,
+    startingPriceLabel: p.startingPrice > 0 ? tf("prov_starting_from", { price: inr(p.startingPrice) }) : undefined,
+    responseTime: p.responseTime,
     locationLine,
     hoursLine,
     bio: p.bio,
+    skills: p.skills ?? [],
+    vouchCount: effectiveVouchCount,
+    vouchAvatars: displayVouches.map((v) => ({ id: v.byUserId, avatar: v.byAvatar })),
     hasLiveStory: liveStories.length > 0,
     onTapAvatar: liveStories.length > 0 || p.avatar || portfolio.length > 0 ? handleAvatarTap : undefined,
     stats,
-    onSelectStatTab: (target: string) => setTab(target as ProviderTabKey),
+    onSelectStatTab: (target: string) => {
+      setTab(target as ProviderTabKey);
+      scrollToVisibleTarget("provider-sections", "start");
+    },
     quickTags,
     isGuest,
     isOwner,
-    ownerActions,
+    preview,
+    ownerActions: effectiveOwnerActions,
     following,
     onToggleFollow: () => toggleFollow("PROVIDER", p.id, p.displayName),
     onMessage: () => void handleStartChat(),
     thirdAction: thirdVisitorAction,
+    conversionCta: ownerConversionCta,
   };
 
   const topBarProps = {
+    variant: "provider" as const,
     title: displayName,
     isVerified: p.isVerified,
-    badgeLabel: isOwner ? t("owner_badge") : undefined,
+    badgeLabel: preview ? t("business_profile_customer_preview") : isOwner && !ownerView ? t("owner_badge") : undefined,
     ambient,
-    backMode: "pop" as const,
-    showVisitorSocial: !isGuest,
+    backMode: backMode as "pop" | "manage-link" | "none",
+    backTo: profilePath,
+    backAriaLabel: preview ? t("prov_profile_back") : t("back_word"),
+    showVisitorSocial: !isGuest && !preview,
     showSaveActions: !isOwner,
     saved,
     onShare: () => setShare(true),
     onOpenList: () => setAddList(true),
     onToggleFavorite: () => toggleBookmark("PROVIDER", p.id),
     onOpenMore: () => setMoreOpen(true),
+    ownerToolbarActions: ownerView ? toolbarActions : undefined,
   };
 
   const renderTabBody = () => {
     if (tab === "posts") {
+      const hasPostsOrStories = (provPosts ?? []).length + liveStories.length + highlights.length > 0;
       return (
-        <ProfilePostsGrid
-          posts={provPosts ?? []}
-          activeStories={liveStories}
-          highlights={highlights}
-          loading={false}
-          error={null}
-          onRetry={refetchProvPosts}
-          onOpenStory={(stories, index) => setStoryViewer({ stories, index })}
-          isPublicView
-          canCreate={false}
-          emptyTitle={t("no_posts_yet")}
-          emptyText={t("provider_no_posts_desc")}
-          panelIdPrefix="prov"
-        />
+        <>
+          {isOwner && !preview && hasPostsOrStories && (
+            <div className="row gap-8 page-pad" style={{ paddingTop: 12 }}>
+              <button type="button" className="btn btn-primary btn-sm grow" onClick={openProviderStoryComposer}>
+                <Plus size={13} /> {t("create_story_title")}
+              </button>
+              <button type="button" className="btn btn-outline btn-sm grow" onClick={openProviderPostComposer}>
+                <Plus size={13} /> {t("create_post_title")}
+              </button>
+            </div>
+          )}
+          <ProfilePostsGrid
+            posts={provPosts ?? []}
+            activeStories={liveStories}
+            highlights={highlights}
+            loading={false}
+            error={null}
+            onRetry={refetchProvPosts}
+            onOpenStory={(stories, index) => {
+              if (preview) {
+                setViewingPhotos({
+                  photos: stories.map((s) => ({ url: s.image, caption: s.caption })),
+                  startIndex: index,
+                });
+              } else {
+                setStoryViewer({ stories, index });
+              }
+            }}
+            isPublicView
+            canCreate={isOwner && !preview}
+            onCreateStory={openProviderStoryComposer}
+            onCreatePost={openProviderPostComposer}
+            emptyTitle={t("no_posts_yet")}
+            emptyText={t("provider_no_posts_desc")}
+            panelIdPrefix="prov"
+          />
+        </>
       );
     }
 
     if (tab === "portfolio") {
       return (
         <div id="prov-panel-portfolio" role="tabpanel" aria-labelledby="prov-tab-portfolio" className="pf-tab-panel page-pad" style={{ paddingTop: 14 }}>
+          {isOwner && !preview && (
+            <div className="row between center-v" style={{ marginBottom: 10 }}>
+              <span className="tiny semi muted">
+                {portfolio.length} {t("pon_step_portfolio")}
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={() => nav(`${manageBase}/portfolio`)}
+              >
+                <Plus size={13} /> {t("biz_manage_photos")}
+              </button>
+            </div>
+          )}
           {portfolio.length === 0 ? (
             <EmptyState emoji="🖼️" title={t("no_work_samples")} text={t("provider_no_portfolio_desc")} />
           ) : (
@@ -623,29 +801,6 @@ function ProviderDetailContent({ id }: { id: string }) {
           </div>
         )}
 
-        {vouchList.length > 0 && (() => {
-          const isUserInVouchList = vouchList.some((v) => v.byUserId === user.id);
-          const displayVouches = hasVouched && !isUserInVouchList
-            ? [...vouchList, { byUserId: user.id, byName: user.name || "You", byAvatar: user.avatar || "", createdAt: new Date().toISOString() }]
-            : !hasVouched && isUserInVouchList
-              ? vouchList.filter((v) => v.byUserId !== user.id)
-              : vouchList;
-          return (
-            <div className="card">
-              <div className="row between" style={{ marginBottom: 10 }}>
-                <span className="semi small row gap-6">
-                  <Handshake size={16} color="var(--green-500)" /> {tf("neighbors_vouch_for", { count: Math.max(vouchTotal ?? 0, vouchList.length) + (hasVouched && !isUserInVouchList ? 1 : 0) - (!hasVouched && isUserInVouchList ? 1 : 0), name: p.displayName.split(" ")[0] })}
-                </span>
-              </div>
-              <div className="row" style={{ marginLeft: 6 }}>
-                {displayVouches.slice(0, 6).map((v) => (
-                  <SafeImg key={v.byUserId} src={v.byAvatar} variant="avatar" className="avatar" style={{ width: 36, height: 36, border: "2px solid var(--white)", marginLeft: -6 }} />
-                ))}
-              </div>
-            </div>
-          );
-        })()}
-
         {p.isOpenNow === false && (
           <div className="card card-condensed" style={{ background: "var(--red-50)", border: "1px solid var(--red-100)" }}>
             <div className="row gap-8 center-v">
@@ -673,7 +828,7 @@ function ProviderDetailContent({ id }: { id: string }) {
           </div>
         )}
 
-        <div id="prov-map-section" className="card">
+        <div data-sf-scroll="prov-map" className="card">
           <div className="row gap-10 small center-v">
             <Clock size={16} color="var(--green-500)" style={{ flexShrink: 0 }} />
             <div>
@@ -702,29 +857,46 @@ function ProviderDetailContent({ id }: { id: string }) {
 
   return (
     <div
-      className="screen storefront-screen"
+      className={screenClass}
       style={{ position: "relative", paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}
+      data-sf-persona="provider"
       data-biz-theme={bizThemeKey === "generic" ? undefined : bizThemeKey}
     >
       {/* Mobile Provider Showcase */}
-      <div className="mobile-only pf-mobile-shell pf-mobile-shell--no-nav">
+      <div className={footer ? "mobile-only pf-mobile-shell" : "mobile-only pf-mobile-shell pf-mobile-shell--no-nav"}>
         <StorefrontTopBar {...topBarProps} />
 
-        <div className="screen-scroll" style={{ paddingBottom: "calc(90px + var(--safe-area-bottom))" }}>
-          <StorefrontHeaderCard {...headerProps} />
+        <div
+          className="screen-scroll"
+          style={{ paddingBottom: ownerView ? 24 : "calc(90px + var(--safe-area-bottom))" }}
+        >
+          <ProviderHeaderCard {...headerProps} />
 
           <ProfileHighlights
             highlights={highlights}
-            canCreate={false}
-            onSelect={(idx) => setStoryViewer({ stories: highlights, index: idx })}
+            canCreate={isOwner && !preview}
+            onCreate={openProviderStoryComposer}
+            emptyHint={t("prov_highlights_hint")}
+            onSelect={(idx) => {
+              if (preview) {
+                setViewingPhotos({
+                  photos: highlights.map((s) => ({ url: s.image, caption: s.caption })),
+                  startIndex: idx,
+                });
+              } else {
+                setStoryViewer({ stories: highlights, index: idx });
+              }
+            }}
           />
 
-          <ProfileTabs
-            activeTab={tab}
-            onChange={setTab}
-            tabs={tabItems}
-            panelPrefix="prov"
-          />
+          <div data-sf-scroll="provider-sections">
+            <ProfileTabs
+              activeTab={tab}
+              onChange={setTab}
+              tabs={tabItems}
+              panelPrefix="prov"
+            />
+          </div>
 
           {renderTabBody()}
 
@@ -739,30 +911,43 @@ function ProviderDetailContent({ id }: { id: string }) {
       </div>
 
       {/* Desktop 2-Column Provider Showcase */}
-      <div className="desktop-only pf-desktop-wrap" style={{ paddingBottom: 96 }}>
+      <div className="desktop-only pf-desktop-wrap" style={{ paddingBottom: ownerView ? 24 : 96 }}>
         <StorefrontTopBar isDesktop {...topBarProps} />
 
         <div className="pf-desktop-grid">
           <div className="pf-desktop-left">
-            <StorefrontHeaderCard isDesktop {...headerProps} />
+            <ProviderHeaderCard isDesktop {...headerProps} />
           </div>
 
           <div className="pf-desktop-right">
             <ProfileHighlights
               isDesktop
               highlights={highlights}
-              canCreate={false}
-              onSelect={(idx) => setStoryViewer({ stories: highlights, index: idx })}
+              canCreate={isOwner && !preview}
+              onCreate={openProviderStoryComposer}
+              emptyHint={t("prov_highlights_hint")}
+              onSelect={(idx) => {
+                if (preview) {
+                  setViewingPhotos({
+                    photos: highlights.map((s) => ({ url: s.image, caption: s.caption })),
+                    startIndex: idx,
+                  });
+                } else {
+                  setStoryViewer({ stories: highlights, index: idx });
+                }
+              }}
             />
 
             <div className="card pf-desktop-showcase">
-              <ProfileTabs
-                isDesktop
-                activeTab={tab}
-                onChange={setTab}
-                tabs={tabItems}
-                panelPrefix="prov"
-              />
+              <div data-sf-scroll="provider-sections">
+                <ProfileTabs
+                  isDesktop
+                  activeTab={tab}
+                  onChange={setTab}
+                  tabs={tabItems}
+                  panelPrefix="prov"
+                />
+              </div>
               {renderTabBody()}
             </div>
 
@@ -775,50 +960,58 @@ function ProviderDetailContent({ id }: { id: string }) {
         </div>
       </div>
 
-      {/* Clean single-CTA sticky bottom bar */}
-      <div className="action-bar">
-        <div className="row gap-10 center-v">
-          <div className="col" style={{ gap: 0, flexShrink: 0 }}>
-            <span className="tiny muted">{t("starting_label")}</span>
-            <span className="bold tabular-nums" style={{ fontSize: 18, color: "var(--green-600)" }}>{inr(p.startingPrice)}</span>
-          </div>
+      {footer}
 
-          {isGuest ? (
-            <div className="grow">
-              <GuestSignInPrompt message="Sign in to book or message" compact />
-            </div>
-          ) : isOwner ? (
-            <button
-              type="button"
-              className="btn btn-green grow"
-              onClick={() => nav(`/provider/${p.id}/manage/jobs`)}
-            >
-              <Clock size={17} /> {t("view_jobs_appointments")}
-            </button>
-          ) : !bookingsOn ? null : p.isOpenNow === false ? (
-            <button type="button" className="btn grow" style={{ background: "var(--ink-50)", color: "var(--ink-400)" }} disabled>
-              <Clock size={17} /> {bizTheme.bookingClosedLabel}
-            </button>
-          ) : bizThemeKey === "generic" ? (
-            <button
-              type="button"
-              className={`btn grow ${evalRes.isOpenNow ? "btn-green" : "btn-purple"}`}
-              onClick={() => setScheduling(true)}
-            >
-              {evalRes.isOpenNow ? <><Zap size={17} /> {t("book_now")}</> : <><Clock size={17} /> {t("schedule_appointment")}</>}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn grow"
-              style={{ background: accentSoft, color: accent }}
-              onClick={() => setScheduling(true)}
-            >
-              <Clock size={17} /> {bizTheme.primaryCtaLabel}
-            </button>
-          )}
+      {/* Clean single-CTA sticky bottom bar (hidden inside owner manage hub so ProviderManageNav has the floor) */}
+      {!ownerView && (
+        <div className="action-bar">
+          <div className="row gap-10 center-v">
+            {p.startingPrice > 0 && (
+              <div className="col" style={{ gap: 0, flexShrink: 0 }}>
+                <span className="tiny muted">{t("starting_label")}</span>
+                <span className="bold tabular-nums" style={{ fontSize: 18, color: "var(--green-600)" }}>{inr(p.startingPrice)}</span>
+              </div>
+            )}
+
+            {isGuest ? (
+              <div className="grow">
+                <GuestSignInPrompt message={t("sf_guest_signin_prompt")} compact />
+              </div>
+            ) : !showVisitorActions ? (
+              <button
+                type="button"
+                className="btn btn-green grow"
+                onClick={() => nav(`${manageBase}/jobs`)}
+              >
+                <Clock size={17} /> {t("view_jobs_appointments")}
+              </button>
+            ) : !bookingsOn ? null : p.isOpenNow === false ? (
+              <button type="button" className="btn grow" style={{ background: "var(--ink-50)", color: "var(--ink-400)" }} disabled>
+                <Clock size={17} /> {bizTheme.bookingClosedLabel}
+              </button>
+            ) : bizThemeKey === "generic" ? (
+              <button
+                type="button"
+                className={`btn grow ${evalRes.isOpenNow ? "btn-green" : "btn-purple"}`}
+                disabled={preview}
+                onClick={() => setScheduling(true)}
+              >
+                {evalRes.isOpenNow ? <><Zap size={17} /> {t("book_now")}</> : <><Clock size={17} /> {t("schedule_appointment")}</>}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn grow"
+                style={{ background: accentSoft, color: accent }}
+                disabled={preview}
+                onClick={() => setScheduling(true)}
+              >
+                <Clock size={17} /> {bizTheme.primaryCtaLabel}
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {!isGuest && !isOwner && (
         <StorefrontMoreSheet
@@ -843,7 +1036,7 @@ function ProviderDetailContent({ id }: { id: string }) {
       )}
 
       {storyViewer && storyViewer.stories.length > 0 && (
-        <StoryViewer stories={storyViewer.stories} startIndex={storyViewer.index} onClose={() => setStoryViewer(null)} />
+        <StoryViewer stories={storyViewer.stories} startIndex={storyViewer.index} onChanged={refetchStories} onClose={() => setStoryViewer(null)} />
       )}
       {viewingPhotos && (
         <PhotoViewer photos={viewingPhotos.photos} startIndex={viewingPhotos.startIndex} onClose={() => setViewingPhotos(null)} />
@@ -856,7 +1049,7 @@ function ProviderDetailContent({ id }: { id: string }) {
             id: p.id,
             viewerManages: ownedProviderId === p.id,
             title: displayName,
-            subtitle: `${p.categoryName} • from ${inr(p.startingPrice)}`,
+            subtitle: `${p.categoryName}${p.startingPrice > 0 ? ` • from ${inr(p.startingPrice)}` : ""}`,
             image: portfolio[0]?.url ?? p.avatar,
             meta: [p.ratingCount > 0 ? `⭐ ${p.ratingAvg}` : "", p.jobsDone > 0 ? `${p.jobsDone} jobs` : ""].filter(Boolean).join(" • ") || t("new_provider_badge"),
           }}

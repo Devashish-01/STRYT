@@ -72,11 +72,13 @@ import ProfileHighlights from "@/components/profile/ProfileHighlights";
 import ProfileTabs, { type ProfileTabItem } from "@/components/profile/ProfileTabs";
 import ProfilePostsGrid from "@/components/profile/tabs/ProfilePostsGrid";
 import StorefrontTopBar from "@/components/profile/storefront/StorefrontTopBar";
-import StorefrontHeaderCard, { type StorefrontQuickTag } from "@/components/profile/storefront/StorefrontHeaderCard";
+import BusinessHeaderCard, { type BusinessFulfillmentChip } from "@/components/profile/storefront/BusinessHeaderCard";
+import type { StorefrontQuickTag } from "@/components/profile/storefront/StorefrontHeaderShared";
 import StorefrontMoreSheet from "@/components/profile/storefront/StorefrontMoreSheet";
 import {
   buildBusinessStats,
   resolveStorefrontPayLabel,
+  scrollToVisibleTarget,
   splitLiveAndHighlightedStories,
 } from "@/lib/storefrontProfileHelpers";
 import "./BusinessStorefront.css";
@@ -150,7 +152,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     `author_ref_id=eq.${id}`,
     `business:${id}:posts`
   );
-  const { data: storiesData } = useQuery(
+  const { data: storiesData, refetch: refetchStories } = useQuery(
     () => socialService.activeFor("business", id),
     [id],
     `business:${id}:stories`
@@ -247,8 +249,9 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
 
   if (loading) {
     return (
-      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}>
+      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }} data-sf-persona="business">
         <StorefrontTopBar
+          variant="business"
           title={preview ? t("business_profile_customer_preview") : t("nav_business")}
           ambient={ambient}
           backMode={backMode}
@@ -256,23 +259,21 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           backAriaLabel={preview ? t("business_profile_back") : t("back_word")}
           ownerToolbarActions={ownerView ? toolbarActions : undefined}
         />
-        <div className="page-pad col gap-14" style={{ paddingTop: 18 }}>
-          <div className="row center-v gap-16">
-            <Skeleton h={84} w={84} r={42} />
-            <div className="row grow space-around gap-8">
-              <Skeleton h={44} w={60} r={10} />
-              <Skeleton h={44} w={60} r={10} />
-              <Skeleton h={44} w={60} r={10} />
+        <div className="page-pad col gap-14" style={{ paddingTop: 14 }}>
+          <Skeleton h={96} r={16} />
+          <div className="row center-v gap-12">
+            <Skeleton h={72} w={72} r={18} />
+            <div className="col grow gap-6">
+              <Skeleton h={20} w="60%" />
+              <Skeleton h={14} w="45%" />
             </div>
           </div>
-          <Skeleton h={20} w="55%" />
-          <Skeleton h={14} w="72%" />
+          <Skeleton h={54} r={14} />
           <div className="pf-ig-actions">
             <Skeleton h={36} r={10} />
             <Skeleton h={36} r={10} />
             <Skeleton h={36} w={72} r={10} />
           </div>
-          <Skeleton h={40} r={12} />
         </div>
         {footer}
       </div>
@@ -281,8 +282,9 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
 
   if (error) {
     return (
-      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}>
+      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }} data-sf-persona="business">
         <StorefrontTopBar
+          variant="business"
           title={t("nav_business")}
           ambient={ambient}
           backMode={backMode}
@@ -297,8 +299,9 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
 
   if (!b) {
     return (
-      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}>
+      <div className={screenClass} style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }} data-sf-persona="business">
         <StorefrontTopBar
+          variant="business"
           title={t("nav_business")}
           ambient={ambient}
           backMode={backMode}
@@ -504,11 +507,41 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     : b.city || undefined;
   const hoursLine = formatHoursForDisplay(b.hours);
 
-  const capabilityTags: string[] = [];
-  if (b.deliveryEnabled || b.fulfillmentCapabilities?.delivery) capabilityTags.push(t("cart_home_delivery"));
-  if (b.fulfillmentCapabilities?.pickup) capabilityTags.push(t("cpd_pickup_field_label"));
-  if (b.upiId) capabilityTags.push(t("notif_pay_method_upi"));
-  const displayTags = [...new Set([...capabilityTags, ...(b.tags ?? [])])];
+  const fulfillmentChips: BusinessFulfillmentChip[] = [];
+  if (b.deliveryEnabled || b.fulfillmentCapabilities?.delivery) {
+    const deliveryLabel = b.freeDeliveryAbove && b.freeDeliveryAbove > 0
+      ? tf("card_free_delivery_above", { amount: inr(b.freeDeliveryAbove) })
+      : b.deliveryFee === 0
+        ? t("card_free_delivery")
+        : t("cart_home_delivery");
+    fulfillmentChips.push({
+      id: "delivery",
+      label: deliveryLabel,
+      icon: <Package size={11} style={{ flexShrink: 0 }} />,
+    });
+  }
+  if (b.fulfillmentCapabilities?.pickup) {
+    fulfillmentChips.push({
+      id: "pickup",
+      label: t("cpd_pickup_field_label"),
+      icon: <Store size={11} style={{ flexShrink: 0 }} />,
+    });
+  }
+  if (queue?.isOpen || b.fulfillmentCapabilities?.queue) {
+    fulfillmentChips.push({
+      id: "queue",
+      label: t("nav_queue"),
+      icon: <Users size={11} style={{ flexShrink: 0 }} />,
+    });
+  }
+  if (b.upiId) {
+    fulfillmentChips.push({
+      id: "upi",
+      label: t("notif_pay_method_upi"),
+      icon: <Wallet size={11} style={{ flexShrink: 0 }} />,
+    });
+  }
+  const displayTags = [...new Set(b.tags ?? [])];
 
   const quickTags: StorefrontQuickTag[] = [];
   if (isOwner && !preview) {
@@ -643,8 +676,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                 setCartSheet(true);
               } else {
                 setTab("catalog");
-                const catEl = document.getElementById("biz-catalog-section");
-                if (catEl) catEl.scrollIntoView({ behavior: "smooth" });
+                scrollToVisibleTarget("biz-catalog");
               }
             },
           }
@@ -701,14 +733,14 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   function handleSelectStatTab(target: string) {
     const nextTab = target as BusinessTabKey;
     setTab(nextTab);
-    document.getElementById("business-storefront-sections")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    scrollToVisibleTarget("business-sections", "start");
   }
 
   const headerProps = {
-    variant: "business" as const,
     title: b.name,
     category: b.subCategory || b.categoryName,
-    avatarUrl: b.coverImage,
+    coverImage: b.coverImage,
+    logoUrl: b.coverImage,
     isVerified: b.isVerified,
     isNew: b.isNew,
     statusPill: {
@@ -718,6 +750,8 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     },
     locationLine,
     hoursLine,
+    offerText: b.offerText,
+    fulfillmentChips,
     bio: b.description,
     tags: displayTags,
     hasLiveStory: liveStories.length > 0,
@@ -729,7 +763,6 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     isOwner,
     preview,
     ownerActions: effectiveOwnerActions,
-    ownerActionGrid: true,
     following,
     onToggleFollow: () => toggleFollow("BUSINESS", b.id, b.name),
     onMessage: () => void handleStartChat(),
@@ -890,7 +923,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   const renderTabBody = () => {
     if (tab === "catalog") {
       return (
-        <div id="biz-catalog-section" role="tabpanel" aria-labelledby="biz-tab-catalog" className="pf-tab-panel page-pad col gap-12" style={{ paddingTop: 12 }}>
+        <div id="biz-panel-catalog" data-sf-scroll="biz-catalog" role="tabpanel" aria-labelledby="biz-tab-catalog" className="pf-tab-panel page-pad col gap-12" style={{ paddingTop: 12 }}>
           {isOwner && !preview && (
             <div className="row between center-v">
               <span className="tiny semi muted">
@@ -1378,6 +1411,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
 
   const showTopVisitorSocial = !isGuest && !preview;
   const topBarSharedProps = {
+    variant: "business" as const,
     title: b.name,
     isVerified: b.isVerified,
     badgeLabel: preview ? t("business_profile_customer_preview") : undefined,
@@ -1399,6 +1433,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     <div
       className={screenClass}
       style={{ paddingTop: 0, paddingLeft: 0, paddingRight: 0 }}
+      data-sf-persona="business"
       data-biz-theme={bizThemeKey === "generic" ? undefined : bizThemeKey}
     >
       {/* Mobile Storefront Showcase */}
@@ -1409,7 +1444,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           className="screen-scroll"
           style={{ paddingBottom: !isOwner && cartCount > 0 ? "calc(96px + var(--safe-area-bottom))" : 24 }}
         >
-          <StorefrontHeaderCard {...headerProps} />
+          <BusinessHeaderCard {...headerProps} />
 
           {renderLiveQueueBanner(true)}
 
@@ -1430,13 +1465,14 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
             }}
           />
 
-          <div id="business-storefront-sections">
+          <div data-sf-scroll="business-sections">
             <ProfileTabs
               activeTab={tab}
               onChange={setTab}
               tabs={tabItems}
               scrollable
               panelPrefix="biz"
+              ariaLabel={t("business_profile_sections")}
             />
           </div>
 
@@ -1458,7 +1494,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
 
         <div className="pf-desktop-grid">
           <div className="pf-desktop-left">
-            <StorefrontHeaderCard isDesktop {...headerProps} />
+            <BusinessHeaderCard isDesktop {...headerProps} />
           </div>
 
           <div className="pf-desktop-right">
@@ -1483,7 +1519,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
             />
 
             <div className="card pf-desktop-showcase">
-              <div id="business-storefront-sections">
+              <div data-sf-scroll="business-sections">
                 <ProfileTabs
                   isDesktop
                   activeTab={tab}
@@ -1491,6 +1527,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                   tabs={tabItems}
                   scrollable
                   panelPrefix="biz"
+                  ariaLabel={t("business_profile_sections")}
                 />
               </div>
               {renderTabBody()}
@@ -1607,6 +1644,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
         <StoryViewer
           stories={storyViewer.stories}
           startIndex={storyViewer.index}
+          onChanged={refetchStories}
           onClose={() => setStoryViewer(null)}
         />
       )}
