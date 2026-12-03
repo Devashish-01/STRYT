@@ -7,6 +7,7 @@ import { useApp } from "@/store";
 import { profileControlService } from "@/services";
 import { ACCOUNT_DELETION_GRACE_DAYS } from "@/lib/accountDeletion";
 import { LEGAL_ROUTES } from "@/lib/legal";
+import { Capacitor } from "@capacitor/core";
 import { errorMessage } from "@/lib/errorMessage";
 
 /**
@@ -50,11 +51,21 @@ export default function DataSettings() {
         bookmarks, lists, follows,
         ...bundle,
       };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const jsonText = JSON.stringify(payload, null, 2);
+      const fileName = `stryt-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+      if (Capacitor.isNativePlatform() && typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        const file = new File([jsonText], fileName, { type: "application/json" });
+        if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: "STRYT account data" });
+          showToast("Your data export is ready");
+          return;
+        }
+      }
+      const blob = new Blob([jsonText], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `stryt-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+      link.download = fileName;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);

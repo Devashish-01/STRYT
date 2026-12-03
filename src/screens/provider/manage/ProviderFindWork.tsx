@@ -122,7 +122,20 @@ export default function ProviderFindWork() {
               <EmptyState emoji="📨" title="No proposals sent yet" text="Proposals you send as this provider appear here." />
             ) : (
               (sentProposals ?? []).map((sp) => (
-                <button key={sp.id} className="card" style={{ textAlign: "left" }} onClick={() => nav(`/request/${sp.requestId}`)}>
+                <div
+                  key={sp.id}
+                  role="button"
+                  tabIndex={0}
+                  className="card"
+                  style={{ textAlign: "left", cursor: "pointer" }}
+                  onClick={() => nav(`/request/${sp.requestId}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      nav(`/request/${sp.requestId}`);
+                    }
+                  }}
+                >
                   <div className="row between">
                     <span className={`badge ${PROPOSAL_STATUS_BADGE[sp.status].cls}`}>{PROPOSAL_STATUS_BADGE[sp.status].label}</span>
                     <span className="tiny muted">{sp.postedAt}</span>
@@ -132,6 +145,7 @@ export default function ProviderFindWork() {
                     <div className="tiny muted">Your quote: {inr(sp.price)}</div>
                     {sp.status === "SUBMITTED" && (
                       <button
+                        type="button"
                         className="tiny semi"
                         style={{ color: "var(--red-600)" }}
                         disabled={withdrawing === sp.id}
@@ -141,7 +155,7 @@ export default function ProviderFindWork() {
                       </button>
                     )}
                   </div>
-                </button>
+                </div>
               ))
             )}
           </div>

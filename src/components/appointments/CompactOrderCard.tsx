@@ -15,12 +15,13 @@ import {
   RotateCcw,
   Star,
   Store,
+  X,
 } from "@/components/Icons";
 import { OrderLines } from "@/components/OrderLines";
 import { PaymentStatusCard } from "@/components/PaymentStatusCard";
 import { CancelAttributionNote } from "@/components/appointments/CancelAttributionNote";
 import { amountDue, isAutoOrderNote } from "@/lib/orderLines";
-import { isLiveOrder } from "@/lib/orderLists";
+import { isLiveOrder, isOrderActivity } from "@/lib/orderLists";
 import { APPOINTMENT_STATUS_BADGE } from "@/lib/statusBadges";
 import type { AppointmentRecord } from "@/types";
 
@@ -30,6 +31,7 @@ export function CompactOrderCard({
   onReview,
   onPay,
   onViewInDeals,
+  onDismiss,
   onPreviewPhoto,
   defaultExpanded = false,
   titleMode = "target",
@@ -57,7 +59,7 @@ export function CompactOrderCard({
   const { t, tf, lang } = useI18n();
 
   const isDelivery = apt.fulfillmentType === "DELIVERY";
-  const isOrder = isDelivery || Boolean(apt.items && apt.items.length > 0);
+  const isOrder = isOrderActivity(apt);
   const isCompleted = apt.status === "COMPLETED";
   const isCancelled = apt.status === "CANCELLED" || apt.status === "REJECTED";
   const isUnpaid = !apt.paymentStatus || apt.paymentStatus === "UNPAID" || apt.paymentStatus === "REJECTED";
@@ -206,27 +208,35 @@ export function CompactOrderCard({
     >
       {/* Short / Collapsed Header (Always Visible & Clickable) */}
       <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={expanded}
-        onClick={toggleExpand}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            toggleExpand();
-          }
-        }}
         style={{
           display: "flex",
           alignItems: "center",
-          justifyContent: "space-between",
-          padding: "12px 14px",
-          cursor: "pointer",
           background: expanded ? "var(--brand-50)" : "var(--surface)",
           transition: "background 0.2s ease",
-          gap: 12,
         }}
       >
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={expanded}
+          onClick={toggleExpand}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              toggleExpand();
+            }
+          }}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            padding: onDismiss ? "12px 6px 12px 14px" : "12px 14px",
+            cursor: "pointer",
+            gap: 12,
+          }}
+        >
         {/* Left: Avatar with icon badge (hidden when titleMode="items" inside a single shop's Mine tab) */}
         {titleMode === "target" && (
           <div style={{ position: "relative", flexShrink: 0 }}>
@@ -302,6 +312,25 @@ export function CompactOrderCard({
             <ChevronDown size={18} />
           </div>
         </div>
+        </div>
+        {onDismiss && (
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Dismiss"
+            style={{
+              alignSelf: "center",
+              marginRight: 10,
+              width: 28,
+              height: 28,
+              flexShrink: 0,
+              color: "var(--ink-400)",
+            }}
+            onClick={() => onDismiss(apt)}
+          >
+            <X size={15} />
+          </button>
+        )}
       </div>
 
       {/* Expanded Details Drawer */}

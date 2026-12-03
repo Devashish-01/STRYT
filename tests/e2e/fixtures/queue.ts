@@ -32,7 +32,7 @@ export async function joinQueue(page: Page) {
   await page.goto(SALON);
   await page.getByRole("button", { name: "Join queue" }).click();
   await page.getByRole("button", { name: "Join", exact: true }).click();
-  await expect(page.getByText(/You're #\d/)).toBeVisible();
+  await expect(page.getByText(/You're #\d/).first()).toBeVisible();
 }
 
 /** Opens the owner's queue console with the queue switched on. */

@@ -11,9 +11,9 @@ export function useMessageUser() {
   const nav = useNavigate();
   const { showToast } = useApp();
   return useCallback(
-    async (userId: string, subject?: ChatSubject) => {
+    async (userId: string, subject?: ChatSubject, opts?: { fromSeller?: boolean }) => {
       try {
-        const conv = await chatService.getOrCreate(userId, subject);
+        const conv = await chatService.getOrCreate(userId, subject, opts);
         nav(`/chat/${conv.id}`);
       } catch (e) {
         showToast(errorMessage(e, "Couldn't open chat. Try again."));

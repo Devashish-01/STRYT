@@ -21,6 +21,8 @@ import { PERSONAS, BUSINESS, PROVIDER, SHOP, STAGING_AREA } from "./personas.mjs
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const PROD = "gnswxlfmcwyhmzlfipql";
+const legalSrc = fs.readFileSync(path.join(ROOT, "src", "lib", "legal.ts"), "utf8");
+const LEGAL_VERSION = legalSrc.match(/LEGAL_VERSION\s*=\s*["']([^"']+)["']/)?.[1] || "2026-11-13.2";
 const args = process.argv.slice(2);
 const decisions = fs.readFileSync(path.join(ROOT, "archive", "docs", "plan", "DECISIONS.md"), "utf8");
 const STAGING = decisions.match(/\*\*D6\*\*[^\n]*ref:\s*([a-z0-9]{20})/)?.[1];
@@ -78,7 +80,7 @@ const users = PERSONAS.map((p) => `
   insert into public.users (id, name, roles) values ('${p.id}', ${lit(p.name)}, ${arr(p.roles)}) on conflict (id) do nothing;
   update public.users set name = ${lit(p.name)}, alias = ${lit(p.alias)}, roles = ${arr(p.roles)}, phone = ${lit(p.phone)},
     area = ${lit(STAGING_AREA.area)}, city = ${lit(STAGING_AREA.city)}, lat = ${STAGING_AREA.lat}, lng = ${STAGING_AREA.lng},
-    onboarding_completed_at = now(), terms_accepted_version = '2026-08-26', terms_accepted_at = now(), customer_enabled = true
+    onboarding_completed_at = now(), terms_accepted_version = ${lit(LEGAL_VERSION)}, terms_accepted_at = now(), customer_enabled = true
    where id = '${p.id}';`).join("\n");
 
 const owner = persona(BUSINESS.ownerKey);

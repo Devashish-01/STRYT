@@ -55,6 +55,7 @@ test("bulk deal: publish, pledges with deposits, owner confirms, campaign fills,
   await pledger("test_customer_one").getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(owner.getByText("2 of 3 confirmed")).toBeVisible();
   await pledger("test_customer_two").getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(pledger("test_customer_two")).toHaveCount(0);
   await expectAfterReload(owner, () => owner.getByText(/fulfilled|closed|3 of 3 confirmed/i));
 
   // Customer 1: the claim pass is in My activity (the claim-pass notification links there).

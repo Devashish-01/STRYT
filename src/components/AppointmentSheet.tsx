@@ -521,6 +521,7 @@ export function AppointmentSheet({
 
   return (
     <div
+      className="overlay"
       style={{
         position: "fixed",
         inset: 0,

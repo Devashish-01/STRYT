@@ -9,6 +9,7 @@
 
 import type { Business } from "@/types/marketplace";
 import { resolvePackage, BUSINESS_PACKAGES } from "@/lib/businessPackages";
+import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
 
 export type StorefrontFulfillmentKind =
   | "RETAIL_COMMERCE"
@@ -64,7 +65,7 @@ export function resolveStorefrontActions(
 
   const isCommerce = model === "RETAIL_COMMERCE" || model === "FOOD_DINING_TAKEAWAY" || model === "RETAIL_SHOWROOM";
 
-  const canDeliver = b.deliveryEnabled === true || Boolean(b.fulfillmentCapabilities?.delivery);
+  const canDeliver = DELIVERY_AGENT_ENABLED && (b.deliveryEnabled === true || Boolean(b.fulfillmentCapabilities?.delivery));
   const canPickup = b.fulfillmentCapabilities?.pickup !== false;
   const canBookSlot = !isCommerce && (b.bookingsEnabled ?? pkg.bookingsDefault);
   const canJoinQueue = b.fulfillmentCapabilities?.queue !== false;

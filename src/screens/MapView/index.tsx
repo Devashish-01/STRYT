@@ -42,7 +42,7 @@ import { loadMapboxStyle, makeMapboxTransformRequest } from "./mapboxFallback";
 // maplibre itself stays in the chunk react-map-gl loads when a map mounts.
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useMapViewport } from "./useMapViewport";
-import { mapRadiusBounds } from "./mapRadiusBounds";
+import { mapRadiusBounds, isValidLatLng } from "./mapRadiusBounds";
 import { track, EVENTS } from "@/lib/analytics";
 import { paletteFor, retintFor } from "./mapPalette";
 import { RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
@@ -386,6 +386,7 @@ export default function MapView() {
   function applyRadius(km: number | null) {
     setRadiusOverride(km);
     if (km == null) return;
+    if (!isValidLatLng(centerLat, centerLng)) return;
     const map = mapRef.current?.getMap();
     if (!map) return;
     // Same suppression easeToPoint uses: this fitBounds is the radius choice
@@ -414,6 +415,7 @@ export default function MapView() {
   // operation (useMapViewport), same as panning or "Search this area"; it
   // must never rewrite what the user's own location is.
   function flyToPlace(lat: number, lng: number) {
+    if (!isValidLatLng(lat, lng)) return;
     // An explicit radius choice (§ applyRadius) is honoured rather than reset,
     // so jumping to a new area while "within 10 km" is selected keeps that
     // circle instead of silently narrowing it. With no override, 2 km is a
@@ -438,6 +440,7 @@ export default function MapView() {
   // `searched`/re-fetch, or every swipe through the current results would
   // fire a fresh query. Same easing duration as PickCenterTracker's glide.
   function easeToPoint(lat: number, lng: number) {
+    if (!isValidLatLng(lat, lng)) return;
     const map = mapRef.current?.getMap();
     if (!map) return;
     suppressViewportMoveRef.current = true;

@@ -2,7 +2,7 @@ import { useParams } from "react-router-dom";
 import { useState } from "react";
 import { AppBar, EmptyState, SafeImg } from "@/components/common";
 import { AlertTriangle, ChevronRight, Package, Check, X } from "@/components/Icons";
-import { businessService, providerService, catalogService, bustBusinessGetCache } from "@/services";
+import { businessService, providerService, catalogService, bustBusinessGetCache, bustProviderGetCache } from "@/services";
 import { useQuery, invalidateQueryCache } from "@/hooks/useApi";
 import { useApp } from "@/store";
 import { haptics } from "@/lib/haptics";
@@ -12,6 +12,7 @@ import { ItemEditor, type Kind } from "./CatalogManager";
 import { serviceFor } from "./catalogKind";
 import { resolvePackage, resolveTradeCopy, BUSINESS_PACKAGES } from "@/lib/businessPackages";
 import ManageNav from "./ManageNav";
+import ProviderManageNav from "@/screens/provider/manage/ProviderManageNav";
 import { errorMessage } from "@/lib/errorMessage";
 import { useI18n } from "@/lib/i18n";
 
@@ -80,6 +81,9 @@ export function InventoryAlerts({ kind }: { kind: Kind }) {
       if (kind === "business") {
         bustBusinessGetCache(id);
         invalidateQueryCache(`business:${id}`);
+      } else {
+        bustProviderGetCache(id);
+        invalidateQueryCache(`provider:${id}`);
       }
       refetch();
     } catch (e) {
@@ -259,13 +263,16 @@ export function InventoryAlerts({ kind }: { kind: Kind }) {
             if (kind === "business") {
               bustBusinessGetCache(id);
               invalidateQueryCache(`business:${id}`);
+            } else {
+              bustProviderGetCache(id);
+              invalidateQueryCache(`provider:${id}`);
             }
             setEditing(null);
             refetch();
           }}
         />
       )}
-      {kind === "business" && <ManageNav bizId={id} />}
+      {kind === "business" ? <ManageNav bizId={id} /> : <ProviderManageNav pid={id} />}
     </div>
   );
 }

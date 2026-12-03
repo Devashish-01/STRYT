@@ -104,7 +104,7 @@ export default function RequestsFeedPanel({ categoryName, radius }: RequestsFeed
                   flex: 1,
                   padding: "10px 0",
                   fontSize: 14,
-                  color: view === v ? "var(--brand-700)" : "var(--ink-500)",
+                  color: view === v ? "var(--brand-700)" : "var(--ink-600)",
                   borderBottom: view === v ? "2.5px solid var(--brand-700)" : "2.5px solid transparent",
                 }}
               >

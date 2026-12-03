@@ -16,6 +16,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { Message, Conversation } from "@/types";
 import { useI18n } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errorMessage";
+import { aliasName } from "@/lib/publicName";
 
 /** Messages from the same person within this window read as one group: one timestamp, tighter spacing. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -41,7 +42,7 @@ export default function ChatThread() {
 function ChatThreadContent({ id }: { id: string }) {
   const nav = useNavigate();
   const { t } = useI18n();
-  const { user, setChatUnread, showToast, ownedBusinessIds, ownedProviderId } = useApp();
+  const { user, setChatUnread, showToast, ownedBusinessIds, delegatedBusinessIds, ownedProviderId } = useApp();
   const bottomRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
@@ -50,15 +51,24 @@ function ChatThreadContent({ id }: { id: string }) {
   // "Seen" checkmark until you leave and reopen the screen. Same table/hook
   // ConversationList.tsx already uses for its own unread badges.
   const { data: convs, refetch: refetchConvs } = useQueryWithRealtime(
-    () => chatService.conversations(),
+    () => chatService.conversations(undefined, delegatedBusinessIds),
     "conversations",
-    [user.id],
+    [user.id, delegatedBusinessIds.join(",")],
     undefined,
     `chat:conversations:${user.id}:`,
   );
   const conv: Conversation | undefined = (convs ?? []).find((c) => c.id === id);
 
-  const isReplyingAsBusiness = Boolean(conv?.subjectType === "business" && (conv.subjectOwnerId === user.id || ownedBusinessIds.includes(conv.subjectId ?? "")));
+  const isReplyingAsBusiness = Boolean(
+    conv?.subjectType === "business" &&
+      (conv.subjectOwnerId === user.id ||
+        ownedBusinessIds.includes(conv.subjectId ?? "") ||
+        delegatedBusinessIds.includes(conv.subjectId ?? "")),
+  );
+  const safeStaffLabel = aliasName(
+    { alias: user.alias, name: user.name, showNamePublicly: user.showNamePublicly },
+    "",
+  ) || undefined;
   const isReplyingAsProvider = Boolean(conv?.subjectType === "provider" && (conv.subjectOwnerId === user.id || ownedProviderId === conv.subjectId));
   const [replyingPersona, setReplyingPersona] = useState<ChatReplyingPersona>("personal");
 
@@ -143,9 +153,9 @@ function ChatThreadContent({ id }: { id: string }) {
     const conv = convRef.current;
     if (!conv) return;
     chatService.markRead(id, conv).then(() => {
-      const scope = inboxScopeFor(conv, user.id);
+      const scope = inboxScopeFor(conv, user.id, delegatedBusinessIds);
       if (scope.scope === "CUSTOMER") {
-        chatService.totalUnread({ scope: "CUSTOMER" }).then(setChatUnread);
+        chatService.totalUnread({ scope: "CUSTOMER", teamEntityIds: delegatedBusinessIds }).then(setChatUnread);
       }
       refetchConvs();
     });
@@ -158,7 +168,12 @@ function ChatThreadContent({ id }: { id: string }) {
       // In-thread real-time message read auto-acknowledgment
       const latest = convRef.current;
       if (msg.senderId !== user.id && latest) {
-        void chatService.markRead(id, latest);
+        void chatService.markRead(id, latest).then(() => {
+          const latestScope = inboxScopeFor(latest, user.id, delegatedBusinessIds);
+          if (latestScope.scope === "CUSTOMER") {
+            void chatService.totalUnread({ scope: "CUSTOMER", teamEntityIds: delegatedBusinessIds }).then(setChatUnread);
+          }
+        });
       }
     });
 
@@ -216,7 +231,7 @@ function ChatThreadContent({ id }: { id: string }) {
       senderRole: replyingPersona === "business" ? ("business_agent" as const) : ("provider" as const),
       entityId: conv.subjectId ?? undefined,
       entityName: conv.subjectName ?? undefined,
-      staffAlias: user.name || undefined,
+      staffAlias: safeStaffLabel,
     } : undefined;
 
     const tempId = `optimistic-${Date.now()}`;
@@ -576,7 +591,7 @@ function ChatThreadContent({ id }: { id: string }) {
           {Boolean(conv?.subjectName && (isReplyingAsBusiness || isReplyingAsProvider)) && (
             <PreSendAttributionBar
               entityName={conv?.subjectName}
-              staffAlias={user.name || "Staff"}
+              staffAlias={safeStaffLabel}
               persona={replyingPersona}
               onTogglePersona={() =>
                 setReplyingPersona((p) =>

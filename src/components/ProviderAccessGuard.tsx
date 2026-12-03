@@ -3,6 +3,7 @@ import { Navigate, Outlet, useParams, useNavigate } from "react-router-dom";
 import { useApp } from "@/store";
 import { Skeleton } from "@/components/states";
 import PinEntrySheet from "@/components/PinEntrySheet";
+import { PasswordRecoverySheet } from "@/components/entity-password";
 import { entityPasswordService } from "@/services/core/entityPasswordService";
 import { useAdoptConsoleContext } from "@/hooks/useAdoptConsoleContext";
 import MarketplaceConsoleScope from "@/components/MarketplaceConsoleScope";
@@ -23,20 +24,40 @@ export default function ProviderAccessGuard() {
 function ProviderPermissions() {
   const { id = "" } = useParams();
   const nav = useNavigate();
-  const { user, ownedProviderId, ownedEntitiesLoaded, setContext, showToast, providerPasswordIsSet } = useApp();
+  const { user, ownedProviderId, ownedEntitiesLoaded, setContext, showToast, providerPasswordIsSet, providerRecoveryIsSet } = useApp();
   const isOwner = ownedProviderId === id;
 
   const [pinUnlocked, setPinUnlocked] = useState(() => entityPasswordService.isSessionUnlocked(id));
+  const [recovering, setRecovering] = useState(false);
   const [waitedEnough, setWaitedEnough] = useState(false);
+  const denied = !isOwner && (ownedEntitiesLoaded || waitedEnough);
   useAdoptConsoleContext("provider", id, isOwner && (!providerPasswordIsSet || pinUnlocked));
   useEffect(() => {
     if (ownedEntitiesLoaded) return;
     const timer = window.setTimeout(() => setWaitedEnough(true), 2500);
     return () => window.clearTimeout(timer);
   }, [ownedEntitiesLoaded]);
+  useEffect(() => {
+    if (!denied) return;
+    setContext({ type: "customer", id: null, name: user.name });
+    showToast("You don't have access to that provider profile");
+  }, [denied, setContext, showToast, user.name]);
 
   if (isOwner) {
     if (providerPasswordIsSet && !pinUnlocked) {
+      if (recovering) {
+        return (
+          <PasswordRecoverySheet
+            kind="provider"
+            onClose={() => setRecovering(false)}
+            onReset={() => {
+              entityPasswordService.markSessionUnlocked(id);
+              setRecovering(false);
+              setPinUnlocked(true);
+            }}
+          />
+        );
+      }
       return (
         <PinEntrySheet
           mode="verify"
@@ -49,13 +70,15 @@ function ProviderPermissions() {
             entityPasswordService.markSessionUnlocked(id);
             setPinUnlocked(true);
           }}
+          showForgotPassword={providerRecoveryIsSet}
+          onForgotPassword={() => setRecovering(true)}
         />
       );
     }
     return <Outlet />;
   }
 
-  if (!ownedEntitiesLoaded && !waitedEnough) {
+  if (!denied) {
     return (
       <div className="screen page-pad" style={{ paddingTop: "calc(20px + var(--safe-area-top))" }}>
         <Skeleton h={40} mb={16} />
@@ -65,8 +88,6 @@ function ProviderPermissions() {
     );
   }
 
-  setContext({ type: "customer", id: null, name: user.name });
-  showToast("You don't have access to that provider profile");
   return <Navigate to="/home" replace />;
 }
 

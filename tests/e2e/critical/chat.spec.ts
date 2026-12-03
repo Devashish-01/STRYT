@@ -47,6 +47,7 @@ test("chat: customer and owner exchange messages; opening the thread clears unre
   await owner.goto("/notifications");
   await expectAfterReload(owner, () => owner.getByText(hello));
   await owner.goto("/chats");
+  await owner.getByRole("button", { name: /Test Salon One/ }).click();
   const row = owner.getByRole("button", { name: new RegExp(`test_customer_two.*${hello}`) });
   await expect(row).toBeVisible();
   await row.click();

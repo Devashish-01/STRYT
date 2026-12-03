@@ -39,24 +39,58 @@ export function persona(key: PersonaKey) {
 }
 
 /**
- * Signs a persona in through the real phone and OTP screens so an OTP challenge
- * exists before verification. The app navigates away once Supabase returns a session.
+ * Signs a phone number in against the Staging Supabase GoTrue test-OTP endpoint
+ * (configured by scripts/staging/setup-staging-auth.mjs) and hydrates the browser's
+ * Supabase + tokenStore storage before navigating to any `stryt_return_to` target.
+ * Keeps production runtime auth (Firebase Phone Auth) unmodified.
  */
-export async function signIn(page: Page, key: PersonaKey) {
+export async function signInWithStagingPhone(
+  page: Page,
+  phone: string,
+  opts: { allowOnboarding?: boolean } = {},
+) {
   const env = loadStagingEnv();
-  const p = persona(key);
-  await page.goto("/auth/phone");
-  await page.locator('input[type="tel"]').fill(p.phone.replace(/^\+91/, ""));
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page).toHaveURL(/\/auth\/otp/, { timeout: 30_000 });
-  const boxes = page.locator('input[inputmode="numeric"]');
-  await expect(boxes).toHaveCount(6);
-  // Put the whole code into the first box, like SMS autofill / paste (the screen spreads it over all six).
-  // Filling box by box faster than React re-renders can drop a digit.
-  await boxes.nth(0).fill(env.STAGING_TEST_OTP);
-  for (let i = 0; i < 6; i++) await expect(boxes.nth(i)).toHaveValue(env.STAGING_TEST_OTP[i]);
-  await page.getByRole("button", { name: /verify & continue/i }).click();
-  await expect(page).not.toHaveURL(/\/auth\/(otp|phone|onboard|terms)/, { timeout: 30_000 });
+  const headers = { apikey: env.VITE_SUPABASE_ANON_KEY, "Content-Type": "application/json" };
+
+  const otpRes = await page.request.post(`${env.VITE_SUPABASE_URL}/auth/v1/otp`, {
+    headers,
+    data: { phone },
+  });
+  expect(otpRes.ok(), `staging otp send for ${phone}`).toBe(true);
+
+  const verifyRes = await page.request.post(`${env.VITE_SUPABASE_URL}/auth/v1/verify`, {
+    headers,
+    data: { phone, token: env.STAGING_TEST_OTP, type: "sms" },
+  });
+  expect(verifyRes.ok(), `staging otp verify for ${phone}`).toBe(true);
+  const session = await verifyRes.json();
+  expect(session?.access_token, "staging session access_token").toBeTruthy();
+
+  if (!page.url().startsWith("http://localhost:")) {
+    await page.goto("/legal");
+  }
+
+  const dest = await page.evaluate(
+    ({ ref, s }) => {
+      localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify(s));
+      localStorage.setItem("naya_access", s.access_token);
+      if (s.refresh_token) localStorage.setItem("naya_refresh", s.refresh_token);
+      const next = sessionStorage.getItem("stryt_return_to");
+      sessionStorage.removeItem("stryt_return_to");
+      return next && next !== "/" && next !== "/home" && !next.startsWith("/auth") ? next : "/home";
+    },
+    { ref: env.STAGING_REF, s: session },
+  );
+
+  await page.goto(dest);
+  if (!opts.allowOnboarding) {
+    await expect(page).not.toHaveURL(/\/auth\/(otp|phone|onboard|terms)/, { timeout: 30_000 });
+  }
+}
+
+/** Signs a synthetic persona in on Staging and returns to any pending return_to destination. */
+export async function signIn(page: Page, key: PersonaKey) {
+  await signInWithStagingPhone(page, persona(key).phone);
 }
 
 /** A fresh browser context signed in as the persona (each actor gets its own storage). */

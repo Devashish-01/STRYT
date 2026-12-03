@@ -316,7 +316,11 @@ export default function ProviderJobs() {
                 className="icon-btn"
                 aria-label={`Message ${ownerVisibleCustomerName(apt)}`}
                 title={t("pjob_message_client")}
-                onClick={() => messageUser(apt.customerId!)}
+                onClick={() => messageUser(
+                  apt.customerId!,
+                  p ? { type: "provider", id: p.id, name: p.displayName, avatar: p.avatar, ownerUserId: p.userId } : undefined,
+                  { fromSeller: true },
+                )}
               >
                 <MessageCircle size={16} color="var(--brand-600)" />
               </button>
@@ -495,12 +499,11 @@ export default function ProviderJobs() {
   const blockedCount = dayBlocksForSelected.some((bs) => !bs.timeLabel) ? "day" : dayBlocksForSelected.length;
   const dayRevenue = dayApts.filter((a) => a.paymentStatus === "PAID" && a.paymentAmount).reduce((s, a) => s + (a.paymentAmount || 0), 0);
 
-  const now = Date.now();
   // Newest-created first across every tab — a fresh booking request needs
   // attention regardless of when it's scheduled for, so it shouldn't get
   // buried wherever its scheduled time happens to sort it.
   const upcomingList = appointments
-    .filter((a) => (a.status === "PENDING" || a.status === "ACCEPTED") && new Date(a.scheduledForISO).getTime() > now)
+    .filter((a) => a.status === "PENDING" || a.status === "ACCEPTED")
     .sort((a, c) => new Date(c.createdAtISO).getTime() - new Date(a.createdAtISO).getTime());
 
   const historyList = appointments

@@ -27,7 +27,7 @@ test("request → proposal → counter → agreement → payment → completion 
   // Customer posts a Home & Repair request.
   await customer.goto("/ask");
   await customer.getByPlaceholder("e.g. Need a custom birthday cake for Sunday").fill(title);
-  await customer.getByRole("button", { name: "🔧 Home" }).click();
+  await customer.getByRole("radio", { name: "🔧 Home & Repair" }).click();
   await customer.getByRole("button", { name: "Post request" }).click();
   await expect(customer).toHaveURL(/\/explore\?tab=requests/);
   const [req] = await stagingQuery<{ id: string }>(`select id from public.requests where title = ${lit(title)}`);
@@ -37,6 +37,7 @@ test("request → proposal → counter → agreement → payment → completion 
   await provider.goto("/notifications");
   await expectAfterReload(provider, () => provider.getByRole("button", { name: new RegExp(`New Home & Repair request.*${title}`) }));
   await provider.getByRole("button", { name: new RegExp(`New Home & Repair request.*${title}`) }).first().click();
+  await provider.getByRole("button", { name: "Switch", exact: true }).click();
   await expect(provider).toHaveURL(new RegExp(`${PROVIDER_CONSOLE}/manage/find-work`));
   await provider.getByText(title).first().click();
   await provider.getByRole("button", { name: "Send a proposal" }).click();
@@ -71,6 +72,7 @@ test("request → proposal → counter → agreement → payment → completion 
 
   // Customer: the deal is with the provider, not the person behind it; confirms.
   await customer.goto("/agreements");
+  await customer.getByRole("button", { name: /Street Deals/ }).click();
   await expect(customer.getByRole("button", { name: new RegExp(`${title}.*Test Plumber One`) })).toBeVisible();
   await agreementAction(customer, agreementPath, "Confirm & proceed");
   await expect(customer.getByRole("button", { name: "I've paid in cash" })).toBeVisible();

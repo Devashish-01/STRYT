@@ -44,7 +44,10 @@ export default function PrivacySettings() {
   ) {
     apply(next);
     userService.update(patch as any)
-      .then(() => showToast(next ? onLabel : offLabel))
+      .then(() => {
+        void refreshUser();
+        showToast(next ? onLabel : offLabel);
+      })
       .catch(() => { apply(!next); showToast("Couldn't save — try again"); });
   }
 

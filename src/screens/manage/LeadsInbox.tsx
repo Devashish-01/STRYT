@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { AppBar, EmptyState, SafeImg } from "@/components/common";
 import { businessService, providerService } from "@/services";
-import { useQueryWithRealtime } from "@/hooks/useApi";
+import { useQuery, useQueryWithRealtime } from "@/hooks/useApi";
 import { useMessageUser } from "@/hooks/useMessageUser";
 import { ErrorView, ListSkeleton } from "@/components/states";
 import { CalendarCheck, Check, HelpCircle, MessageCircle, Navigation, Phone, Tag } from "@/components/Icons";
@@ -42,6 +42,16 @@ export default function LeadsInbox({ entityType }: LeadsInboxProps) {
   const isBusiness = entityType === "BUSINESS";
   const service = isBusiness ? businessService : providerService;
   const filterKey = isBusiness ? "business_id" : "provider_id";
+  const { data: biz } = useQuery(
+    () => (isBusiness && id ? businessService.get(id) : Promise.resolve(undefined)),
+    [id, isBusiness],
+    isBusiness && id ? `business:${id}` : undefined,
+  );
+  const { data: prov } = useQuery(
+    () => (!isBusiness && id ? providerService.get(id) : Promise.resolve(undefined)),
+    [id, isBusiness],
+    !isBusiness && id ? `provider:${id}` : undefined,
+  );
   const { data, loading, error, refetch } = useQueryWithRealtime<Lead[]>(
     () => service.leads(id) as Promise<Lead[]>,
     "leads",
@@ -53,8 +63,13 @@ export default function LeadsInbox({ entityType }: LeadsInboxProps) {
     if (lead.kind === "QUESTION" && isBusiness) {
       nav(`/business/${id}/manage/qna`);
     } else if (lead.kind === "MESSAGE") {
-      if (lead.fromUserId) void messageUser(lead.fromUserId);
-      else nav("/chats");
+      const subject = isBusiness && biz
+        ? { type: "business" as const, id: biz.id, name: biz.name, avatar: biz.coverImage, ownerUserId: biz.ownerUserId }
+        : !isBusiness && prov
+        ? { type: "provider" as const, id: prov.id, name: prov.displayName, avatar: prov.avatar, ownerUserId: prov.userId }
+        : undefined;
+      if (lead.fromUserId) void messageUser(lead.fromUserId, subject, { fromSeller: true });
+      else nav(isBusiness ? `/chats?scope=BUSINESS&id=${id}` : `/chats?scope=PROVIDER&id=${id}`);
     } else if (lead.kind === "CALL") {
       if (lead.phone) {
         window.location.href = `tel:${lead.phone}`;
@@ -72,6 +87,7 @@ export default function LeadsInbox({ entityType }: LeadsInboxProps) {
     try {
       await service.markLeadHandled(lead.id);
       showToast("Marked handled");
+      refetch();
     } catch (e) {
       setHandled((current) => current.filter((item) => item !== lead.id));
       showToast(errorMessage(e, "Couldn't update reachout"));

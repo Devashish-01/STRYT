@@ -415,7 +415,7 @@ Spatial query scalability is verified using `scripts/db-tests/benchmark-postgis.
 2. **Tier 2 — PostgREST RPC Processing:** Target p95 $< 35\text{ ms}$. Evaluates PL/pgSQL function overhead, JSON serialization, and connection pool queuing.
 3. **Tier 3 — Client Network Round-Trip Time (RTT):** Target p95 $< 120\text{ ms}$. Measures complete device-to-backend-to-device response latency over standard mobile 4G/5G connections.
 - **Table Lock Avoidance:** Heavyweight `CLUSTER` commands on PostGIS GiST indexes are explicitly avoided in production migrations due to table-level exclusive read/write locks; spatial performance is maintained via standard GiST indexing and regular autovacuum maintenance.
-- **Reference Plan:** Detailed implementation specifications, test cases, and penetration testing benchmarks are documented in [GEOFENCING_HARDENING_PLAN.md](file:///d:/zetax/name/STRYT/GEOFENCING_HARDENING_PLAN.md).
+- **Reference Plan:** Detailed implementation specifications, test cases, and penetration testing benchmarks are documented in [GEOFENCING_HARDENING_PLAN.md](../plans/GEOFENCING_HARDENING_PLAN.md).
 
 ### 5.3 Stored Procedures (RPCs) & Transactional Integrity
 
@@ -464,7 +464,7 @@ stateDiagram-v2
 
 ### 6.3 Dual-Mechanism Business Team Access
 
-For complete architectural details, see `TEAM_ACCESS_ARCHITECTURE_AND_FLOW.md`. In summary:
+For complete architectural details, see [TEAM_ACCESS_ARCHITECTURE_AND_FLOW.md](./TEAM_ACCESS_ARCHITECTURE_AND_FLOW.md). In summary:
 1. **Named Team Member Grants:** The business owner invites a named user via phone, email, or `@username`. The user is granted granular permissions (`catalog`, `queue`, `appointments`, `leads`) or role presets (`Cashier`, `Manager`, `Rider`).
 2. **Shop / Terminal Login (Shared Till):** For shared physical tablets/counters, the owner configures a single Business Login ID and Password. Employees sign in via `/business-login`, creating a time-bounded session (e.g., 8 hours) with optional real-time owner approval.
 3. **Sub-Route Enforcement:** Route guards (`RequireScope.tsx`, `RequireOwner.tsx`, `RequireBusinessDeliveryMember.tsx`) mirror the backend RLS constraints on the UI level, preventing unauthorized access to financial settings or catalog edits.
@@ -629,7 +629,7 @@ STRYT strictly restricts background geolocation execution to critical on-duty de
      - Shows the in-app educational disclosure before permission escalation.
      - Captures Android 11–15 permission dialog navigation ("Allow all the time").
      - Shows courier tapping "Start delivery", backgrounding the app to the home screen, pulling down the Android notification tray to reveal the persistent `"STRYT Live Tracking"` notification, and reopening the app with active tracking intact.
-   - Standard operating procedures and step-by-step recording blueprints are documented in [DELIVERY_VIDEO_ONE_PHONE_CHECKLIST.md](file:///d:/zetax/name/STRYT/archive/docs/launch/play-console/DELIVERY_VIDEO_ONE_PHONE_CHECKLIST.md), [DELIVERY_VIDEO_TWO_PHONE_CHECKLIST.md](file:///d:/zetax/name/STRYT/archive/docs/launch/play-console/DELIVERY_VIDEO_TWO_PHONE_CHECKLIST.md), and [DELIVERY_FLOW_GOOGLE_MAPS_PLAYSTORE_BLUEPRINT.md](file:///d:/zetax/name/STRYT/DELIVERY_FLOW_GOOGLE_MAPS_PLAYSTORE_BLUEPRINT.md).
+   - Standard operating procedures and step-by-step recording blueprints are documented in [DELIVERY_VIDEO_ONE_PHONE_CHECKLIST.md](../launch/play-console/DELIVERY_VIDEO_ONE_PHONE_CHECKLIST.md), [DELIVERY_VIDEO_TWO_PHONE_CHECKLIST.md](../launch/play-console/DELIVERY_VIDEO_TWO_PHONE_CHECKLIST.md), and [DELIVERY_FLOW_GOOGLE_MAPS_PLAYSTORE_BLUEPRINT.md](../launch/DELIVERY_FLOW_GOOGLE_MAPS_PLAYSTORE_BLUEPRINT.md).
 
 ---
 

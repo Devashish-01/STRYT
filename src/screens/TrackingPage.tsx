@@ -256,18 +256,26 @@ function TrackingDetails({ token }: { token: string | undefined }) {
         </div>
       </div>
 
-      {/* Main Interactive Live Map */}
-      {!isDelivery && <div style={{ flex: 1, position: "relative" }}>
-        <DeliveryLiveMap
-          riderLat={providerLat}
-          riderLng={providerLng}
-          riderName={providerName}
-          status={liveStatus}
-          etaMinutes={etaMinutes}
-          bottomSheetOffsetPx={200}
-          interactive={true}
-        />
-      </div>}
+      {/* Main Interactive Live Map (hidden for delivery privacy; keep spacer so card sits at bottom) */}
+      {!isDelivery ? (
+        <div style={{ flex: 1, position: "relative" }}>
+          <DeliveryLiveMap
+            riderLat={providerLat}
+            riderLng={providerLng}
+            riderName={providerName}
+            status={liveStatus}
+            etaMinutes={etaMinutes}
+            bottomSheetOffsetPx={200}
+            interactive={true}
+          />
+        </div>
+      ) : (
+        <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 24, textAlign: "center", background: "var(--surface-muted)" }}>
+          <div style={{ maxWidth: 280, color: "var(--ink-500)", fontSize: 13, lineHeight: 1.5 }}>
+            {t("dlv_pub_updates")}
+          </div>
+        </div>
+      )}
 
       {/* Bottom Tracking Card Drawer */}
       <div style={{ background: "var(--surface)", borderTop: "1px solid var(--line)", padding: "14px 16px", flexShrink: 0, boxShadow: "0 -4px 16px rgba(0,0,0,0.06)", zIndex: 10 }}>

@@ -15,7 +15,7 @@ test("guest wall: browse freely, write actions ask to sign in, sign-in returns t
 
   await guest.goto(B);
   await expect(guest.getByRole("heading", { name: "Test Salon One" })).toBeVisible();
-  await expect(guest.getByText("Test Haircut")).toBeVisible();
+  await expect(guest.getByText("Test Haircut").first()).toBeVisible();
   // No write controls: the action area is the sign-in prompt.
   const prompt = guest.getByRole("button", { name: "Sign in to book, message or follow" });
   await expect(prompt).toBeVisible();
@@ -35,7 +35,8 @@ test("guest wall: browse freely, write actions ask to sign in, sign-in returns t
   await expect(guest.getByRole("button", { name: /Continue with Google/ })).toBeVisible();
   await signIn(guest, "customer2");
   await expect(guest).toHaveURL(new RegExp(`${B}$`));
-  await expect(guest.getByRole("button", { name: "Book Appointment", exact: true })).toBeVisible();
+  await expect(guest.getByRole("button", { name: "Join queue", exact: true })).toBeVisible();
+  await expect(guest.getByRole("button", { name: /Book Appointment/ }).first()).toBeVisible();
   await expect(guest.getByRole("button", { name: "Sign in to book, message or follow" })).toHaveCount(0);
 });
 

@@ -11,7 +11,7 @@ test("admin moderation: report with details, admin takes action, reporter is tol
 
   await customer.goto("/ask");
   await customer.getByPlaceholder("e.g. Need a custom birthday cake for Sunday").fill(title);
-  await customer.getByRole("button", { name: "📦 Other" }).click();
+  await customer.getByRole("radio", { name: "📦 Other" }).click();
   await customer.getByRole("button", { name: "Post request" }).click();
   await expect(customer).toHaveURL(/\/explore\?tab=requests/);
   const [req] = await stagingQuery<{ id: string }>(`select id from public.requests where title = ${lit(title)}`);
@@ -26,13 +26,13 @@ test("admin moderation: report with details, admin takes action, reporter is tol
 
   // Admin: the report is queued with the reporter's details.
   await admin.goto("/admin");
-  await admin.getByRole("button", { name: "Reports", exact: true }).click();
+  await admin.getByRole("tab", { name: "Reports", exact: true }).click();
   const report = () => admin.locator("div.card").filter({ hasText: details });
   await expectAfterReload(admin, async () => {
-    await admin.getByRole("button", { name: "Reports", exact: true }).click();
+    await admin.getByRole("tab", { name: "Reports", exact: true }).click();
     return report();
   });
-  await expect(report().getByText(title)).toBeVisible();
+  await expect(report().getByText(title).first()).toBeVisible();
   // One card per reported thing (20260990): it counts the people, and shows each note with who wrote it.
   await expect(report().getByText(/reported by 1 person/)).toBeVisible();
   await expect(report().getByText(/Test Customer Two:/)).toBeVisible();

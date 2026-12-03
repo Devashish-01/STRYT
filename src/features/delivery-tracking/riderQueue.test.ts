@@ -64,4 +64,20 @@ describe("the rider's outbox", () => {
     const src = (await import("node:fs")).readFileSync("src/features/delivery-tracking/riderQueue.ts", "utf8");
     expect(src).not.toMatch(/confirmHandoff|updatePosition|updateBatchPosition/);
   });
+
+  it("advances to DONE after queued cash collection when handoffVerified is true", async () => {
+    const q = riderQueue("rider_a");
+    q.enqueue("cash", "d-cash", { handoffVerified: true });
+    await q.flush();
+    expect(svc.collectCash).toHaveBeenCalledWith("d-cash");
+    expect(svc.updateStatus).toHaveBeenCalledWith("d-cash", "DONE");
+  });
+
+  it("does not mark DONE after queued cash collection unless handoffVerified is true", async () => {
+    const q = riderQueue("rider_a");
+    q.enqueue("cash", "d-cash-only", { handoffVerified: false });
+    await q.flush();
+    expect(svc.collectCash).toHaveBeenCalledWith("d-cash-only");
+    expect(svc.updateStatus).not.toHaveBeenCalled();
+  });
 });

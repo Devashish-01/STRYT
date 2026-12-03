@@ -80,7 +80,6 @@ const BusinessDetail = lazy(() => import("./screens/business/BusinessDetail"));
 const ProviderDetail = lazy(() => import("./screens/provider/ProviderDetail"));
 const RequestDetail = lazy(() => import("./screens/requests/RequestDetail"));
 const PlaceDetail = lazy(() => import("./screens/places/PlaceDetail"));
-const PlaceRequestForm = lazy(() => import("./screens/places/PlaceRequestForm"));
 const CommunityActivity = lazy(() => import("./screens/CommunityActivity"));
 const BulkDealsManager = lazy(() => import("./screens/business/manage/BulkDealsManager"));
 const BulkDealDetail = lazy(() => import("./screens/business/manage/BulkDealDetail"));
@@ -818,7 +817,8 @@ export default function App() {
             <Route path="/support" element={<Support />} />
 
             <Route path="/ask" element={<AskCompose />} />
-            <Route path="/place/new" element={<PlaceRequestForm />} />
+            {/* Line-1 scope lock: place creation is admin-only inside AdminQueue (embedded PlaceRequestForm). */}
+            <Route path="/place/new" element={<ContextHomeRedirect />} />
             <Route path="/request/:id/propose" element={<SubmitProposal />} />
             <Route path="/agreement/:id" element={<AgreementScreen />} />
             <Route path="/agreements" element={<Agreements />} />

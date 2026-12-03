@@ -6,7 +6,7 @@ const B = `/business/${BUSINESS.id}`;
 
 async function writeReview(customer: Page, stars: number, comment: string) {
   await customer.goto(B);
-  await customer.getByRole("button", { name: "Reviews", exact: true }).click();
+  await customer.getByRole("tab", { name: /^Reviews/ }).click();
   await customer.getByRole("button", { name: /Write a review/i }).click();
   // The sheet is titled "Edit your review" once this customer has reviewed this shop before, and opens on what they
   // wrote — so the "can't submit with no stars" rule only applies to a fresh review (CRAT-8).
@@ -23,7 +23,7 @@ async function writeReview(customer: Page, stars: number, comment: string) {
 }
 
 const reviewsTab = (page: Page, text: string) => async () => {
-  await page.getByRole("button", { name: "Reviews", exact: true }).click();
+  await page.getByRole("tab", { name: /^Reviews/ }).click();
   return page.getByText(text);
 };
 
@@ -35,7 +35,7 @@ test("ratings & reviews: a customer review appears on the shop and in the owner 
 
   await owner.goto(`${B}/manage/reviews`);
   const card = owner.locator("div.card").filter({ hasText: comment }).last();
-  await expect(card).toBeVisible();
+  await expectAfterReload(owner, () => card);
   await expect(card.getByRole("button", { name: "Reply" })).toBeVisible();
 });
 

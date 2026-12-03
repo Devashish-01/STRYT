@@ -346,7 +346,7 @@ export function AdminProfiles() {
                           className="btn btn-red grow btn-sm"
                           onClick={() => {
                             setProfileType(req.targetType);
-                            setSelectedProfile({ id: req.targetId || req.userId, name: req.user?.name || "User" });
+                            setSelectedProfile({ id: req.targetId || req.userId, name: req.targetName || req.user?.name || "User" });
                           }}
                           disabled={req.targetType === "CUSTOMER" && !isSuperAdmin}
                           title={req.targetType === "CUSTOMER" && !isSuperAdmin ? "Requires Super Admin" : ""}

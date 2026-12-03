@@ -80,10 +80,17 @@ export default defineConfig({
       },
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
-        // The Sentry SDK loads only when VITE_SENTRY_DSN is set. Precaching it would push ~350 KB to
-        // every device for code that never runs without one — the opposite of what P11 spent a phase
-        // achieving. Excluded here; it is fetched on demand on the one branch that needs it.
-        globIgnores: ["**/sentry-*.js"],
+        // The Sentry SDK loads only when VITE_SENTRY_DSN is set. Same for heavy on-demand chunks
+        // (MapLibre GL/worker, QR scanner, inactive locale packs, social OG card): loaded when visited
+        // rather than pinned into every user's first-install Service Worker precache.
+        globIgnores: [
+          "**/sentry-*.js",
+          "**/maplibre-gl*.js",
+          "**/QrScannerSheet-*.js",
+          "**/mr-*.js",
+          "**/hi-*.js",
+          "**/og-image.png",
+        ],
       },
       devOptions: {
         // Enable SW in dev for easy testing (disable if it causes caching issues)

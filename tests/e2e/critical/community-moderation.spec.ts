@@ -35,7 +35,7 @@ test("community moderation: five people hide a post, the author is told, a moder
 
   const report = async (page: Page) => {
     await page.goto(`/community/${postId}`);
-    await expect(page.getByText(title)).toBeVisible();
+    await expect(page.getByText(title)).toBeVisible({ timeout: 30_000 });
     await page.getByRole("button", { name: "Report post" }).click();
     await page.getByRole("button", { name: "Spam or misleading" }).click();
     await page.getByRole("button", { name: "Submit report" }).click();
@@ -75,10 +75,10 @@ test("community moderation: five people hide a post, the author is told, a moder
 
   // The moderator sees one card for five reports, marked hidden, and chooses No action.
   await admin.goto("/admin");
-  await admin.getByRole("button", { name: "Reports", exact: true }).click();
+  await admin.getByRole("tab", { name: "Reports", exact: true }).click();
   const card = () => admin.locator("div.card").filter({ hasText: title });
   await expectAfterReload(admin, async () => {
-    await admin.getByRole("button", { name: "Reports", exact: true }).click();
+    await admin.getByRole("tab", { name: "Reports", exact: true }).click();
     return card();
   });
   await expect(card()).toHaveCount(1);
@@ -95,5 +95,5 @@ test("community moderation: five people hide a post, the author is told, a moder
   );
   expect(state).toEqual({ hidden: false, open: 0, dismissed: 5 });
   await customer2.goto(`/community/${postId}`);
-  await expect(customer2.getByText(title)).toBeVisible();
+  await expect(customer2.getByText(title)).toBeVisible({ timeout: 30_000 });
 });

@@ -2,8 +2,7 @@ import { ORDER_STAGES } from "@/lib/deliveryStage";
 
 /**
  * The customer's whole-order progress line: placed → accepted → packed → partner assigned → picked up → on the way → delivered.
- * Same dots as DeliveryStepper (teal for done), but it begins when the order is placed rather than when a rider appears.
- * `index` comes from orderStageIndex(); -1 (ended without being delivered) draws every dot grey.
+ * Begins when the order is placed; `index` comes from orderStageIndex(), and -1 (ended without being delivered) draws every dot grey.
  */
 export default function OrderProgress({ index, compact }: { index: number; compact?: boolean }) {
   const dot = compact ? 7 : 9;

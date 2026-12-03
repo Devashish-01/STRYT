@@ -45,10 +45,10 @@ test("business onboarding: list a shop, admin approves, owner adds an item, cust
 
   // Admin approves from the queue; the hours read like hours, not JSON.
   await admin.goto("/admin");
-  await admin.getByRole("button", { name: "Queue", exact: true }).click();
+  await admin.getByRole("tab", { name: "Queue", exact: true }).click();
   const card = admin.locator("div.card").filter({ hasText: name }).last();
   await expectAfterReload(admin, async () => {
-    await admin.getByRole("button", { name: "Queue", exact: true }).click();
+    await admin.getByRole("tab", { name: "Queue", exact: true }).click();
     return admin.locator("div.card").filter({ hasText: name });
   });
   await expect(card.getByText(/Mon–Sun 9:00 AM–9:00 PM/)).toBeVisible();
@@ -66,10 +66,10 @@ test("business onboarding: list a shop, admin approves, owner adds an item, cust
   await expect(customer2).toHaveURL(/\/business\/b_[a-z0-9]+\/manage/);
   const bizPath = new URL(customer2.url()).pathname.replace(/\/manage.*$/, "");
   await customer2.goto(`${bizPath}/manage/catalog`);
-  await customer2.getByRole("button", { name: "Add first listing" }).click();
+  await customer2.getByRole("button", { name: /^(Add first listing|Add dish|Add item)$/ }).click();
   await field(customer2, "Name *").fill(item);
   await field(customer2, "Price ₹ *").fill("120");
-  await customer2.getByRole("button", { name: "Add listing" }).click();
+  await customer2.getByRole("dialog").getByRole("button", { name: /^(Add dish|Add listing|Add item)$/ }).click();
   await expect(customer2.getByText(item)).toBeVisible();
 
   // A customer finds the café in search and sees the item.
@@ -81,5 +81,5 @@ test("business onboarding: list a shop, admin approves, owner adds an item, cust
   });
   await customer.goto(bizPath);
   await expect(customer.getByRole("heading", { name })).toBeVisible();
-  await expect(customer.getByText(item)).toBeVisible();
+  await expect(customer.getByText(item).first()).toBeVisible();
 });

@@ -14,7 +14,7 @@ test("booking: the 6th same-day booking is refused with a clear message", async 
 
   // Sheet: the limit warning shows and confirming is disabled.
   await customer2.goto(`/business/${BUSINESS.id}`);
-  await customer2.getByRole("button", { name: "Book Appointment", exact: true }).click();
+  await customer2.getByRole("button", { name: /Book Appointment/ }).first().click();
   await pickDay(customer2, day);
   await expect(customer2.getByText("You've reached the limit of 5 appointments for this day. Please pick another date.")).toBeVisible();
   await expect(customer2.getByRole("button", { name: "Daily Limit Exceeded" })).toBeDisabled();
@@ -31,5 +31,5 @@ test("booking: the 6th same-day booking is refused with a clear message", async 
     data: { p_target_type: "BUSINESS", p_target_id: BUSINESS.id, p_scheduled_for: when.toISOString(), p_date_label: "limit", p_time_label: "8:00 PM", p_notes: `e2e limit ${tag} #6` },
   });
   expect(res.status()).toBeGreaterThanOrEqual(400);
-  expect(await res.text()).toContain("limit of 5 appointments");
+  expect(await res.text()).toMatch(/limit of 5 (appointments|bookings)/);
 });

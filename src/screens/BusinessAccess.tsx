@@ -652,7 +652,7 @@ function ManageSheet({ business, onClose }: { business: Business; onClose: () =>
             <div className="tiny semi">{t("bacc_no_password")}</div>
             <div className="tiny muted">{t("bacc_no_password_hint")}</div>
           </div>
-          <button className="tiny semi" style={{ color: "var(--brand-700)", flexShrink: 0 }} onClick={() => nav("/settings")}>{t("bacc_set_up")}</button>
+          <button className="tiny semi" style={{ color: "var(--brand-700)", flexShrink: 0 }} onClick={() => nav("/settings/security")}>{t("bacc_set_up")}</button>
         </div>
       )}
 

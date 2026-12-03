@@ -140,6 +140,7 @@ export default function DeliveryTrackingModal({
       >
         <button
           type="button"
+          data-back-close=""
           onClick={onClose}
           style={{
             pointerEvents: "auto",

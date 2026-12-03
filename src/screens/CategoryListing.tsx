@@ -14,6 +14,8 @@ import { haptics } from "@/lib/haptics";
 import type { Category, Business, Provider } from "@/types";
 import { track, EVENTS } from "@/lib/analytics";
 import { findCategoryNode, descendantCategoryIds } from "@/lib/categoryTree";
+import { clampRadiusForViewer } from "@/lib/guestMode";
+import { useRequireAuth } from "@/hooks/useRequireAuth";
 
 // catalogService.get(id) is a flat single-row fetch — it never populates
 // .children. The category tree (with children) only comes from getCategories(),
@@ -24,6 +26,7 @@ export default function CategoryListing() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const { user, showToast, isGuest } = useApp();
+  const requireAuth = useRequireAuth();
   const { t, tf } = useI18n();
   const { data: tree, loading: catLoading, error: catError, refetch: refetchCat } = useQuery(
     () => catalogService.getCategories(),
@@ -32,10 +35,14 @@ export default function CategoryListing() {
   );
   const cat = tree ? findCategoryNode(tree, id) : undefined;
   const [sub, setSub] = useState<string | null>(null);
+  useEffect(() => {
+    setSub(null);
+  }, [id]);
   const [sort, setSort] = useState<SortOption>("nearby");
   const [radius, setRadius] = useState(() => {
     const saved = localStorage.getItem("settings_radius");
-    return saved ? parseFloat(saved) : (user.notificationRadiusKm || 5);
+    const initial = saved ? parseFloat(saved) : (user.notificationRadiusKm || 5);
+    return clampRadiusForViewer(initial) ?? initial;
   });
 
   // Browse radius only. This used to also write notificationRadiusKm to the
@@ -44,8 +51,12 @@ export default function CategoryListing() {
   // browsing. localStorage keeps the choice for the next visit; the
   // notification radius stays where the user actually set it, in Settings.
   useEffect(() => {
-    localStorage.setItem("settings_radius", String(radius));
-  }, [radius]);
+    if (!isGuest) {
+      localStorage.setItem("settings_radius", String(radius));
+    }
+  }, [radius, isGuest]);
+
+  const effectiveRadius = clampRadiusForViewer(radius) ?? radius;
 
   // Every level below this category, not just its direct children — a listing filed under a sub-sub-category used
   // to be missing from its parent's page (C3).
@@ -54,14 +65,14 @@ export default function CategoryListing() {
 
   const catListingGeoKey = `${(user.lat ?? 0).toFixed(2)}:${(user.lng ?? 0).toFixed(2)}`;
   const { data: bizPage, loading: bizLoading, error: bizError, refetch: refetchBiz } = useQuery(
-    () => discoveryService.businesses({ lat: user.lat || undefined, lng: user.lng || undefined, radius, sort, categoryIds: matchIds }),
-    [user.lat, user.lng, radius, sort, matchIds.join(",")],
-    `catlist:biz:${matchIds.join(",")}:${radius}:${sort}:${catListingGeoKey}`
+    () => discoveryService.businesses({ lat: user.lat || undefined, lng: user.lng || undefined, radius: effectiveRadius, sort, categoryIds: matchIds }),
+    [user.lat, user.lng, effectiveRadius, sort, matchIds.join(",")],
+    `catlist:biz:${matchIds.join(",")}:${effectiveRadius}:${sort}:${catListingGeoKey}`
   );
   const { data: provPage, loading: provLoading, error: provError, refetch: refetchProv } = useQuery(
-    () => discoveryService.providers({ lat: user.lat || undefined, lng: user.lng || undefined, radius, sort, categoryIds: matchIds }),
-    [user.lat, user.lng, radius, sort, matchIds.join(",")],
-    `catlist:prov:${matchIds.join(",")}:${radius}:${sort}:${catListingGeoKey}`
+    () => discoveryService.providers({ lat: user.lat || undefined, lng: user.lng || undefined, radius: effectiveRadius, sort, categoryIds: matchIds }),
+    [user.lat, user.lng, effectiveRadius, sort, matchIds.join(",")],
+    `catlist:prov:${matchIds.join(",")}:${effectiveRadius}:${sort}:${catListingGeoKey}`
   );
 
   // Load-more pagination — same extra/cursor/hasMore idiom as Requests.tsx,
@@ -107,7 +118,7 @@ export default function CategoryListing() {
     if (!bizCursor || loadingMoreBiz) return;
     setLoadingMoreBiz(true);
     try {
-      const next = await discoveryService.businesses({ lat: user.lat || undefined, lng: user.lng || undefined, radius, sort, categoryIds: matchIds, cursor: bizCursor });
+      const next = await discoveryService.businesses({ lat: user.lat || undefined, lng: user.lng || undefined, radius: effectiveRadius, sort, categoryIds: matchIds, cursor: bizCursor });
       setExtraBiz((prev) => {
         const existingIds = new Set([...(bizPage?.data ?? []).map((b) => b.id), ...prev.map((b) => b.id)]);
         const newItems = next.data.filter((b) => !existingIds.has(b.id));
@@ -125,7 +136,7 @@ export default function CategoryListing() {
     if (!provCursor || loadingMoreProv) return;
     setLoadingMoreProv(true);
     try {
-      const next = await discoveryService.providers({ lat: user.lat || undefined, lng: user.lng || undefined, radius, sort, categoryIds: matchIds, cursor: provCursor });
+      const next = await discoveryService.providers({ lat: user.lat || undefined, lng: user.lng || undefined, radius: effectiveRadius, sort, categoryIds: matchIds, cursor: provCursor });
       setExtraProv((prev) => {
         const existingIds = new Set([...(provPage?.data ?? []).map((p) => p.id), ...prev.map((p) => p.id)]);
         const newItems = next.data.filter((p) => !existingIds.has(p.id));
@@ -194,7 +205,14 @@ export default function CategoryListing() {
       <div className="screen-scroll">
         <div className="hscroll chip-fade" style={{ paddingTop: 12 }}>
           <div style={{ flexShrink: 0 }}>
-            <RadiusDropdown value={radius} onChange={setRadius} accentColor="var(--brand-600)" label={t("explore_search_radius")} />
+            <RadiusDropdown
+              value={effectiveRadius}
+              onChange={setRadius}
+              accentColor="var(--brand-600)"
+              label={t("explore_search_radius")}
+              isGuest={isGuest}
+              onSignIn={requireAuth(() => undefined, "Sign in to search further away")}
+            />
           </div>
           {cat.children && cat.children.length > 0 && (
             <>

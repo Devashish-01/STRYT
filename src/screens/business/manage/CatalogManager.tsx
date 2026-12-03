@@ -50,7 +50,7 @@ export function CatalogManager({ kind }: { kind: Kind }) {
     packageMismatchDismissedCategory?: string | null;
   } | undefined>(
     () => (kind === "business" ? businessService.get(id) : providerService.get(id)),
-    kind === "business" ? "catalog_items" : "provider_packages",
+    kind === "business" ? "catalog_items" : "catalog_items",
     [id],
     kind === "business" ? `business_id=eq.${id}` : `provider_id=eq.${id}`,
     kind === "business" ? `business:${id}` : `provider:${id}`,

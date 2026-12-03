@@ -61,7 +61,7 @@ export default function ProviderOverviewLayout() {
           subjects={{
             kind: "provider", id, viewerManages: true,
             upiId: provider.upiId || undefined,
-            paymentQrUrl: localStorage.getItem(`stryt_upi_qr_${id}`) || undefined,
+            paymentQrUrl: provider.upiQrUrl || localStorage.getItem(`stryt_upi_qr_${id}`) || undefined,
             title: provider.displayName,
             subtitle: [provider.categoryName, provider.subCategory].filter(Boolean).join(" · "),
             image: provider.avatar || "",

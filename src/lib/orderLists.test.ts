@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isLiveOrder, isRecentlyDelivered, myDealsOrderUrl } from "./orderLists";
+import { hasOrderLineItems, isLiveOrder, isOrderActivity, isRecentlyDelivered, myDealsOrderUrl } from "./orderLists";
 
 const NOW = Date.parse("2026-10-22T12:00:00Z");
 const minutesFromNow = (m: number) => new Date(NOW + m * 60_000).toISOString();
@@ -66,5 +66,52 @@ describe("myDealsOrderUrl", () => {
         NOW,
       ),
     ).toBe("/agreements?section=orders&tab=completed&orderId=ord-3");
+  });
+});
+
+describe("isOrderActivity / hasOrderLineItems", () => {
+  it("keeps synthesized single-service slot bookings out of Store Orders", () => {
+    const salonSlot = {
+      fulfillmentType: "IN_STORE" as const,
+      packageId: "ci_test_3",
+      targetPackageKey: "salon",
+      items: [{ catalogItemId: "ci_test_3", name: "Test Hair Spa", price: 800, quantity: 1 }],
+    };
+    expect(hasOrderLineItems(salonSlot)).toBe(false);
+    expect(isOrderActivity(salonSlot)).toBe(false);
+  });
+
+  it("classifies cart, walk-in, shop pickup, and delivery orders as order activity", () => {
+    expect(
+      isOrderActivity({
+        fulfillmentType: "IN_STORE",
+        packageId: "cart",
+        notes: "Order: Tea x2",
+        items: [{ catalogItemId: "ci_1", name: "Tea", price: 20, quantity: 2 }],
+      }),
+    ).toBe(true);
+    expect(
+      isOrderActivity({
+        fulfillmentType: "IN_STORE",
+        packageId: "walkin_cart",
+        items: [{ catalogItemId: "ci_1", name: "Tea", price: 20, quantity: 1 }],
+      }),
+    ).toBe(true);
+    expect(
+      isOrderActivity({
+        fulfillmentType: "IN_STORE",
+        packageId: "ci_shop_1",
+        targetPackageKey: "shop",
+        items: [{ catalogItemId: "ci_shop_1", name: "Rice 5kg", price: 650, quantity: 1 }],
+      }),
+    ).toBe(true);
+    expect(
+      isOrderActivity({
+        fulfillmentType: "DELIVERY",
+        packageId: "ci_test_3",
+        targetPackageKey: "salon",
+        items: [{ catalogItemId: "ci_test_3", name: "Test Hair Spa", price: 800, quantity: 1 }],
+      }),
+    ).toBe(true);
   });
 });

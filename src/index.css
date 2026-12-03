@@ -1031,7 +1031,7 @@ h3, .h3 {
   text-align: center;
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--ink-500);
+  color: var(--ink-600);
 }
 
 .draft-pill {
@@ -1346,7 +1346,7 @@ h3, .h3 {
 .center-v { align-items: center; }
 .gap-18 { gap: 18px; }
 .gap-20 { gap: 20px; } /* was used by Edit Profile but never defined, so its sections had no spacing */
-.muted { color: var(--ink-500); }
+.muted { color: var(--ink-600); }
 .tiny { font-size: 12px; }
 .small { font-size: 13px; }
 .bold { font-weight: 700; }
@@ -1414,7 +1414,7 @@ h3, .h3 {
   color: #fff;
 }
 .btn-delivery {
-  background: var(--delivery-600);
+  background: var(--delivery-700);
   color: #fff;
 }
 /* Destructive CTA. Referenced by the delete-account button but never defined,
@@ -1652,7 +1652,7 @@ textarea.input {
   gap: 3px;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--ink-400);
+  color: var(--ink-600);
   position: relative;
   min-height: 48px;
 }
@@ -2536,18 +2536,18 @@ textarea.input {
 }
 [data-biz-theme="dining"] {
   --biz-accent: var(--orange-500);
-  --biz-accent-strong: var(--red-600);
+  --biz-accent-strong: var(--red-700);
   --biz-accent-soft: var(--orange-100);
 }
 [data-biz-theme="takeaway"] {
   --biz-accent: var(--red-500);
-  --biz-accent-strong: var(--red-600);
+  --biz-accent-strong: var(--red-700);
   --biz-accent-soft: var(--red-100);
 }
 [data-biz-theme="salon"],
 [data-biz-theme="events"] {
   --biz-accent: var(--pink-500);
-  --biz-accent-strong: var(--pink-700);
+  --biz-accent-strong: var(--pink-800);
   --biz-accent-soft: var(--pink-100);
 }
 
@@ -3025,7 +3025,7 @@ textarea.input {
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--ink-400);
+  color: var(--ink-600);
   margin: 0 2px 10px;
 }
 
@@ -3076,7 +3076,7 @@ button.set-row:active {
 }
 .set-row-hint {
   font-size: 12px;
-  color: var(--ink-500);
+  color: var(--ink-600);
   line-height: 1.4;
   margin-top: 2px;
 }
@@ -3405,7 +3405,7 @@ button.set-row:active {
   color: var(--ink-900);
   line-height: 1.15;
 }
-.today-card-sub { font-size: 12px; color: var(--ink-500); font-weight: 500; }
+.today-card-sub { font-size: 12px; color: var(--ink-600); font-weight: 500; }
 .today-live {
   font-size: 10px;
   font-weight: 800;
@@ -4347,7 +4347,7 @@ button.set-row:active {
   margin-top: 1px;
   font-size: 11.5px;
   font-weight: 500;
-  color: var(--ink-500);
+  color: var(--ink-600);
 }
 
 /* ---- Role switch tiles ---- */
@@ -5601,7 +5601,7 @@ button.set-row:active {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--ink-500);
+  color: var(--ink-600);
 }
 .notif-section-label:first-child {
   padding-top: 14px;
@@ -5647,6 +5647,33 @@ button.set-row:active {
   cursor: pointer;
   transform: translateX(var(--notif-swipe-x, 0px));
   touch-action: pan-y;
+}
+.notif-row-open-hit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  z-index: 0;
+  cursor: pointer;
+}
+.notif-row-open-hit:focus-visible {
+  outline: 2px solid var(--brand-600);
+  outline-offset: -2px;
+}
+.notif-row > :not(.notif-row-open-hit) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.notif-row button:not(.notif-row-open-hit),
+.notif-row a {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
 }
 /* Highest-urgency notifications (e.g. "it's your turn" — a customer's queue
    spot about to expire) get a distinct tinted treatment via this class,
@@ -5737,7 +5764,7 @@ button.set-row:active {
 }
 .notif-row-time {
   font-size: 11.5px;
-  color: var(--ink-400);
+  color: var(--ink-600);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -5903,7 +5930,7 @@ button.set-row:active {
 .notif-amount-label {
   font-size: 11px;
   font-weight: 500;
-  color: var(--ink-500);
+  color: var(--ink-600);
 }
 .notif-amount-value {
   font-weight: 700;
@@ -8526,7 +8553,7 @@ button.set-row:active {
 }
 .explore-chip-row .hscroll { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .explore-sort-row { display: flex; align-items: center; gap: 10px; padding-top: 10px; padding-bottom: 10px; }
-.explore-sort-label { font-size: 12.5px; font-weight: 700; color: var(--ink-500); text-transform: uppercase; letter-spacing: .5px; flex-shrink: 0; }
+.explore-sort-label { font-size: 12.5px; font-weight: 700; color: var(--ink-600); text-transform: uppercase; letter-spacing: .5px; flex-shrink: 0; }
 .explore-sort-row .row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .explore-sort-row .row::-webkit-scrollbar { display: none; }
 
@@ -9821,7 +9848,7 @@ button.set-row:active {
   border: 0;
   border-bottom: 2.5px solid transparent;
   background: transparent;
-  color: var(--ink-500);
+  color: var(--ink-600);
   cursor: pointer;
 }
 .pf-tab.active {

@@ -8,7 +8,7 @@
 
 **STRYT** is a hyperlocal community marketplace and live storefront app designed to connect neighbors, customers, local businesses, and independent service providers. Warm, trustworthy, fast, and decidedly non-corporate, STRYT acts as the digital heartbeat of your street.
 
-> **Documentation:** All project docs are in [`archive/docs/`](./archive/docs/README.md). Launch checklist: [`archive/docs/launch/LAUNCH_REPORT.md`](./archive/docs/launch/LAUNCH_REPORT.md).
+> **Documentation:** All project docs live under [`archive/docs/`](./archive/docs/README.md) — start at the [Product Screen Atlas](./archive/docs/product/PRODUCT_SCREEN_ATLAS.md), [Architecture](./archive/docs/engineering/ARCHITECTURE.md), or [Play Closed-Test Checklist](./archive/docs/launch/PLAY_CLOSED_TEST_TODAY.md).
 
 ---
 

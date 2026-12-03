@@ -35,7 +35,7 @@ const ROWS: Row[] = [
   { flow: "1.4", who: "customer1", route: "/categories" },
   { flow: "1.4", who: "customer1", route: "/category/c-beauty-salon" },
   { flow: "1.4", who: "guest", route: "/category/c-beauty-salon" },
-  { flow: "1.5", who: "customer1", route: "/place/new" },
+  { flow: "1.5", who: "customer1", route: "/place/new", lands: "/home" },
   // Domain 2 — booking
   { flow: "2.1", who: "customer1", route: B },
   { flow: "2.1", who: "customer1", route: P },
@@ -54,8 +54,8 @@ const ROWS: Row[] = [
   { flow: "4.2", who: "owner1", route: `${B}/manage/requests` },
   { flow: "4.2", who: "provider1", route: `${P}/manage/find-work` },
   { flow: "4.3", who: "customer1", route: "/agreements" },
-  // Domain 5 — delivery (deferred to v1.1 by D2: routes must stay hidden)
-  { flow: "5.1", who: "owner1", route: `${B}/manage/deliveries`, lands: `${B}/manage` },
+  // Domain 5 — delivery (enabled for Line-1; non-riders on /delivery still bounce to /home)
+  { flow: "5.1", who: "owner1", route: `${B}/manage/deliveries` },
   { flow: "5.2", who: "customer1", route: "/delivery", lands: "/home" },
   // Domain 6 — chat
   { flow: "6.1", who: "customer1", route: "/chats" },

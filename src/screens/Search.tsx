@@ -31,7 +31,7 @@ export default function Search() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(() => params.get("q") ?? "");
-  const [debounced, setDebounced] = useState("");
+  const [debounced, setDebounced] = useState(() => (params.get("q") ?? "").trim());
 
   // Keep ?q= in step with what's typed, so a search can be shared, bookmarked and restored by back/forward (S6).
   useEffect(() => {

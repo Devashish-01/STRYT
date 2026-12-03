@@ -41,7 +41,9 @@ export default function BulkOrderSheet({
   const statusKind: "NO_DEPOSIT" | "PENDING_CONFIRM" | "PAID" =
     !deal.depositAmount ? "NO_DEPOSIT" : status === "PAID" ? "PAID" : "PENDING_CONFIRM";
 
-  const [view, setView] = useState<"STATUS" | "PLEDGE" | "DEPOSIT">(showStatus ? "STATUS" : "PLEDGE");
+  const [view, setView] = useState<"STATUS" | "PLEDGE" | "DEPOSIT">(
+    showStatus ? "STATUS" : alreadyPledged && needsDeposit ? "DEPOSIT" : "PLEDGE"
+  );
   const [qty, setQty] = useState(deal.myPledgeQuantity ?? 1);
   const [notes, setNotes] = useState("");
   const [address, setAddress] = useState("");
@@ -185,6 +187,7 @@ export default function BulkOrderSheet({
 
   return (
     <div
+      className="overlay"
       style={{ position: "fixed", inset: 0, zIndex: 1200, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "flex-end", animation: "fadeIn .2s" }}
       onClick={onClose}
     >

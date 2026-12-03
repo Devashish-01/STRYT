@@ -8,11 +8,11 @@ import { expect } from "./staging";
  */
 export async function bookSlot(page: Page, opts: { target: string; item: string; dayOffset: number; time: string; note: string }) {
   await page.goto(opts.target);
-  await page.getByRole("button", { name: "Book Appointment", exact: true }).click();
+  await page.getByRole("button", { name: /Book Appointment/ }).first().click();
   await page.getByRole("button", { name: new RegExp(`^${escapeRe(opts.item)} ₹`) }).click();
   await pickDay(page, opts.dayOffset);
   await page.getByRole("button", { name: new RegExp(`^${escapeRe(opts.time)}\\b`) }).click();
-  await page.getByPlaceholder(/Describe your requirement/).fill(opts.note);
+  await page.getByPlaceholder(/Describe your requirement|Stylist preference/i).fill(opts.note);
   await page.getByRole("button", { name: new RegExp(`^Confirm Booking · ${escapeRe(opts.time)}`) }).click();
 }
 

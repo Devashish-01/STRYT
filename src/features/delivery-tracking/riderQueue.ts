@@ -34,6 +34,9 @@ async function runRiderAction(a: QueuedAction): Promise<void> {
       return;
     case "cash":
       await deliveryService.collectCash(a.subject);
+      if (a.args.handoffVerified === true) {
+        await deliveryService.updateStatus(a.subject, "DONE");
+      }
       return;
     default:
       throw new Error(`UNKNOWN_ACTION:${a.kind}`);

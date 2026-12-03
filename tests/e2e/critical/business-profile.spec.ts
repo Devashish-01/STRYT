@@ -38,11 +38,11 @@ test("owner can manage the business profile and preview the storefront safely", 
 
   await owner.getByRole("button", { name: "Preview as customer", exact: true }).click();
   await expect(owner).toHaveURL(`${profilePath}/preview`);
-  await expect(owner.getByText("Customer preview", { exact: true })).toBeVisible();
+  await expect(owner.getByText("Customer preview", { exact: true }).first()).toBeVisible();
   await expectStorefront(owner);
   await expect(editProfile).toHaveCount(0);
   await expect(settings).toHaveCount(0);
-  await expect(owner.getByRole("button", { name: "Book Appointment", exact: true })).toBeDisabled();
+  await expect(owner.getByRole("button", { name: "Join queue", exact: true })).toBeDisabled();
 
   const sections = owner.getByRole("tablist", { name: "Storefront sections" });
   await sections.getByRole("tab", { name: "About", exact: true }).click();
@@ -65,7 +65,7 @@ test("customers can book from the public storefront", async ({ customer }) => {
   await expect(customer.getByRole("button", { name: "Directions", exact: true })).toBeEnabled();
   await expect(customer.getByRole("button", { name: "Edit profile", exact: true })).toHaveCount(0);
   await expect(customer.getByRole("button", { name: "Profile settings", exact: true })).toHaveCount(0);
-  await customer.getByRole("button", { name: "Book Appointment", exact: true }).click();
+  await customer.getByRole("button", { name: /Book Appointment/ }).first().click();
   await expect(customer.getByRole("button", { name: /^Test Haircut ₹/ })).toBeVisible();
 });
 

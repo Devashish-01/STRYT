@@ -1,6 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("leaflet", () => ({
+  default: {
+    Map: { prototype: { _onZoomTransitionEnd: vi.fn() } },
+    Icon: { Default: { prototype: {}, mergeOptions: vi.fn() } },
+    divIcon: vi.fn(),
+  },
+}));
 
 import { resolveDeliveryRouteEndpoints } from "@/lib/geo/deliveryRoute";
+import { escapeHtml } from "@/lib/leafletIcon";
 
 describe("resolveDeliveryRouteEndpoints", () => {
   const store = { storeLat: 18.518, storeLng: 73.934 };
@@ -58,5 +67,13 @@ describe("resolveDeliveryRouteEndpoints", () => {
     expect(res.origin).toEqual({ lat: 18.519, lng: 73.937 });
     expect(res.destination).toEqual({ lat: 18.522, lng: 73.941 });
     expect(res.previewLeg).toBeNull();
+  });
+});
+
+describe("escapeHtml for Leaflet marker labels", () => {
+  it("neutralizes HTML tags and quote attributes", () => {
+    expect(escapeHtml(`<img src=x onerror="alert('xss')">&copy;`)).toBe(
+      "&lt;img src=x onerror=&quot;alert(&#39;xss&#39;)&quot;&gt;&amp;copy;"
+    );
   });
 });

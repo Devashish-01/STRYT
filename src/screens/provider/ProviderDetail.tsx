@@ -154,13 +154,21 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
   const visibleStories = useMemo(
     () =>
       (storiesData ?? []).filter(
-        (story) => view === "public" || (!story.hiddenAt && story.visibility !== "close_friends")
+        (story) => view === "owner" || (!story.hiddenAt && (view !== "preview" || story.visibility !== "close_friends"))
       ),
     [storiesData, view]
   );
   const { liveStories, highlights } = useMemo(
     () => splitLiveAndHighlightedStories(visibleStories),
     [visibleStories]
+  );
+  const visibleProvPosts = useMemo(
+    () => (provPosts ?? []).filter((post) => view === "owner" || !post.hiddenAt),
+    [provPosts, view]
+  );
+  const visibleReviews = useMemo(
+    () => (reviews ?? []).filter((rv) => view === "owner" || !rv.hiddenAt),
+    [reviews, view]
   );
 
   const { data: myAppointments, refetch: refetchMyAppointments } = useQuery(
@@ -284,7 +292,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
           a.targetType === "PROVIDER" &&
           a.status !== "CANCELLED" &&
           a.status !== "REJECTED" &&
-          (a.paymentStatus ?? "UNPAID") === "UNPAID"
+          ((a.paymentStatus ?? "UNPAID") === "UNPAID" || a.paymentStatus === "REJECTED")
       ) ?? null
     : null;
   const vouchList = vouches ?? [];
@@ -511,9 +519,9 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
   const stats = buildProviderStats(p, t);
   const tabItems: ProfileTabItem<ProviderTabKey>[] = [
     { key: "about", label: t("tab_about"), icon: <Info size={16} /> },
-    { key: "posts", label: t("prof_ig_posts"), icon: <MessageCircle size={16} />, count: (provPosts ?? []).length },
+    { key: "posts", label: t("prof_ig_posts"), icon: <MessageCircle size={16} />, count: visibleProvPosts.length },
     { key: "portfolio", label: t("pon_step_portfolio"), icon: <Camera size={16} />, count: portfolio.length },
-    { key: "reviews", label: t("tab_reviews"), icon: <Award size={16} />, count: (reviews ?? []).length },
+    { key: "reviews", label: t("tab_reviews"), icon: <Award size={16} />, count: visibleReviews.length },
   ];
 
   const headerProps = {
@@ -572,7 +580,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
 
   const renderTabBody = () => {
     if (tab === "posts") {
-      const hasPostsOrStories = (provPosts ?? []).length + liveStories.length + highlights.length > 0;
+      const hasPostsOrStories = visibleProvPosts.length + liveStories.length + highlights.length > 0;
       return (
         <>
           {isOwner && !preview && hasPostsOrStories && (
@@ -586,7 +594,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
             </div>
           )}
           <ProfilePostsGrid
-            posts={provPosts ?? []}
+            posts={visibleProvPosts}
             activeStories={liveStories}
             highlights={highlights}
             loading={false}
@@ -659,15 +667,15 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
               <Star size={16} /> {t("write_review")}
             </button>
           )}
-          {(reviews ?? []).length === 0 && (
+          {visibleReviews.length === 0 && (
             <EmptyState emoji="⭐" title={t("no_reviews_yet")} text={isGuest ? t("no_one_reviewed_provider") : t("be_first_review")} />
           )}
-          {(reviews ?? []).length > 0 && (
+          {visibleReviews.length > 0 && (
             <div className="card" style={{ padding: "12px 16px" }}>
-              <RatingBars ratings={(reviews ?? []).map((rv) => rv.rating)} />
+              <RatingBars ratings={visibleReviews.map((rv) => rv.rating)} />
             </div>
           )}
-          {(reviews ?? []).map((rv) => (
+          {visibleReviews.map((rv) => (
             <div key={rv.id} className="card row gap-12" style={{ alignItems: "flex-start", padding: "14px 14px" }}>
               <SafeImg src={rv.raterAvatar} variant="avatar" className="avatar" style={{ width: 40, height: 40, flexShrink: 0 }} />
               <div className="grow">
@@ -723,18 +731,21 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
           );
         })()}
 
-        {p.skills.length > 0 && (
-          <div>
-            <div className="semi small" style={{ marginBottom: 8 }}>{t("services_skills_label")}</div>
-            <div className="row wrap gap-8">
-              {p.skills.map((s) => (
-                <span key={s} className="row gap-6 badge badge-green" style={{ padding: "7px 12px" }}>
-                  <CheckCircle2 size={13} /> {s}
-                </span>
-              ))}
+        {(() => {
+          const skills = Array.isArray(p.skills) ? p.skills : [];
+          return skills.length > 0 ? (
+            <div>
+              <div className="semi small" style={{ marginBottom: 8 }}>{t("services_skills_label")}</div>
+              <div className="row wrap gap-8">
+                {skills.map((s) => (
+                  <span key={s} className="row gap-6 badge badge-green" style={{ padding: "7px 12px" }}>
+                    <CheckCircle2 size={13} /> {s}
+                  </span>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          ) : null;
+        })()}
 
         {(p.catalog ?? []).length > 0 && (
           <div>
@@ -832,7 +843,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
           <div className="row gap-10 small center-v">
             <Clock size={16} color="var(--green-500)" style={{ flexShrink: 0 }} />
             <div>
-              <div className="tiny semi muted" style={{ fontSize: 11, color: "var(--ink-500)" }}>{t("working_availability_timing")}</div>
+              <div className="tiny semi muted" style={{ fontSize: 11, color: "var(--ink-600)" }}>{t("working_availability_timing")}</div>
               <div className="semi" style={{ color: "var(--ink-900)" }}>{p.availabilityNote ? formatHoursForDisplay(p.availabilityNote) : t("available_on_request")}</div>
             </div>
           </div>
@@ -1087,6 +1098,10 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
           outOfRange={outOfRange}
           vocabulary={bizTheme.vocabulary}
           targetPackageKey={bizThemeKey}
+          onBooked={() => {
+            refetch();
+            refetchMyAppointments();
+          }}
           onClose={() => setScheduling(false)}
         />
       )}

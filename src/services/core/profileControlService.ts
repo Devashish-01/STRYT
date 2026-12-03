@@ -19,6 +19,7 @@ export interface DeletionRequest {
   userId: string;
   targetType: ProfileTarget;
   targetId: string | null;
+  targetName?: string;
   // Nullable in the column; the app type said otherwise and an `any` kept the two from meeting.
   reason: string | null;
   status: "PENDING" | "REVIEWING" | "APPROVED" | "COMPLETED" | "REJECTED";
@@ -190,11 +191,29 @@ export const profileControlService = {
 
     throwIfError(error);
 
-    return (data || []).map((r) => ({
+    const rows = data || [];
+    const bizIds = [...new Set(rows.filter((r) => r.target_type === "BUSINESS" && r.target_id).map((r) => r.target_id as string))];
+    const provIds = [...new Set(rows.filter((r) => r.target_type === "PROVIDER" && r.target_id).map((r) => r.target_id as string))];
+
+    const [bizRes, provRes] = await Promise.all([
+      bizIds.length > 0 ? sb.from("businesses").select("id, name").in("id", bizIds) : Promise.resolve({ data: [] as { id: string; name: string }[] }),
+      provIds.length > 0 ? sb.from("providers").select("id, display_name").in("id", provIds) : Promise.resolve({ data: [] as { id: string; display_name: string }[] }),
+    ]);
+
+    const bizNames = new Map((bizRes.data ?? []).map((b) => [b.id, b.name]));
+    const provNames = new Map((provRes.data ?? []).map((p) => [p.id, p.display_name]));
+
+    return rows.map((r) => ({
       id: r.id,
       userId: r.user_id,
       targetType: r.target_type as ProfileTarget,
       targetId: r.target_id,
+      targetName:
+        r.target_type === "BUSINESS" && r.target_id
+          ? bizNames.get(r.target_id)
+          : r.target_type === "PROVIDER" && r.target_id
+          ? provNames.get(r.target_id)
+          : undefined,
       reason: r.reason,
       status: r.status as DeletionRequest["status"],
       createdAt: r.created_at,
@@ -280,7 +299,7 @@ export const profileControlService = {
       { key: "reviewsWritten", table: "ratings", match: `rater_user_id.eq.${uid}` },
       { key: "communityPosts", table: "community_posts", match: `author_user_id.eq.${uid}` },
       { key: "communityComments", table: "post_comments", match: `author_user_id.eq.${uid}` },
-      { key: "emergencyContacts", table: "emergency_contacts", match: `user_id.eq.${uid}` },
+      { key: "emergencyContacts", table: "emergency_contacts", match: `owner_user_id.eq.${uid}` },
       { key: "customPayments", table: "custom_payments", match: `payer_user_id.eq.${uid}` },
       { key: "reportsFiled", table: "reports", match: `reporter_user_id.eq.${uid}` },
       { key: "bugReports", table: "bug_reports", match: `user_id.eq.${uid}` },

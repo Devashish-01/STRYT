@@ -27,7 +27,7 @@ The test does **not** start merely because an email list exists or the AAB is up
 
 ## 2. Check the three reviewer accounts and prepare a delivery
 
-Use [App access — exact reviewer instructions](archive/docs/launch/play-console/APP_ACCESS.md) as the source for the Play form. These are **demo** accounts, but anyone with their fixed codes can enter them while the test numbers remain enabled.
+Use [App access — exact reviewer instructions](./play-console/APP_ACCESS.md) as the source for the Play form. These are **demo** accounts, but anyone with their fixed codes can enter them while the test numbers remain enabled.
 
 | Role | Phone | Fixed test code | What it must show |
 |---|---|---|---|
@@ -44,7 +44,7 @@ Use [App access — exact reviewer instructions](archive/docs/launch/play-consol
 
 ## 3. Record the background-location evidence video
 
-The Play declaration names **delivery tracking as one representative feature**. My People stays in the app and is disclosed in App access, the in-app dialog, and the privacy policy. Follow the [one-phone checklist](archive/docs/launch/play-console/DELIVERY_VIDEO_ONE_PHONE_CHECKLIST.md). Use the [two-phone checklist](archive/docs/launch/play-console/DELIVERY_VIDEO_TWO_PHONE_CHECKLIST.md) if the Chrome owner view does not work.
+The Play declaration names **delivery tracking as one representative feature**. My People stays in the app and is disclosed in App access, the in-app dialog, and the privacy policy. Follow the [one-phone checklist](./play-console/DELIVERY_VIDEO_ONE_PHONE_CHECKLIST.md). Use the [two-phone checklist](./play-console/DELIVERY_VIDEO_TWO_PHONE_CHECKLIST.md) if the Chrome owner view does not work.
 
 - [ ] Reset the installed STRYT app's location permission to **Don't allow** so both the disclosure and Android prompt can be seen. Hide personal notifications. Start screen recording in portrait orientation.
 - [ ] Show Suresh opening the assigned order and tapping **Picked up from shop → Start delivery**.
@@ -62,16 +62,16 @@ In Play Console, use the **Dashboard** to find every item marked incomplete unde
 
 ### Store listing and assets
 
-- [ ] **Grow → Store presence → Main store listing:** title `STRYT`; copy short and full description from [current listing text](archive/playstore-assets/metadata/APP_TITLE_AND_DESCRIPTIONS_EN.txt). Choose the appropriate app category, contact email `support@stryt.in`, website `https://stryt.in`, and privacy URL `https://stryt.in/legal/privacy-policy` where requested.
-- [ ] Upload the [512 px icon](archive/playstore-assets/graphics/icon-512.png), [feature graphic](archive/playstore-assets/graphics/feature-graphic-1024x500.png), and phone screenshots from [screenshots folder](archive/playstore-assets/graphics/screenshots). Preview the listing and save. If Console asks for further assets or translations, follow its validation messages.
+- [ ] **Grow → Store presence → Main store listing:** title `STRYT`; copy short and full description from [current listing text](../../playstore-assets/metadata/APP_TITLE_AND_DESCRIPTIONS_EN.txt). Choose the appropriate app category, contact email `support@stryt.in`, website `https://stryt.in`, and privacy URL `https://stryt.in/legal/privacy-policy` where requested.
+- [ ] Upload the [512 px icon](../../playstore-assets/graphics/icon-512.png), [feature graphic](../../playstore-assets/graphics/feature-graphic-1024x500.png), and phone screenshots from [screenshots folder](../../playstore-assets/graphics/screenshots). Preview the listing and save. If Console asks for further assets or translations, follow its validation messages.
 
 ### App content and declarations
 
 - [ ] **Privacy policy:** `https://stryt.in/legal/privacy-policy`. **Account deletion URL:** `https://stryt.in/legal/account-deletion`. Open both publicly and check they load. The in-app route is **Account → Delete account**.
-- [ ] **App access:** choose **All or some functionality is restricted**. Add the **four** instruction sets and fixed phone/code pairs from [APP_ACCESS.md](archive/docs/launch/play-console/APP_ACCESS.md): customer, shop owner, delivery partner, and My People. Reviewer sign-in is **phone + fixed code**, with no SMS. Save.
+- [ ] **App access:** choose **All or some functionality is restricted**. Add the **four** instruction sets and fixed phone/code pairs from [APP_ACCESS.md](./play-console/APP_ACCESS.md): customer, shop owner, delivery partner, and My People. Reviewer sign-in is **phone + fixed code**, with no SMS. Save.
 - [ ] **Ads:** answer **No** if the shipped app still has no ads. **Target audience:** select **18 and over**, matching the current dossier. Complete **content rating** honestly: users can interact, and location sharing exists. Finish any **news, government, financial-features, and other declarations** displayed by your Console; use the app's real behavior, not an old answer sheet.
-- [ ] **Data safety:** go field by field using [DATA_SAFETY.md](archive/docs/launch/play-console/DATA_SAFETY.md), including location, contact details, messages, orders, search history, crash data, device IDs, and deletion. Save and verify the summary matches the app and public policy. The old master dossier has an incomplete table; use the dedicated Data safety file.
-- [ ] **Sensitive permissions → Background location access:** answer **Yes** and paste **only the delivery description** from [BACKGROUND_LOCATION_DECLARATION.md §1](archive/docs/launch/play-console/BACKGROUND_LOCATION_DECLARATION.md). Paste the unlisted video URL. If the Console separately asks for a **foreground service location** declaration, use that file's foreground-service text, which mentions both delivery and My People. Save.
+- [ ] **Data safety:** go field by field using [DATA_SAFETY.md](./play-console/DATA_SAFETY.md), including location, contact details, messages, orders, search history, crash data, device IDs, and deletion. Save and verify the summary matches the app and public policy. The old master dossier has an incomplete table; use the dedicated Data safety file.
+- [ ] **Sensitive permissions → Background location access:** answer **Yes** and paste **only the delivery description** from [BACKGROUND_LOCATION_DECLARATION.md §1](./play-console/BACKGROUND_LOCATION_DECLARATION.md). Paste the unlisted video URL. If the Console separately asks for a **foreground service location** declaration, use that file's foreground-service text, which mentions both delivery and My People. Save.
 - [ ] Open Play Console's app-setup checklist again. Resolve any other required form before submitting. Some items are shown only after the AAB has been uploaded.
 
 ## 5. Create and submit the closed-testing release
@@ -89,7 +89,7 @@ The **App signing key certificate** is different from the upload key. Use the **
 
 - [ ] In Play Console, open **App integrity → App signing** (sometimes under **Test and release → Setup**). Copy the **App signing key certificate SHA-1 and SHA-256**.
 - [ ] In **Firebase project `zetax-52843` → Project settings → General → Your apps → Android app `in.stryt.app`**, add both fingerprints. Firebase phone auth uses SHA-256 for Play Integrity and SHA-1 for its reCAPTCHA fallback. See [Firebase phone-auth setup](https://firebase.google.com/docs/auth/android/phone-auth).
-- [ ] Download the refreshed **`google-services.json`**. Update GitHub Actions secret **`GOOGLE_SERVICES_JSON_BASE64`** using the correct base64 content, without pasting the JSON or secret into chat, an issue, or a commit. The repo's [signing runbook](archive/docs/launch/KEYSTORE_ROTATION.md) calls for a rebuild after this update. Ask me to help with the rebuild and verify the new AAB if you want; the current downloaded AAB does not change when a secret changes.
+- [ ] Download the refreshed **`google-services.json`**. Update GitHub Actions secret **`GOOGLE_SERVICES_JSON_BASE64`** using the correct base64 content, without pasting the JSON or secret into chat, an issue, or a commit. The repo's [signing runbook](./KEYSTORE_ROTATION.md) calls for a rebuild after this update. Ask me to help with the rebuild and verify the new AAB if you want; the current downloaded AAB does not change when a secret changes.
 - [ ] Before inviting everyone to install, install the **Play-distributed** build on your own phone and test a fresh phone sign-in and the three fixed reviewer accounts. If sign-in fails, stop the tester invitation and fix the Play signing/Firebase setup. If a rebuilt AAB is needed, its version code must be higher than the highest code already uploaded on any track, and it must be uploaded as a new closed-test release.
 
 ## 7. When Google publishes the closed-test release

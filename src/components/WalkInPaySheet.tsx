@@ -32,8 +32,13 @@ export function WalkInPaySheet({ targetId, businessName, businessUpiId, catalog,
   const [claiming, setClaiming] = useState(false);
 
   function add(itemId: string, delta: number) {
+    const item = catalog.find((c) => c.id === itemId);
+    const maxQty =
+      item?.inventoryType === "FINITE" && typeof item.quantity === "number"
+        ? Math.max(0, item.quantity)
+        : Infinity;
     setCart((c) => {
-      const next = Math.max(0, (c[itemId] ?? 0) + delta);
+      const next = Math.min(maxQty, Math.max(0, (c[itemId] ?? 0) + delta));
       const copy = { ...c };
       if (next === 0) delete copy[itemId];
       else copy[itemId] = next;
@@ -77,6 +82,7 @@ export function WalkInPaySheet({ targetId, businessName, businessUpiId, catalog,
 
   return (
     <div
+      className="overlay"
       style={{ position: "fixed", inset: 0, zIndex: 1200, background: "rgba(0,0,0,0.55)", display: "flex", alignItems: "flex-end", animation: "fadeIn .2s" }}
       onClick={onClose}
     >
@@ -98,6 +104,10 @@ export function WalkInPaySheet({ targetId, businessName, businessUpiId, catalog,
           <label className="tiny semi muted">What are you paying for?</label>
           {availableItems.map((item) => {
             const qty = cart[item.id] ?? 0;
+            const atMax =
+              item.inventoryType === "FINITE" &&
+              typeof item.quantity === "number" &&
+              qty >= item.quantity;
             return (
               <div key={item.id} className="card row gap-10 center-v" style={{ padding: 10 }}>
                 <SafeImg src={item.image} variant="photo" style={{ width: 36, height: 36, borderRadius: 8 }} />
@@ -108,7 +118,7 @@ export function WalkInPaySheet({ targetId, businessName, businessUpiId, catalog,
                 <div className="row center-v" style={{ background: "var(--ink-50)", borderRadius: 10 }}>
                   <button style={{ padding: "6px 10px", color: qty === 0 ? "var(--ink-300)" : "var(--brand-700)" }} disabled={qty === 0} onClick={() => add(item.id, -1)} aria-label="Fewer"><Minus size={13} /></button>
                   <span className="bold small" style={{ minWidth: 18, textAlign: "center" }}>{qty}</span>
-                  <button style={{ padding: "6px 10px", color: "var(--brand-700)" }} onClick={() => add(item.id, 1)} aria-label="More"><Plus size={13} /></button>
+                  <button style={{ padding: "6px 10px", color: atMax ? "var(--ink-300)" : "var(--brand-700)" }} disabled={atMax} onClick={() => add(item.id, 1)} aria-label="More"><Plus size={13} /></button>
                 </div>
               </div>
             );

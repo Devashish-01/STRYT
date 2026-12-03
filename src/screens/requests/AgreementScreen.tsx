@@ -706,10 +706,13 @@ export default function AgreementScreen() {
             className="row gap-12"
             style={{ width: "100%", textAlign: "left", cursor: "pointer" }}
             onClick={() => {
-              const targetId = isRequester ? agreement.responderUserId : agreement.requesterUserId;
+              const targetId = isRequester ? (agreement.responderEntityId || agreement.responderUserId) : agreement.requesterUserId;
+              const targetKind = isRequester
+                ? (agreement.responderType === "business" ? "BUSINESS" : agreement.responderType === "provider" ? "PROVIDER" : "USER")
+                : "USER";
               const targetName = isRequester ? agreement.responderName : agreement.requesterName;
               const targetAvatar = isRequester ? agreement.responderAvatar : agreement.requesterAvatar;
-              openProfile(targetId, "USER", { name: targetName, avatar: targetAvatar });
+              openProfile(targetId, targetKind, { name: targetName, avatar: targetAvatar });
             }}
           >
             <SafeImg
@@ -743,13 +746,21 @@ export default function AgreementScreen() {
                 return;
               }
               try {
-                const conv = await chatService.getOrCreate(targetUserId, {
-                  type: (agreement.responderType === "business" ? "business" : "user") as any,
-                  id: targetUserId,
-                  name: otherName,
-                  avatar: isRequester ? agreement.responderAvatar : agreement.requesterAvatar,
-                  ownerUserId: targetUserId,
-                });
+                const subjectKind = agreement.responderType === "business"
+                  ? ("business" as const)
+                  : agreement.responderType === "provider"
+                  ? ("provider" as const)
+                  : undefined;
+                const subject = subjectKind && agreement.responderEntityId
+                  ? {
+                      type: subjectKind,
+                      id: agreement.responderEntityId,
+                      name: agreement.responderName,
+                      avatar: agreement.responderAvatar,
+                      ownerUserId: agreement.responderUserId,
+                    }
+                  : undefined;
+                const conv = await chatService.getOrCreate(targetUserId, subject, { fromSeller: !isRequester });
                 nav(`/chat/${conv.id}`);
               } catch {
                 showToast("Could not open chat");

@@ -142,7 +142,16 @@ export default function BulkDealDetail() {
   // is contacting a customer, not the other way round.
   async function messagePledger(p: BulkDealPledge) {
     try {
-      const conv = await chatService.getOrCreate(p.userId);
+      const subject = deal?.businessId && deal?.ownerUserId
+        ? {
+            type: "business" as const,
+            id: deal.businessId,
+            name: deal.businessName || deal.title,
+            avatar: deal.businessCover || deal.image || "",
+            ownerUserId: deal.ownerUserId,
+          }
+        : undefined;
+      const conv = await chatService.getOrCreate(p.userId, subject, { fromSeller: true });
       nav(`/chat/${conv.id}`);
     } catch (e) {
       showToast(errorMessage(e, "Couldn't open chat. Try again."));

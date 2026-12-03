@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapRadiusBounds } from "./mapRadiusBounds";
+import { isValidLatLng, mapRadiusBounds } from "./mapRadiusBounds";
 import { WORLD_RADIUS_KM } from "@/utils/constants";
 
 describe("mapRadiusBounds", () => {
@@ -16,6 +16,18 @@ describe("mapRadiusBounds", () => {
 
   it("clamps large custom radii near a pole", () => {
     const [[, south], [, north]] = mapRadiusBounds(84, 0, 2000) as [[number, number], [number, number]];
+    expect(south).toBeGreaterThanOrEqual(-85);
+    expect(north).toBeLessThanOrEqual(85);
+  });
+
+  it("validates finite lat/lng bounds and falls back when non-finite coords are passed", () => {
+    expect(isValidLatLng(18.52, 73.85)).toBe(true);
+    expect(isValidLatLng(NaN, 73.85)).toBe(false);
+    expect(isValidLatLng(91, 0)).toBe(false);
+    expect(isValidLatLng(0, 181)).toBe(false);
+
+    const [[west, south], [east, north]] = mapRadiusBounds(NaN, Infinity, NaN) as [[number, number], [number, number]];
+    expect([west, south, east, north].every(Number.isFinite)).toBe(true);
     expect(south).toBeGreaterThanOrEqual(-85);
     expect(north).toBeLessThanOrEqual(85);
   });

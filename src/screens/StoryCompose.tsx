@@ -64,21 +64,26 @@ export default function StoryCompose() {
   const { t, tf } = useI18n();
   const { user, area, showToast, activeContext } = useApp();
 
-  const { data: activeBiz } = useQuery(
-    () => (activeContext.type === "business" && activeContext.id ? businessService.get(activeContext.id) : Promise.resolve(null)),
-    [activeContext.id, activeContext.type],
-    activeContext.type === "business" && activeContext.id ? `business:${activeContext.id}` : undefined,
+  const passedCtx = readSellerContext(loc.state);
+  const targetBizId = passedCtx?.type === "business" ? passedCtx.id : activeContext.type === "business" ? activeContext.id : null;
+  const targetProvId = passedCtx?.type === "provider" ? passedCtx.id : activeContext.type === "provider" ? activeContext.id : null;
+
+  const { data: activeBiz, loading: bizLoading } = useQuery(
+    () => (targetBizId ? businessService.get(targetBizId) : Promise.resolve(null)),
+    [targetBizId],
+    targetBizId ? `business:${targetBizId}` : undefined,
   );
-  const { data: activeProv } = useQuery(
-    () => (activeContext.type === "provider" && activeContext.id ? providerService.get(activeContext.id) : Promise.resolve(null)),
-    [activeContext.id, activeContext.type],
-    activeContext.type === "provider" && activeContext.id ? `provider:${activeContext.id}` : undefined,
+  const { data: activeProv, loading: provLoading } = useQuery(
+    () => (targetProvId ? providerService.get(targetProvId) : Promise.resolve(null)),
+    [targetProvId],
+    targetProvId ? `provider:${targetProvId}` : undefined,
   );
 
-  const passedCtx = readSellerContext(loc.state);
   const sellerCtx: SellerContext | null = passedCtx || (
     activeContext.type === "business" && activeBiz ? { type: "business" as const, id: activeBiz.id, name: activeBiz.name, avatar: activeBiz.coverImage }
     : activeContext.type === "provider" && activeProv ? { type: "provider" as const, id: activeProv.id, name: activeProv.displayName, avatar: activeProv.avatar }
+    : targetBizId ? { type: "business" as const, id: targetBizId, name: activeContext.name || "Business" }
+    : targetProvId ? { type: "provider" as const, id: targetProvId, name: activeContext.name || "Provider" }
     : null
   );
 
@@ -223,6 +228,10 @@ export default function StoryCompose() {
 
   async function post() {
     if (!hasContent || posting) return;
+    if ((targetBizId && bizLoading && !activeBiz) || (targetProvId && provLoading && !activeProv)) {
+      showToast(t("loading") || "Loading shop profile…");
+      return;
+    }
     setPosting(true);
     const expiresInHrs = clampStoryHours(hours);
     let uploadedUrl = "";

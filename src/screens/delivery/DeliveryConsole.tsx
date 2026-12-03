@@ -342,7 +342,7 @@ export default function DeliveryConsole() {
         if (isNetworkError(e)) return null;
         throw e;
       });
-      if (amount == null) { keepForLater("cash", d.id); return; }
+      if (amount == null) { keepForLater("cash", d.id, { handoffVerified: d.handoffVerified }); return; }
       haptics.success();
       showToast(tf("dlv_cash_collected_toast", { n: Math.round(amount) }));
       // Money in hand and the handoff already confirmed: that was the last step.

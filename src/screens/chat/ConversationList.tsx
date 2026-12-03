@@ -16,7 +16,7 @@ const QrScannerSheet = lazy(() => import("@/components/QrScannerSheet"));
 
 export default function ConversationList() {
   const nav = useNavigate();
-  const { user, activeContext } = useApp();
+  const { user, activeContext, delegatedBusinessIds } = useApp();
   const { options } = useAccountOptions();
   const { t, tf } = useI18n();
   const SCOPE_LABEL: Record<string, string> = {
@@ -74,9 +74,9 @@ export default function ConversationList() {
 
   const scopeKey = `${scope.scope}:${scope.id ?? ""}`;
   const { data: convs, loading } = useQueryWithRealtime(
-    () => chatService.conversations(scope),
+    () => chatService.conversations({ ...scope, teamEntityIds: delegatedBusinessIds }, delegatedBusinessIds),
     "conversations",
-    [scopeKey],
+    [scopeKey, delegatedBusinessIds.join(",")],
     undefined,
     `chat:conversations:${user.id}:${scopeKey}`
   );
@@ -254,7 +254,7 @@ export default function ConversationList() {
                       className="small"
                       style={{
                         marginTop: 2,
-                        color: unread ? "var(--ink-700)" : "var(--ink-500)",
+                        color: unread ? "var(--ink-700)" : "var(--ink-600)",
                         fontWeight: unread ? 600 : 400,
                         overflow: "hidden",
                         textOverflow: "ellipsis",

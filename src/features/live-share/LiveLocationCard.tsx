@@ -2,6 +2,7 @@ import { RASTER_TILES } from "@/lib/mapTiles";
 import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "@/lib/leafletIcon";
 import { config } from "@/config";
 import { emergencyService, type LiveShareView } from "@/services/engagement/emergencyService";
 import { MapPin } from "@/components/Icons";

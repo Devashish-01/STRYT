@@ -32,6 +32,7 @@ import { OrderLines } from "@/components/OrderLines";
 import { OrderPackLines } from "@/components/delivery/OrderPackLines";
 import { OwnerOrderJourney } from "@/components/delivery/OwnerOrderJourney";
 import { amountDue, isAutoOrderNote } from "@/lib/orderLines";
+import { isOrderActivity } from "@/lib/orderLists";
 import { RecordPaymentModal } from "@/components/appointments/RecordPaymentModal";
 import { appointmentStatusBadge } from "@/lib/statusBadges";
 import { haptics } from "@/lib/haptics";
@@ -511,7 +512,11 @@ export default function BusinessAppointments() {
                 className="icon-btn"
                 aria-label={`Message ${ownerVisibleCustomerName(apt)}`}
                 title={t("bapt_message_customer")}
-                onClick={() => messageUser(apt.customerId!)}
+                onClick={() => messageUser(
+                  apt.customerId!,
+                  b ? { type: "business", id: b.id, name: b.name, avatar: b.coverImage, ownerUserId: b.ownerUserId } : undefined,
+                  { fromSeller: true },
+                )}
               >
                 <MessageCircle size={16} color="var(--brand-600)" />
               </button>
@@ -559,7 +564,7 @@ export default function BusinessAppointments() {
           </div>
         )}
 
-        {apt.items && apt.items.length > 0 ? (
+        {isOrderActivity(apt) && apt.items && apt.items.length > 0 ? (
           <OrderPackLines
             lines={apt.items}
             catalog={b?.catalog}
@@ -721,7 +726,7 @@ export default function BusinessAppointments() {
           </button>
         )}
 
-        {apt.status === "ACCEPTED" && !apt.readyAt && (apt.fulfillmentType === "DELIVERY" || (apt.items && apt.items.length > 0) || awaitingIds.has(apt.id)) && (
+        {apt.status === "ACCEPTED" && !apt.readyAt && (isOrderActivity(apt) || awaitingIds.has(apt.id)) && (
           <button className="btn btn-sm btn-block btn-green row gap-6 center" style={{ minHeight: 46, fontSize: 14 }} disabled={packingId === apt.id} onClick={() => markPacked(apt)}>
             <Package size={16} /> {t("dlv_mark_packed") || "Mark Packed & Ready"}
           </button>

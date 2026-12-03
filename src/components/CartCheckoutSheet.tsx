@@ -5,6 +5,7 @@ import { summarizeLines } from "@/lib/orderLines";
 import { CalendarClock, IndianRupee, ChevronRight, Package } from "@/components/Icons";
 import { useI18n } from "@/lib/i18n";
 import { appointmentService } from "@/services";
+import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
 import { useApp } from "@/store";
 import { haptics } from "@/lib/haptics";
 import type { AppointmentRecord, PaymentMethod } from "@/types";
@@ -128,7 +129,13 @@ export default function CartCheckoutSheet({
               </span>
               <div className="grow" style={{ minWidth: 0 }}>
                 <div className="semi small">Book for another time</div>
-                <div className="tiny muted">{onDelivery ? t("cart_book_later_sub") : "Pick a slot — or have it delivered, if the shop offers it"}</div>
+                <div className="tiny muted">
+                  {onDelivery
+                    ? t("cart_book_later_sub")
+                    : DELIVERY_AGENT_ENABLED
+                      ? "Pick a slot — or have it delivered, if the shop offers it"
+                      : "Pick a slot for store pickup or your visit"}
+                </div>
               </div>
               <ChevronRight size={17} color="var(--ink-300)" />
             </button>

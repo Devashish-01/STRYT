@@ -275,7 +275,9 @@ export function StoryViewer({ groups: inputGroups, startGroupIndex, startStoryIn
 
   if (!story || !group) return null;
 
-  const profilePath = isOwn ? "/profile" : story.tapTarget || "";
+  const profilePath = isOwn
+    ? (story.tapTarget || (story.authorType === "business" && story.businessId ? `/business/${story.businessId}` : story.authorType === "provider" && story.providerId ? `/provider/${story.providerId}` : "/profile"))
+    : story.tapTarget || "";
   const ctaLabel = story.authorType === "business" ? t("story_visit_shop") : story.authorType === "provider" ? t("story_visit_profile") : t("story_see_profile");
   const age = storyAge(story.createdAt, fmtAge);
   const left = hoursLeft(story);

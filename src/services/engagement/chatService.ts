@@ -15,10 +15,14 @@ import type { Conversation, Message, ChatSubject, ChatCounterpart } from "@/type
 export function resolveOther(
   c: Conversation,
   uid: string,
-  profile?: { id: string; name: string; avatar: string }
+  profile?: { id: string; name: string; avatar: string },
+  teamEntityIds?: string[],
 ): ChatCounterpart {
   const otherId = c.participantA === uid ? c.participantB : c.participantA;
-  if (c.subjectId && uid !== c.subjectOwnerId) {
+  const isSellerSide =
+    uid === c.subjectOwnerId ||
+    (c.subjectType === "business" && Boolean(c.subjectId && teamEntityIds?.includes(c.subjectId)));
+  if (c.subjectId && !isSellerSide) {
     // I'm the customer → show the listing's identity, and link to the listing.
     const kind = c.subjectType === "provider" ? "provider" : "business";
     return {
@@ -46,11 +50,13 @@ function sortedPair(a: string, b: string): [string, string] {
  *    are the messages a business/provider owner receives from customers.
  * Omit the scope entirely for the unified "everything" view.
  */
-export type ChatScope = { scope: "CUSTOMER" | "BUSINESS" | "PROVIDER"; id?: string };
+export type ChatScope = { scope: "CUSTOMER" | "BUSINESS" | "PROVIDER"; id?: string; teamEntityIds?: string[] };
 
 /** Which inbox a conversation belongs to from the current user's perspective. */
-export function inboxScopeFor(conv: Conversation, uid: string): ChatScope {
-  if (conv.subjectOwnerId === uid && conv.subjectType === "business" && conv.subjectId) {
+export function inboxScopeFor(conv: Conversation, uid: string, teamEntityIds?: string[]): ChatScope {
+  const isDelegatedBiz =
+    conv.subjectType === "business" && Boolean(conv.subjectId && teamEntityIds?.includes(conv.subjectId));
+  if ((conv.subjectOwnerId === uid || isDelegatedBiz) && conv.subjectType === "business" && conv.subjectId) {
     return { scope: "BUSINESS", id: conv.subjectId };
   }
   if (conv.subjectOwnerId === uid && conv.subjectType === "provider" && conv.subjectId) {
@@ -62,19 +68,31 @@ export function inboxScopeFor(conv: Conversation, uid: string): ChatScope {
 /**
  * Push the inbox partition down to Postgres so we transfer only matching rows
  * (or just a count) instead of pulling every conversation and filtering in JS.
- *  - CUSTOMER: I'm not the listing owner — personal chats (no owner) OR chats
- *    whose subject_owner_id isn't me.
- *  - BUSINESS/PROVIDER: chats about a listing I own, of that type (+ id).
+ *  - CUSTOMER: I'm not the listing owner or delegated staff for that business.
+ *  - BUSINESS/PROVIDER: chats about a listing I own (or manage as delegated staff).
  */
 function applyChatScope<T>(q: T, uid: string, scope?: ChatScope): T {
   if (!scope) return q;
   const b = q as any;
+  const teamIds = scope.teamEntityIds ?? [];
   if (scope.scope === "CUSTOMER") {
     // `neq` excludes NULLs in PostgREST, so OR in the null case explicitly.
-    return b.or(`subject_owner_id.is.null,subject_owner_id.neq.${uid}`);
+    let res = b.or(`subject_owner_id.is.null,subject_owner_id.neq.${uid}`);
+    if (teamIds.length > 0) {
+      res = res.or(`subject_id.is.null,subject_id.not.in.(${teamIds.join(",")})`);
+    }
+    return res;
   }
   const wantType = scope.scope === "BUSINESS" ? "business" : "provider";
-  let r = b.eq("subject_owner_id", uid).eq("subject_type", wantType);
+  if (scope.scope === "BUSINESS" && scope.id && teamIds.includes(scope.id)) {
+    return b.eq("subject_type", wantType).eq("subject_id", scope.id);
+  }
+  let r = b.eq("subject_type", wantType);
+  if (scope.scope === "BUSINESS" && !scope.id && teamIds.length > 0) {
+    r = r.or(`subject_owner_id.eq.${uid},subject_id.in.(${teamIds.join(",")})`);
+  } else {
+    r = r.eq("subject_owner_id", uid);
+  }
   if (scope.id) r = r.eq("subject_id", scope.id);
   return r;
 }
@@ -94,16 +112,17 @@ export const MESSAGE_PAGE_SIZE = 50;
 
 export const chatService = {
   /** All conversations for the current user, enriched with the other person's profile. */
-  async conversations(scope?: ChatScope): Promise<Conversation[]> {
+  async conversations(scope?: ChatScope, teamEntityIds?: string[]): Promise<Conversation[]> {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) return [];
+    const effectiveTeamIds = teamEntityIds ?? scope?.teamEntityIds;
 
     let listQ = sb
       .from("conversations")
       .select("*")
       .or(`participant_a.eq.${uid},participant_b.eq.${uid}`);
-    listQ = applyChatScope(listQ, uid, scope);
+    listQ = applyChatScope(listQ, uid, scope ? { ...scope, teamEntityIds: effectiveTeamIds } : undefined);
     const { data, error } = await listQ.order("last_message_at", { ascending: false });
     throwIfError(error);
 
@@ -127,7 +146,7 @@ export const chatService = {
 
     return convs.map((c) => ({
       ...c,
-      otherUser: resolveOther(c, uid, userMap[c.participantA === uid ? c.participantB : c.participantA]),
+      otherUser: resolveOther(c, uid, userMap[c.participantA === uid ? c.participantB : c.participantA], effectiveTeamIds),
     }));
   },
 
@@ -135,16 +154,24 @@ export const chatService = {
    * Find an existing conversation with otherUserId (optionally about a specific
    * business/provider), or create one. Throws if you try to message yourself.
    */
-  async getOrCreate(otherUserId: string, subject?: ChatSubject): Promise<Conversation> {
-    if (otherUserId && subject && subject.ownerUserId !== otherUserId) {
-      // Defensive: the "other user" of a listing chat must be the owner.
-      otherUserId = subject.ownerUserId;
-    }
-
+  async getOrCreate(
+    otherUserId: string,
+    subject?: ChatSubject,
+    opts?: { fromSeller?: boolean },
+  ): Promise<Conversation> {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) throw new Error("Not authenticated");
+
+    const initiatorIsOwner = Boolean(subject && subject.ownerUserId === uid);
+    const fromSeller = opts?.fromSeller || initiatorIsOwner;
+    if (!fromSeller && otherUserId && subject && subject.ownerUserId !== otherUserId) {
+      // Defensive for customer→listing initiation: the other participant must be the listing owner.
+      otherUserId = subject.ownerUserId;
+    }
+
     if (otherUserId === uid) throw new Error("You can't message your own listing.");
+    const teamIds = fromSeller && subject && !initiatorIsOwner ? [subject.id] : undefined;
 
     const [pa, pb] = sortedPair(uid, otherUserId);
 
@@ -161,7 +188,7 @@ export const chatService = {
       const conv = toCamel<Conversation>(existing);
       const { data: user } = await sb.from("users").select("id, name, alias, avatar, show_name_publicly").eq("id", otherUserId).maybeSingle();
       const aliased = user ? { id: user.id, name: aliasName({ alias: (user as any).alias, name: (user as any).name, showNamePublicly: (user as any).show_name_publicly }), avatar: (user as any).avatar ?? "" } : undefined;
-      return { ...conv, otherUser: resolveOther(conv, uid, aliased) };
+      return { ...conv, otherUser: resolveOther(conv, uid, aliased, teamIds) };
     }
 
     // Create new conversation, carrying the subject context if present.
@@ -175,6 +202,7 @@ export const chatService = {
         subject_name: subject?.name ?? null,
         subject_avatar: subject?.avatar ?? null,
         subject_owner_id: subject?.ownerUserId ?? null,
+        ...(fromSeller && subject?.type === "business" && !initiatorIsOwner ? { team_entity_id: subject.id } : {}),
       })
       .select()
       .maybeSingle();
@@ -183,7 +211,7 @@ export const chatService = {
     const conv = toCamel<Conversation>(created);
     const { data: user } = await sb.from("users").select("id, name, alias, avatar, show_name_publicly").eq("id", otherUserId).maybeSingle();
     const aliased = user ? { id: user.id, name: aliasName({ alias: (user as any).alias, name: (user as any).name, showNamePublicly: (user as any).show_name_publicly }), avatar: (user as any).avatar ?? "" } : undefined;
-    return { ...conv, otherUser: resolveOther(conv, uid, aliased) };
+    return { ...conv, otherUser: resolveOther(conv, uid, aliased, teamIds) };
   },
 
   /** All messages in a conversation, oldest first. */

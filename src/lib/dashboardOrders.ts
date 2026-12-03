@@ -1,5 +1,6 @@
 import type { AppointmentRecord } from "@/types";
 import type { AppointmentDelivery } from "@/services/engagement/deliveryService";
+import { hasOrderLineItems, isOrderActivity, type OrderClassificationFields } from "@/lib/orderLists";
 
 export type DashboardOrderStage =
   | "NEW"
@@ -9,8 +10,8 @@ export type DashboardOrderStage =
   | "READY_PICKUP";
 
 /** True when a booking represents a physical catalog / delivery order rather than a pure appointment slot. */
-export function isFulfillmentOrder(item: Pick<AppointmentRecord, "fulfillmentType" | "items">): boolean {
-  return item.fulfillmentType === "DELIVERY" || (item.items?.length ?? 0) > 0;
+export function isFulfillmentOrder(item: OrderClassificationFields): boolean {
+  return isOrderActivity(item);
 }
 
 /**
@@ -72,8 +73,8 @@ export function resolveOrderStage(
 }
 
 /** Accurate subtitle key for a standalone payment claim row in ACTION NEEDED. */
-export function claimContextKey(item: Pick<AppointmentRecord, "fulfillmentType" | "items">): string {
+export function claimContextKey(item: OrderClassificationFields): string {
   if (item.fulfillmentType === "DELIVERY") return "mdash_claim_delivery";
-  if ((item.items?.length ?? 0) > 0) return "mdash_claim_order";
+  if (hasOrderLineItems(item)) return "mdash_claim_order";
   return "mdash_claim_appointment";
 }

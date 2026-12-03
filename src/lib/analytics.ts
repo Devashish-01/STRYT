@@ -143,7 +143,7 @@ async function send(name: ClientEventName, props: object, seller: SellerRef | un
 
     // scrubPii walks the object and redacts anything that looks personal. It is a backstop, not a licence to pass
     // personal data in: the typed props above are the real guarantee.
-    const safe = scrubValue(props) as Json;
+    const safe = (scrubValue(props) ?? {}) as NonNullable<Json>;
 
     // user_id is stamped server-side from the JWT (column default) and pinned by the RLS policy. Sending it from here
     // would be both redundant and forgeable, so it is deliberately absent. source must be 'client'; RLS rejects 'db'.

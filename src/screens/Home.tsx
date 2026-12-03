@@ -676,7 +676,7 @@ export default function Home() {
         {/* ── Location Share Request Alert Banner ── */}
         {pendingLocReqs && pendingLocReqs.length > 0 && (
           <div
-            onClick={() => nav("/settings")}
+            onClick={() => nav("/settings/location")}
             style={{
               background: "linear-gradient(135deg, var(--amber-100), var(--amber-100))",
               borderBottom: "1px solid var(--amber-500)",
@@ -832,7 +832,7 @@ export default function Home() {
                 </div>
                 <button className="see-all" onClick={() => nav("/explore")}>{t("explore_all")}</button>
               </div>
-              <div className="hscroll" style={{ paddingTop: 10 }}>
+              <div className="hscroll" role="region" aria-label={t("nearby_on_street")} tabIndex={0} style={{ paddingTop: 10 }}>
                 {nearbyBiz.slice(0, 6).map((b, idx) => <BusinessCardSmall key={b.id} b={b} style={{ animationDelay: `${idx * 35}ms` }} />)}
                 {nearbyProv.slice(0, 6).map((p, idx) => <ProviderCardSmall key={p.id} p={p} style={{ animationDelay: `${idx * 35}ms` }} />)}
               </div>
@@ -954,7 +954,7 @@ export default function Home() {
         )}
         {pendingLocReqs && pendingLocReqs.length > 0 && (
           <button
-            onClick={() => nav("/settings")}
+            onClick={() => nav("/settings/location")}
             style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", background: "linear-gradient(135deg, var(--amber-100), var(--amber-100))", border: "1px solid var(--amber-500)", borderRadius: 14, padding: "10px 16px", marginBottom: 16, cursor: "pointer" }}
           >
             <span style={{ fontSize: 16 }}>📍</span>
@@ -1067,7 +1067,7 @@ export default function Home() {
           <div className="home-sidebar-col">
 
             {/* Location privacy quick access */}
-            <button className="activity-banner" style={{ width: "100%", border: "none", cursor: "pointer" }} onClick={() => nav("/settings")}>
+            <button className="activity-banner" style={{ width: "100%", border: "none", cursor: "pointer" }} onClick={() => nav("/settings/location")}>
               <span style={{ fontSize: 22 }}>📍</span>
               <div className="grow" style={{ textAlign: "left" }}>
                 <div className="semi small">{t("location_privacy")}</div>

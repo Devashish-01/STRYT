@@ -134,10 +134,10 @@ export default function RequestDetail() {
     if (!p.responderUserId) { showToast("Can't message this responder"); return; }
     setMessaging(p.id);
     try {
-      const subjectType = p.responderType === "business" ? "business" : p.responderType === "provider" ? "provider" : "user";
-      const conv = await chatService.getOrCreate(p.responderUserId, {
-        type: subjectType as any, id: p.responderUserId, name: p.responderName, avatar: p.responderAvatar, ownerUserId: p.responderUserId,
-      });
+      const subject = (p.responderType === "business" || p.responderType === "provider") && p.responderEntityId
+        ? { type: p.responderType, id: p.responderEntityId, name: p.responderName, avatar: p.responderAvatar, ownerUserId: p.responderUserId }
+        : undefined;
+      const conv = await chatService.getOrCreate(p.responderUserId, subject);
       nav(`/chat/${conv.id}`);
     } catch (e) {
       showToast(errorMessage(e, "Couldn't open chat. Try again."));
@@ -389,7 +389,15 @@ export default function RequestDetail() {
                       variant="avatar"
                       className="avatar"
                       style={{ width: 42, height: 42, cursor: "pointer" }}
-                      onClick={() => openProfile(p.responderUserId!, p.responderType === "business" ? "BUSINESS" : "PROVIDER", { name: p.responderName, avatar: p.responderAvatar })}
+                      onClick={() => openProfile(
+                        p.responderType === "user" ? p.responderUserId! : (p.responderEntityId || p.responderUserId!),
+                        p.responderEntityId && p.responderType === "business"
+                          ? "BUSINESS"
+                          : p.responderEntityId && p.responderType === "provider"
+                          ? "PROVIDER"
+                          : "USER",
+                        { name: p.responderName, avatar: p.responderAvatar },
+                      )}
                     />
                     <div className="grow" style={{ minWidth: 0 }}>
                       <div className="row gap-6">

@@ -130,9 +130,7 @@ export default function NotificationRow({
           <span>{t("notif_delete_short")}</span>
         </button>
       )}
-      <div
-        role="button"
-        tabIndex={0}
+      <article
         // One unread treatment for every card type, set here rather than by each card.
         className={`notif-row${urgent ? " notif-row-urgent" : unread ? " notif-row-unread" : ""}${dragging ? " notif-row-dragging" : ""}`}
         style={{ "--notif-swipe-x": `${dragX}px` } as React.CSSProperties}
@@ -140,14 +138,23 @@ export default function NotificationRow({
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
         onTouchCancel={onTouchEnd}
-        onClick={() => {
-          if (dragX !== 0) return; // mid-swipe tap shouldn't also open it
-          onOpen();
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") onOpen();
-        }}
       >
+        <button
+          type="button"
+          className="notif-row-open-hit"
+          aria-label={[
+            metadata?.actorName ? `${metadata.actorName} • ${title}` : title,
+            metadata?.serviceName || preview,
+            metadata?.timeLabel,
+            metadata?.statusPill,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          onClick={() => {
+            if (dragX !== 0) return; // mid-swipe tap shouldn't also open it
+            onOpen();
+          }}
+        />
         {type === "APPOINTMENT" && metadata ? (
           <AppointmentNotificationCard
             metadata={metadata}
@@ -320,7 +327,7 @@ export default function NotificationRow({
             </div>
           </>
         )}
-      </div>
+      </article>
     </div>
   );
 }

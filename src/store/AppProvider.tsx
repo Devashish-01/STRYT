@@ -23,6 +23,7 @@ import { useCommerceSlice } from "@/store/useCommerceSlice";
 import { useNotificationBadges } from "@/store/useNotificationBadges";
 import { AppContext, type ActiveContext, type AppState } from "@/store";
 import { roleForContextType } from "@/lib/partNavigation";
+import { setSentryUser } from "@/lib/sentry";
 
 // Blank placeholder user shown before auth hydrates. No hardcoded identity —
 // the real profile is loaded from Supabase once signed in.
@@ -230,6 +231,7 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
       if (!tokenStore.isAuthed || await currentUserId() !== me.id) return;
       setProfileLoadError(false);
       setUser(me);
+      setSentryUser(me.id);
       if (me.notificationRadiusKm) {
         localStorage.setItem("settings_radius", String(me.notificationRadiusKm));
       }
@@ -596,6 +598,7 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
         setProfileReady(false);
         setProfileLoadError(false);
         setNotifExplainerPending(false);
+        setSentryUser(null);
         pendingPushUid.current = null;
         notificationOffered.current = null;
         setUser(seedUser);

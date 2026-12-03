@@ -16,7 +16,7 @@ import RadiusSelector from "@/components/RadiusSelector";
  * feed and map, so it moved to Discovery where it belongs.
  */
 export default function NotificationSettings() {
-  const { user, showToast } = useApp();
+  const { user, refreshUser, showToast } = useApp();
 
   const [radius, setRadius] = useState(() => {
     const saved = localStorage.getItem("settings_radius");
@@ -48,6 +48,7 @@ export default function NotificationSettings() {
       setSavingRadius(true);
       try {
         await userService.update({ notificationRadiusKm: radius });
+        void refreshUser();
         showToast(`Notification radius set to ${radius} km`);
       } catch {
         const revertVal = user.notificationRadiusKm || 5;
@@ -59,7 +60,7 @@ export default function NotificationSettings() {
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [radius, user.id, user.notificationRadiusKm, showToast]);
+  }, [radius, user.id, user.notificationRadiusKm, refreshUser, showToast]);
 
   /** Optimistic + revert + toast, per DESIGN_PRINCIPLES §6. These write to the
    *  DB (not just localStorage as they used to) because send-push reads them
@@ -74,7 +75,10 @@ export default function NotificationSettings() {
   ) {
     apply(next);
     userService.update(patch as any)
-      .then(() => showToast(next ? onLabel : offLabel))
+      .then(() => {
+        void refreshUser();
+        showToast(next ? onLabel : offLabel);
+      })
       .catch(() => {
         apply(!next);
         showToast("Couldn't save — try again");

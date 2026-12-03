@@ -1,5 +1,23 @@
 import L from "leaflet";
 
+// Upstream Leaflet 1.9 calls `_move()` inside `_onZoomTransitionEnd()` even after
+// `map.remove()` deletes `_mapPane` on React unmount, throwing `_leaflet_pos` errors.
+const mapProto = L.Map.prototype as unknown as {
+  _onZoomTransitionEnd?: (this: L.Map & { _mapPane?: HTMLElement; _animatingZoom?: boolean; _container?: HTMLElement }) => void;
+  _strytZoomGuardInstalled?: boolean;
+};
+if (!mapProto._strytZoomGuardInstalled && typeof mapProto._onZoomTransitionEnd === "function") {
+  const originalZoomTransitionEnd = mapProto._onZoomTransitionEnd;
+  mapProto._onZoomTransitionEnd = function () {
+    if (!this._mapPane || !this._container) {
+      this._animatingZoom = false;
+      return;
+    }
+    return originalZoomTransitionEnd.call(this);
+  };
+  mapProto._strytZoomGuardInstalled = true;
+}
+
 // Fix Leaflet's default icon path broken by bundlers.
 delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -7,6 +25,16 @@ L.Icon.Default.mergeOptions({
   iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
   shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
 });
+
+/** Escapes untrusted strings before interpolating into Leaflet L.divIcon HTML templates. */
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 /** Colored map pin used across MapView and LocationPicker. */
 export function makePinIcon(color: string) {

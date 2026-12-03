@@ -4,6 +4,7 @@ import { Check } from "@/components/Icons";
 import { useApp } from "@/store";
 import { userService } from "@/services";
 import { useI18n, LANG_LABELS, type Lang } from "@/lib/i18n";
+import { LANGUAGES_ENABLED } from "@/lib/features";
 
 /** Language picker. Its own screen so the hub's "Language · हिन्दी" row opens
  *  the thing it names, instead of the top of a long mixed-topic page. */
@@ -12,6 +13,25 @@ export default function LanguageSettings() {
   const { lang, setLang } = useI18n();
   const [savingLang, setSavingLang] = useState<Lang | null>(null);
   const langs = Object.entries(LANG_LABELS) as [Lang, string][];
+
+  if (!LANGUAGES_ENABLED) {
+    return (
+      <div className="screen screen-boxed">
+        <AppBar title="Language" />
+        <div className="screen-scroll page-pad col gap-16 scroll-pad-end" style={{ paddingTop: 14 }}>
+          <div className="set-group">
+            <div className="set-row" aria-current="true">
+              <span className="set-row-label grow">{LANG_LABELS.en}</span>
+              <Check size={18} color="var(--brand-600)" />
+            </div>
+          </div>
+          <p className="tiny muted" style={{ padding: "0 2px", lineHeight: 1.5 }}>
+            English is active for launch. Hindi and Marathi support will roll out in an upcoming update.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   async function handleSelectLang(code: Lang, label: string) {
     if (savingLang || code === lang) return;

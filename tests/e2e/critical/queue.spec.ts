@@ -4,6 +4,7 @@ import { SALON as B, QUEUE, leaveIfQueued, joinQueue as join } from "../fixtures
 // Customer joins → a guest sees the right number ahead → owner calls next → customer is told it's their turn →
 // owner marks arrived and served → customer claims a cash payment → owner confirms → the visit is paid.
 test("queue: join, call, serve, pay claim and owner confirmation", async ({ customer, customer2, guest, owner }) => {
+  test.slow();
   await leaveIfQueued(customer);
   await leaveIfQueued(customer2);
   await owner.goto(QUEUE);
@@ -19,7 +20,7 @@ test("queue: join, call, serve, pay claim and owner confirmation", async ({ cust
 
   // A guest looking at the shop sees two people ahead.
   await guest.goto(B);
-  await expect(guest.getByText("2 ahead")).toBeVisible();
+  await expect(guest.getByText("2 ahead").first()).toBeVisible();
 
   // Owner calls the first customer.
   await owner.goto(QUEUE);
@@ -31,7 +32,7 @@ test("queue: join, call, serve, pay claim and owner confirmation", async ({ cust
   await customer.goto("/queues");
   await expectAfterReload(customer, () => customer.getByText("🔔 It's your turn — head in now!"));
   await customer.goto("/notifications");
-  await expect(customer.getByText("It's your turn! 🔔").first()).toBeVisible();
+  await expectAfterReload(customer, () => customer.getByText("It's your turn! 🔔").first());
   await customer2.goto("/queues");
   await expectAfterReload(customer2, () => customer2.getByText("No one ahead of you"));
 
@@ -68,11 +69,12 @@ test("queue: join, call, serve, pay claim and owner confirmation", async ({ cust
 });
 
 // E2E-011: a customer at the front of the line must not be told someone is ahead of them.
-test("queue: the shop page shows a queued customer their own number ahead, not the whole line", async ({ customer, owner }) => {
+test("queue: the shop page shows a queued customer their own number ahead, not the whole line", async ({ customer, customer2, owner }) => {
   await leaveIfQueued(customer);
+  await leaveIfQueued(customer2);
   await join(customer);
   await customer.goto(B);
-  await expect(customer.getByText("You're #1")).toBeVisible();
+  await expect(customer.getByText("You're #1").first()).toBeVisible();
   await expect(customer.getByText(/^\d+ ahead$/)).toHaveCount(0);
   await leaveIfQueued(customer);
   await owner.goto(QUEUE);

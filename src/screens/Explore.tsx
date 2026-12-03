@@ -176,8 +176,10 @@ export default function Explore() {
   // Browse radius only — keep in localStorage so widening Explore does not
   // silently mutate the user's notificationRadiusKm setting.
   useEffect(() => {
-    localStorage.setItem("settings_radius", String(radius));
-  }, [radius]);
+    if (!isGuest) {
+      localStorage.setItem("settings_radius", String(radius));
+    }
+  }, [radius, isGuest]);
 
   const effectiveRadius = clampRadiusForViewer(radius) ?? radius;
   const radiusLabel = effectiveRadius === 0.5 ? "500m" : `${effectiveRadius} km`;
@@ -625,7 +627,7 @@ export default function Explore() {
                     flex: 1,
                     padding: "12px 0",
                     fontSize: 14,
-                    color: tab === tabKey ? "var(--brand-700)" : "var(--ink-500)",
+                    color: tab === tabKey ? "var(--brand-700)" : "var(--ink-600)",
                     borderBottom: tab === tabKey ? "2.5px solid var(--brand-700)" : "2.5px solid transparent",
                   }}
                 >

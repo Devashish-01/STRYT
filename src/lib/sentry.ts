@@ -23,6 +23,7 @@ type SentryModule = typeof import("@sentry/react");
 
 let sentry: SentryModule | null = null;
 let started = false;
+let pendingUserId: string | null = null;
 
 /** Where the DSN comes from. Empty when this build has no configured Sentry project. */
 function dsn(): string {
@@ -110,9 +111,15 @@ export async function initSentry(): Promise<void> {
         "localhost",
         /^\//,
       ],
+      ignoreErrors: [
+        /\biabjs:\/\//i,
+      ],
       beforeSend: (event) => scrubEvent(event as unknown as Record<string, unknown>) as never,
       beforeBreadcrumb: (crumb) => scrubValue(crumb) as never,
     });
+    if (pendingUserId) {
+      mod.setUser({ id: pendingUserId });
+    }
   } catch {
     // A monitoring library that fails to load must not take the app down with it.
     started = false;
@@ -124,6 +131,17 @@ export function reportToSentry(err: unknown, context?: Record<string, unknown>):
   try {
     if (!sentry) return;
     sentry.captureException(err, context ? { extra: scrubValue(context) } : undefined);
+  } catch {
+    /* monitoring must never throw */
+  }
+}
+
+/** Associates future Sentry events with an opaque user ID (or clears on sign-out). Never throws. */
+export function setSentryUser(id: string | null): void {
+  try {
+    pendingUserId = id;
+    if (!sentry) return;
+    sentry.setUser(id ? { id } : null);
   } catch {
     /* monitoring must never throw */
   }

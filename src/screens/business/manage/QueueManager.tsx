@@ -512,7 +512,11 @@ export default function QueueManager() {
                         </button>
                       )}
                       {t.customerUserId && (
-                        <button className="icon-btn" style={{ width: 44, height: 44, minWidth: 44, minHeight: 44, color: "var(--brand-600)" }} aria-label={qtf("qm_message_person", { name: t.name })} title={qt("bapt_message_customer")} onClick={() => messageUser(t.customerUserId!)}>
+                        <button className="icon-btn" style={{ width: 44, height: 44, minWidth: 44, minHeight: 44, color: "var(--brand-600)" }} aria-label={qtf("qm_message_person", { name: t.name })} title={qt("bapt_message_customer")} onClick={() => messageUser(
+                          t.customerUserId!,
+                          business ? { type: "business", id: business.id, name: business.name, avatar: business.coverImage, ownerUserId: business.ownerUserId } : undefined,
+                          { fromSeller: true },
+                        )}>
                           <MessageCircle size={16} />
                         </button>
                       )}

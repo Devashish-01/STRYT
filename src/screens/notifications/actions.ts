@@ -42,7 +42,7 @@ const viewPost: NotificationAction = (ctx) => {
   if (n.deepLink) {
     nav(n.deepLink);
   } else {
-    nav("/community");
+    nav("/community-hub");
   }
 };
 
@@ -241,14 +241,18 @@ export const notificationActions: Record<string, NotificationAction> = {
     }
   },
   COPY_OTP: (ctx) => {
-    const { showToast, t } = ctx;
+    const { meta, showToast, t } = ctx;
+    const code = typeof meta?.handoffCode === "string" ? meta.handoffCode.trim() : "";
+    if (code && typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(code).catch(() => {});
+    }
     showToast(t("notif_dlv_otp_copied"));
   },
   VIEW_POST: viewPost,
   REPLY_COMMENT: viewPost,
   SHARE_ALERT: (ctx) => {
     const { n, showToast, t } = ctx;
-    const shareUrl = window.location.origin + (n.deepLink || "/community");
+    const shareUrl = window.location.origin + (n.deepLink || "/community-hub");
     const shareData = {
       title: n.title,
       text: `${n.title}: ${n.body}`,
@@ -270,7 +274,7 @@ export const notificationActions: Record<string, NotificationAction> = {
     } else if (n.deepLink) {
       nav(n.deepLink);
     } else {
-      nav("/community");
+      nav("/community-hub");
     }
   },
   CONFIRM_DEPOSIT: async (ctx) => {
@@ -346,12 +350,12 @@ export const notificationActions: Record<string, NotificationAction> = {
     } else if (meta?.targetId && meta?.dealId) {
       nav(`/business/${meta.targetId}/manage/bulk-deals/${meta.dealId}`);
     } else {
-      nav("/community");
+      nav("/community-hub");
     }
   },
   SHARE_DEAL: (ctx) => {
     const { n, meta, showToast, t } = ctx;
-    const shareUrl = window.location.origin + (n.deepLink || "/community");
+    const shareUrl = window.location.origin + (n.deepLink || "/community-hub");
     const shareData = {
       title: meta?.dealTitle || n.title,
       text: `${n.title}: ${n.body}`,
@@ -577,7 +581,7 @@ export const notificationActions: Record<string, NotificationAction> = {
     if (n.deepLink) {
       nav(n.deepLink);
     } else {
-      nav("/community");
+      nav("/community-hub");
     }
   },
   VIEW_BUSINESS: (ctx) => {
@@ -732,25 +736,17 @@ export const notificationActions: Record<string, NotificationAction> = {
     }
   },
   DECLINE_COUNTER: (ctx) => {
-    const { n, showToast, t, setItems } = ctx;
-    setItems((p) =>
-      p.map((x) =>
-        x.id === n.id
-          ? {
-              ...x,
-              isRead: true,
-              metadata: {
-                ...x.metadata,
-                statusPill: "Declined",
-                tone: "danger",
-                actions: [],
-              },
-            }
-          : x
-      )
-    );
+    const { n, meta, nav, showToast, t } = ctx;
     if (!n.isRead) void notificationService.markRead(n.id);
-    showToast(t("notif_prop_counter_declined_toast", "Counter-offer declined"));
+    if (meta?.requestId) {
+      nav(`/request/${meta.requestId}?counter=${meta.proposalId || ""}`);
+      return;
+    }
+    if (n.deepLink) {
+      nav(n.deepLink);
+      return;
+    }
+    showToast(t("notif_prop_counter_declined_toast", "Counter-offer dismissed"));
   },
   COUNTER_QUOTE: (ctx) => {
     const { n, meta, nav } = ctx;
@@ -887,7 +883,7 @@ export const notificationActions: Record<string, NotificationAction> = {
     } else if (meta?.businessId) {
       nav(`/business/${meta.businessId}/manage/community`);
     } else {
-      nav("/community");
+      nav("/community-hub");
     }
   },
   VIEW_QNA: (ctx) => {
@@ -897,7 +893,7 @@ export const notificationActions: Record<string, NotificationAction> = {
     } else if (meta?.businessId) {
       nav(`/business/${meta.businessId}`);
     } else {
-      nav("/community");
+      nav("/community-hub");
     }
   },
   VIEW_DETAILS: (ctx) => {

@@ -43,7 +43,7 @@ const PROVIDER_COLUMNS = new Set([
   "lat","lng","serviceRadiusKm","startingPrice","availabilityNote","status","isVerified",
   "ratingAvg","ratingCount","jobsDone","responseTime","isNew","skills","phone",
   "verificationStatus","verificationDocumentUrl","paymentTiming","depositPercent",
-  "email","upiId","showPhonePublicly","showEmailPublicly","locationPublic",
+  "email","upiId","upiQrUrl","showPhonePublicly","showEmailPublicly","locationPublic",
   "isOpenNow","isAvailableNow","availableUntil","packageKey","bookingsEnabled",
 ]);
 
@@ -101,6 +101,8 @@ export const providerService = {
     const provs = await visibleMarketplaceEntries(toCamel<Provider[]>(data ?? []));
     return provs.map((prov) => ({
       ...prov,
+      skills: Array.isArray(prov.skills) ? prov.skills : [],
+      catalog: Array.isArray(prov.catalog) ? prov.catalog : [],
       avatar: getRelatableProviderAvatar(prov),
       portfolio: enrichProviderPortfolio(prov.id, prov.portfolio ?? []),
     }));
@@ -121,6 +123,8 @@ export const providerService = {
     if (!data) return undefined;
     const prov = toCamel<Provider>(data);
     if (!(await visibleMarketplaceEntries([prov])).length) return undefined;
+    prov.skills = Array.isArray(prov.skills) ? prov.skills : [];
+    prov.catalog = Array.isArray(prov.catalog) ? prov.catalog : [];
     prov.avatar = getRelatableProviderAvatar(prov);
     prov.portfolio = enrichProviderPortfolio(prov.id, prov.portfolio ?? []);
     prov.distanceKm = (lat && lng && prov.lat && prov.lng) ? haversineKm(lat, lng, prov.lat, prov.lng) : 0;

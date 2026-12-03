@@ -10,6 +10,8 @@ import { useApp } from "@/store";
 import RadiusDropdown from "@/components/RadiusDropdown";
 import { useI18n } from "@/lib/i18n";
 import { haptics } from "@/lib/haptics";
+import { clampRadiusForViewer } from "@/lib/guestMode";
+import { useRequireAuth } from "@/hooks/useRequireAuth";
 
 
 function getAllIds(cat: Category): string[] {
@@ -18,13 +20,15 @@ function getAllIds(cat: Category): string[] {
 
 export default function AllCategories() {
   const nav = useNavigate();
-  const { user, showToast } = useApp();
+  const { user, isGuest } = useApp();
+  const requireAuth = useRequireAuth();
   const { t } = useI18n();
   const [q, setQ] = useState("");
 
   const [radius, setRadius] = useState(() => {
     const saved = localStorage.getItem("settings_radius");
-    return saved ? parseFloat(saved) : (user.notificationRadiusKm || 5);
+    const initial = saved ? parseFloat(saved) : (user.notificationRadiusKm || 5);
+    return clampRadiusForViewer(initial) ?? initial;
   });
 
   // Browse radius only. This used to also write notificationRadiusKm to the
@@ -33,14 +37,17 @@ export default function AllCategories() {
   // browsing. localStorage keeps the choice for the next visit; the
   // notification radius stays where the user actually set it, in Settings.
   useEffect(() => {
-    localStorage.setItem("settings_radius", String(radius));
-  }, [radius]);
+    if (!isGuest) {
+      localStorage.setItem("settings_radius", String(radius));
+    }
+  }, [radius, isGuest]);
 
+  const effectiveRadius = clampRadiusForViewer(radius) ?? radius;
 
   const { data: categories, loading, error, refetch } = useQuery(() => catalogService.getCategories(), [], "categories");
   const { data: counts, loading: countsLoading, error: countsError, refetch: refetchCounts } = useQuery(() => {
-    return catalogService.getCategoryCounts(user.lat || undefined, user.lng || undefined, radius);
-  }, [user.lat, user.lng, radius], `category-counts:${(user.lat ?? 0).toFixed(2)}:${(user.lng ?? 0).toFixed(2)}:${radius}`);
+    return catalogService.getCategoryCounts(user.lat || undefined, user.lng || undefined, effectiveRadius);
+  }, [user.lat, user.lng, effectiveRadius], `category-counts:${(user.lat ?? 0).toFixed(2)}:${(user.lng ?? 0).toFixed(2)}:${effectiveRadius}`);
 
   const sorted = useMemo(() => {
     const all = categories ?? [];
@@ -103,7 +110,14 @@ export default function AllCategories() {
             </button>
           )}
         </div>
-        <RadiusDropdown value={radius} onChange={setRadius} accentColor="var(--brand-600)" label={t("allcat_radius")} />
+        <RadiusDropdown
+          value={effectiveRadius}
+          onChange={setRadius}
+          accentColor="var(--brand-600)"
+          label={t("allcat_radius")}
+          isGuest={isGuest}
+          onSignIn={requireAuth(() => undefined, "Sign in to search further away")}
+        />
       </div>
 
       {countsError && (

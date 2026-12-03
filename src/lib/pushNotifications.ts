@@ -1,8 +1,12 @@
 import { getSupabase } from "@/lib/supabaseClient";
 import { Capacitor } from "@capacitor/core";
-import { PushNotifications } from "@capacitor/push-notifications";
 import { isIgnoringBatteryOptimizations } from "@/lib/batteryOptimization";
 import { track, EVENTS } from "@/lib/analytics";
+
+async function loadNativePush() {
+  const { PushNotifications } = await import("@capacitor/push-notifications");
+  return PushNotifications;
+}
 
 function urlBase64ToUint8Array(base64: string): Uint8Array {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -24,6 +28,7 @@ export async function registerPush(userId: string, options: { requestPermission?
     if (Capacitor.getPlatform() !== "android") return;
     if (!FCM_READY) return; // see FCM_READY comment above — prevents a native crash
     try {
+      const PushNotifications = await loadNativePush();
       let permStatus = await PushNotifications.checkPermissions();
       if (permStatus.receive !== "granted" && options.requestPermission === false) return;
       if (permStatus.receive === "prompt" || permStatus.receive === "prompt-with-rationale") {
@@ -162,6 +167,7 @@ export async function registerPush(userId: string, options: { requestPermission?
 export async function clearDeliveredNotifications(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
+    const PushNotifications = await loadNativePush();
     await PushNotifications.removeAllDeliveredNotifications();
   } catch { /* best-effort — never block app resume */ }
 }
@@ -171,6 +177,7 @@ export async function unregisterPush(userId: string): Promise<void> {
     const token = currentNativeToken;
     currentNativeToken = null;
     // Revoke the installation's native subscription even when the server-side deletion fails.
+    const PushNotifications = await loadNativePush();
     const tasks = [
       PushNotifications.removeAllListeners(),
       PushNotifications.removeAllDeliveredNotifications(),
@@ -207,6 +214,7 @@ export async function canOfferPushPermission(): Promise<boolean> {
   try {
     if (Capacitor.isNativePlatform()) {
       if (!FCM_READY) return false;
+      const PushNotifications = await loadNativePush();
       const { receive } = await PushNotifications.checkPermissions();
       return receive === "prompt" || receive === "prompt-with-rationale";
     }

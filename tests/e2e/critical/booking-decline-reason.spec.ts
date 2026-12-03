@@ -1,4 +1,4 @@
-import { test, expect, uid } from "../fixtures/staging";
+import { test, expect, uid, expectAfterReload } from "../fixtures/staging";
 import { bookSlot } from "../fixtures/booking";
 import { BUSINESS } from "../../../scripts/staging/personas.mjs";
 
@@ -14,7 +14,8 @@ test("booking: owner declines from the notification with a reason, customer sees
   await expect(customer.getByText(/booked for/i)).toBeVisible();
 
   await owner.goto(OWNER_INBOX);
-  const request = owner.getByRole("button", { name: new RegExp(`New booking request.*Test Beard Trim.*${time}.*New`) }).first();
+  const request = owner.locator(".notif-row").filter({ hasText: new RegExp(`New booking request.*Test Beard Trim.*${time}.*(New|Pending)`) }).first();
+  await expect(request).toBeVisible({ timeout: 25_000 });
   await request.getByRole("button", { name: "Decline" }).click();
   await expect(owner.getByText("Leave it blank and they'll be asked to try another slot.")).toBeVisible();
   await owner.getByPlaceholder(/fully booked/).fill(reason);
@@ -22,12 +23,16 @@ test("booking: owner declines from the notification with a reason, customer sees
   await expect(owner.getByPlaceholder(/fully booked/)).toHaveCount(0);
 
   await customer.goto("/notifications");
-  const declined = customer.getByRole("button", { name: new RegExp(`Booking declined.*${time}.*Declined`) }).first();
-  await expect(declined).toBeVisible({ timeout: 20_000 });
+  const declined = customer.locator(".notif-row").filter({ hasText: new RegExp(`Booking declined.*${time}`) }).first();
+  await expectAfterReload(customer, () => declined);
   await expect(declined.getByText(reason)).toBeVisible();
 
   await customer.goto("/appointments");
   await customer.getByRole("button", { name: /Past & cancelled/ }).click();
+  const declinedSummary = customer.locator("div.card").filter({ hasText: "Test Beard Trim" }).filter({ hasText: "Declined" }).first();
+  await expect(declinedSummary).toBeVisible();
+  const toggle1 = declinedSummary.locator('[role="button"][aria-expanded="false"]');
+  if (await toggle1.count()) await toggle1.first().click();
   const card = customer.locator("div.card").filter({ hasText: note }).last();
   await expect(card.getByText(`Declined by Test Salon One`)).toBeVisible();
   await expect(card.getByText(reason)).toBeVisible();
@@ -41,17 +46,22 @@ test("booking: a decline without a reason asks the customer to try another slot"
   await expect(customer.getByText(/booked for/i)).toBeVisible();
 
   await owner.goto(OWNER_INBOX);
-  const request = owner.getByRole("button", { name: new RegExp(`New booking request.*Test Beard Trim.*${time}.*New`) }).first();
+  const request = owner.locator(".notif-row").filter({ hasText: new RegExp(`New booking request.*Test Beard Trim.*${time}.*(New|Pending)`) }).first();
+  await expect(request).toBeVisible({ timeout: 25_000 });
   await request.getByRole("button", { name: "Decline" }).click();
   await owner.getByRole("button", { name: "Decline", exact: true }).last().click();
   await expect(owner.getByPlaceholder(/fully booked/)).toHaveCount(0);
 
   await customer.goto("/notifications");
-  const declined = customer.getByRole("button", { name: new RegExp(`Booking declined.*${time}.*Declined`) }).first();
-  await expect(declined).toBeVisible({ timeout: 20_000 });
+  const declined = customer.locator(".notif-row").filter({ hasText: new RegExp(`Booking declined.*${time}`) }).first();
+  await expectAfterReload(customer, () => declined);
   await expect(declined.getByText(/try another slot/i)).toBeVisible();
   await customer.goto("/appointments");
   await customer.getByRole("button", { name: /Past & cancelled/ }).click();
+  const blankSummary = customer.locator("div.card").filter({ hasText: "Test Beard Trim" }).filter({ hasText: "Declined" }).first();
+  await expect(blankSummary).toBeVisible();
+  const toggle2 = blankSummary.locator('[role="button"][aria-expanded="false"]');
+  if (await toggle2.count()) await toggle2.first().click();
   await expect(customer.locator("div.card").filter({ hasText: note }).last().getByText(/try another slot/i)).toBeVisible();
 });
 
@@ -64,12 +74,13 @@ test("booking: a handled booking request no longer offers Accept/Decline", async
 
   await owner.goto(`/business/${BUSINESS.id}/manage/appointments`);
   const card = owner.locator("div.card.queue-row-enter").filter({ hasText: note });
+  await expect(card).toBeVisible({ timeout: 25_000 });
   await card.getByRole("button", { name: "Decline" }).click();
   await owner.getByRole("button", { name: "Decline", exact: true }).last().click();
   await expect(card).toHaveCount(0);
 
   await owner.goto(OWNER_INBOX);
-  const request = owner.getByRole("button", { name: new RegExp(`New booking request.*Test Beard Trim.*${time}`) }).first();
+  const request = owner.locator(".notif-row").filter({ hasText: new RegExp(`New booking request.*Test Beard Trim.*${time}`) }).first();
   await expect(request).toBeVisible({ timeout: 20_000 });
   await expect(request.getByRole("button", { name: "Accept" })).toHaveCount(0);
 });

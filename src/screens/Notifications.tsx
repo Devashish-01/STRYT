@@ -136,7 +136,7 @@ export default function Notifications() {
   const nav = useNavigate();
   const { showToast, user, refreshNotifBadges } = useApp();
   const { t, lang } = useI18n();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   // Tapping a notification that belongs to another part of the app asks "Switch to X?" first instead of just going there.
   const { go, sheet: partSheet } = usePartNavigation();
   const { options } = useAccountOptions();
@@ -342,20 +342,29 @@ export default function Notifications() {
     if (!n.isRead) invalidateBadges();
     notificationService.remove(n.id).catch(() => {
       // Back where it was, not at the end — appending it broke the day grouping it belongs to (NOTIF-6).
-      setItems((p) => {
-        if (p.some((x) => x.id === n.id)) return p;
-        const next = [...p];
-        next.splice(wasAt >= 0 ? Math.min(wasAt, next.length) : next.length, 0, n);
-        return next;
-      });
+      if (wasAt >= 0) {
+        setItems((p) => {
+          if (p.some((x) => x.id === n.id)) return p;
+          const next = [...p];
+          next.splice(Math.min(wasAt, next.length), 0, n);
+          return next;
+        });
+      } else {
+        setOlder((p) => (p.some((x) => x.id === n.id) ? p : [n, ...p]));
+      }
       showToast("Couldn't delete — try again");
     });
   }
 
+  const updateAllRows: typeof setItems = (updater) => {
+    setItems(updater);
+    setOlder(updater);
+  };
+
   async function handleAction(action: string, meta: any, n: AppNotification) {
     const run = notificationActions[action];
     if (!run) return;
-    await run({ n, meta, nav: guardedNav, showToast, t, setItems, refetch, badgeCacheKey, setDeclining, setDeclineNote });
+    await run({ n, meta, nav: guardedNav, showToast, t, setItems: updateAllRows, refetch, badgeCacheKey, setDeclining, setDeclineNote });
     invalidateBadges();
   }
 
@@ -364,7 +373,7 @@ export default function Notifications() {
     const { n, aptId } = declining;
     const note = declineNote.trim();
     setDeclining(null);
-    setItems((p) =>
+    updateAllRows((p) =>
       p.map((x) =>
         x.id === n.id
           ? {
@@ -413,6 +422,7 @@ export default function Notifications() {
                   if (currentScope.current !== scopeKey) return;
                   const unread = new Set(unreadIds);
                   unreadIds.forEach((id) => locallyReadRef.current.delete(id));
+                  setItems((p) => p.map((n) => unread.has(n.id) ? { ...n, isRead: false } : n));
                   setOlder((p) => p.map((n) => unread.has(n.id) ? { ...n, isRead: false } : n));
                   refetch();
                   showToast("Couldn't mark all as read — try again");
@@ -438,7 +448,17 @@ export default function Notifications() {
                 role="tab"
                 aria-selected={filter === c.key}
                 className={`chip ${filter === c.key ? "active" : ""}`}
-                onClick={() => { haptics.selection(); setFilter(c.key); }}
+                onClick={() => {
+                  haptics.selection();
+                  setFilter(c.key);
+                  const next = new URLSearchParams(params);
+                  if (c.key === "all") { next.delete("scope"); next.delete("id"); }
+                  else if (c.key === "personal") { next.set("scope", "CUSTOMER"); next.delete("id"); }
+                  else if (c.key === "delivery") { next.set("scope", "DELIVERY"); next.delete("id"); }
+                  else if (c.key.startsWith("business:")) { next.set("scope", "BUSINESS"); next.set("id", c.key.slice(9)); }
+                  else if (c.key.startsWith("provider:")) { next.set("scope", "PROVIDER"); next.set("id", c.key.slice(9)); }
+                  setParams(next, { replace: true });
+                }}
               >
                 <span>{c.label}</span>
                 {chipUnread > 0 && (

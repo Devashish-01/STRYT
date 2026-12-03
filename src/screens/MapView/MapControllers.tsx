@@ -4,7 +4,7 @@ import { useApp } from "@/store";
 import { MapLocateButton } from "@/components/MapLocateButton";
 import { locateWithCalibration } from "@/lib/mapLocate";
 import { useI18n } from "@/lib/i18n";
-import { mapRadiusBounds } from "./mapRadiusBounds";
+import { mapRadiusBounds, isValidLatLng } from "./mapRadiusBounds";
 import type { PreciseIssueMode } from "@/components/PreciseLocationSheet";
 
 // MapLibre (like every GL map) takes coordinates as [lng, lat] — the
@@ -35,6 +35,7 @@ export function RecenterButton({
   const [calibrating, setCalibrating] = useState(false);
 
   const recenterMap = (targetLat: number, targetLng: number) => {
+    if (!isValidLatLng(targetLat, targetLng)) return;
     const map = mapRef?.getMap();
     if (!map) return;
     if (radiusKm >= 5000) {

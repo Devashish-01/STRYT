@@ -9,6 +9,9 @@ All project documentation lives under `docs/`.
 
 | I want to… | Start here |
 |------------|------------|
+| **Product screen atlas & Phase 0–4 roadmap** | [product/PRODUCT_SCREEN_ATLAS.md](./product/PRODUCT_SCREEN_ATLAS.md) |
+| **System architecture & schema** | [engineering/ARCHITECTURE.md](./engineering/ARCHITECTURE.md) · [database/DATABASE_STRUCTURE.md](./database/DATABASE_STRUCTURE.md) |
+| **Closed test checklist (today)** | [launch/PLAY_CLOSED_TEST_TODAY.md](./launch/PLAY_CLOSED_TEST_TODAY.md) · [Google_Play_14_Day_Testing_Tracker.xlsx](./launch/Google_Play_14_Day_Testing_Tracker.xlsx) |
 | **Launch the app (Play + website)** | [launch/LAUNCH_REPORT.md](./launch/LAUNCH_REPORT.md) |
 | **Play Store checklist** | [plans/app-plans/PLAY_STORE_CHECKLIST.md](./plans/app-plans/PLAY_STORE_CHECKLIST.md) |
 | **Background location (Play Console)** | [launch/play-console/BACKGROUND_LOCATION_DECLARATION.md](./launch/play-console/BACKGROUND_LOCATION_DECLARATION.md) |
@@ -17,6 +20,7 @@ All project documentation lives under `docs/`.
 | **Audit & mature flows (Deployment Tracker)** | [gaps/MASTER_FLOW_AUDIT_TRACKER.md](./gaps/MASTER_FLOW_AUDIT_TRACKER.md) |
 | **Troubleshoot flows (AI Code Graph)** | [engineering/CODE_GRAPH.md](./engineering/CODE_GRAPH.md) |
 | **Product overview** | [product/PRODUCT_GUIDE.md](./product/PRODUCT_GUIDE.md) |
+| **Investor pitch deck playbook** | [marketing/STRYT_PITCH_DECK_MASTER_PLAYBOOK.md](./marketing/STRYT_PITCH_DECK_MASTER_PLAYBOOK.md) |
 | **Legal policies (source)** | [`../legal/README.md`](../../legal/README.md) |
 | **In-app user guides (source)** | [`../guide/`](../../guide/) |
 
@@ -61,6 +65,10 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 
 | File | Description |
 |------|-------------|
+| [PLAY_CLOSED_TEST_TODAY.md](./launch/PLAY_CLOSED_TEST_TODAY.md) | Owner step-by-step Google Play closed test checklist |
+| [Google_Play_14_Day_Testing_Tracker.xlsx](./launch/Google_Play_14_Day_Testing_Tracker.xlsx) | 14-day closed-test tester & feedback log |
+| [DELIVERY_FLOW_GOOGLE_MAPS_PLAYSTORE_BLUEPRINT.md](./launch/DELIVERY_FLOW_GOOGLE_MAPS_PLAYSTORE_BLUEPRINT.md) | Delivery & Maps Play verification video blueprint |
+| [CLOSED_TEST_REMEDIATION_STATUS.md](./launch/CLOSED_TEST_REMEDIATION_STATUS.md) | Supabase & closed-test remediation status |
 | [LAUNCH_REPORT.md](./launch/LAUNCH_REPORT.md) | **Main launch report** — code fixes done + your manual to-do |
 | [GOAL_LIVE.md](./launch/GOAL_LIVE.md) | Launch scope trims (what's in / out for v1) |
 | [GOAL_LIVE_AUDIT.md](./launch/GOAL_LIVE_AUDIT.md) | Pre-launch product audit & known bugs |
@@ -72,6 +80,7 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 
 | File | Description |
 |------|-------------|
+| [PRODUCT_SCREEN_ATLAS.md](./product/PRODUCT_SCREEN_ATLAS.md) | Authoritative screen atlas, backend map & Phase 0–4 roadmap |
 | [PRODUCT_GUIDE.md](./product/PRODUCT_GUIDE.md) | End-to-end product guide |
 | [STRYT-FEATURES.md](./product/STRYT-FEATURES.md) | Feature inventory |
 | [STRYT-STRATEGY-MAPS.md](./product/STRYT-STRATEGY-MAPS.md) | Strategy & positioning maps |
@@ -82,6 +91,7 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 
 | File | Description |
 |------|-------------|
+| [UI_UNIFICATION_WORKLOG.md](./design/UI_UNIFICATION_WORKLOG.md) | UI unification worklog & token history |
 | [DESIGN_PRINCIPLES.md](./design/DESIGN_PRINCIPLES.md) | Core design principles |
 | [DESIGN_POLISH_ROADMAP.md](./design/DESIGN_POLISH_ROADMAP.md) | UI polish backlog |
 | [BUSINESS_DESIGN.md](./design/BUSINESS_DESIGN.md) | Business console UX |
@@ -94,13 +104,15 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 
 | File | Description |
 |------|-------------|
+| [ARCHITECTURE.md](./engineering/ARCHITECTURE.md) | Full-stack technical architecture & telemetry |
+| [TEAM_ACCESS_ARCHITECTURE_AND_FLOW.md](./engineering/TEAM_ACCESS_ARCHITECTURE_AND_FLOW.md) | Multi-persona & shop-login access architecture |
 | [CODEBASE_MAP.md](./engineering/CODEBASE_MAP.md) | Repo structure & key modules |
 | [DEPLOYMENT_GUIDE.md](./engineering/DEPLOYMENT_GUIDE.md) | Deploy web + mobile |
 | [MUMBAI_MIGRATION.md](./engineering/MUMBAI_MIGRATION.md) | Tokyo → Mumbai dump/restore runbook |
 | [android_build_steps.md](./engineering/android_build_steps.md) | Android build steps |
 | [debug/PAYMENT_CONFIRMATION_DEBUG.md](./engineering/debug/PAYMENT_CONFIRMATION_DEBUG.md) | Payment flow debugging |
 
-See also: [audits/MD_FILES/CAPACITOR_ANDROID_GUIDE.md](./audits/MD_FILES/CAPACITOR_ANDROID_GUIDE.md)
+See also: [audits/MD_FILES/CAPACITOR_ANDROID_GUIDE.md](./audits/MD_FILES/CAPACITOR_ANDROID_GUIDE.md) · [database/DATABASE_STRUCTURE.md](./database/DATABASE_STRUCTURE.md)
 
 ---
 
@@ -126,6 +138,10 @@ Feature implementation plans (formerly `app-plans/`):
 | File | Description |
 |------|-------------|
 | [00_INDEX.md](./plans/app-plans/00_INDEX.md) | Plans index |
+| [STRYT_REMEDIATION_PLAN.md](./plans/STRYT_REMEDIATION_PLAN.md) | Phase 0–4 production remediation plan |
+| [GEOFENCING_HARDENING_PLAN.md](./plans/GEOFENCING_HARDENING_PLAN.md) | Geofencing & PostGIS latency hardening plan |
+| [multi-persona-implementation-plan.md](./plans/multi-persona-implementation-plan.md) | Multi-persona storefront & order implementation plan |
+| [brainstorm.md](./plans/brainstorm.md) | Multi-persona specification notes |
 | [SERVER_LOCATION_MUMBAI.md](./plans/SERVER_LOCATION_MUMBAI.md) | **Plan:** move Supabase Tokyo → Mumbai |
 | [PLAY_STORE_CHECKLIST.md](./plans/app-plans/PLAY_STORE_CHECKLIST.md) | Play Store launch checklist |
 | [DONE_SUMMARY.md](./plans/app-plans/DONE_SUMMARY.md) | Completed plan items |
@@ -135,10 +151,11 @@ Feature implementation plans (formerly `app-plans/`):
 
 ## audits/
 
-Historical reviews and readiness reports (formerly `MD_FILES/`):
+Reviews and historical readiness reports:
 
 | File | Description |
 |------|-------------|
+| [STRYT_CODE_AUDIT.md](./audits/STRYT_CODE_AUDIT.md) | Full-repo code & readiness audit |
 | [PRODUCTION_READINESS.md](./audits/MD_FILES/PRODUCTION_READINESS.md) | Production ship-readiness |
 | [SECURITY_AUDIT.md](./audits/MD_FILES/SECURITY_AUDIT.md) | Security audit |
 | [ISSUES.md](./audits/MD_FILES/ISSUES.md) | Tracked issues |
@@ -150,8 +167,9 @@ Historical reviews and readiness reports (formerly `MD_FILES/`):
 
 ## marketing/
 
-| Folder | Description |
-|--------|-------------|
+| File / Folder | Description |
+|---------------|-------------|
+| [STRYT_PITCH_DECK_MASTER_PLAYBOOK.md](./marketing/STRYT_PITCH_DECK_MASTER_PLAYBOOK.md) | Investor-ready pitch playbook & market benchmarks |
 | [seo/](./marketing/seo/) | SEO master plan, keywords, content calendar, technical SEO |
 
 ---

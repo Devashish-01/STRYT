@@ -44,6 +44,7 @@ jobs:
         run: |
           cat > .env << 'EOF'
           VITE_USE_MOCKS=false
+          VITE_DELIVERY_AGENT_ENABLED=true
           VITE_SUPABASE_URL=https://dummy.supabase.co
           VITE_SUPABASE_ANON_KEY=dummy-anon-key
           VITE_FIREBASE_API_KEY=dummy-firebase-key

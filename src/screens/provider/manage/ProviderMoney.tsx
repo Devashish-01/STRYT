@@ -138,7 +138,7 @@ export default function ProviderMoney() {
     if (!file) return;
     setUploadingQr(true);
     try {
-      const url = await uploadService.upload(file, "verification");
+      const url = await uploadService.upload(file, "business-payment-qr");
       localStorage.setItem("stryt_upi_qr_" + id, url);
       setCustomQrUrl(url);
       await providerService.update(id, { upiQrUrl: url } as any);

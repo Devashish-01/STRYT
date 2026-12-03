@@ -43,7 +43,7 @@ function isServedUnpaid(q: MyQueueEntry): boolean {
 // confirmed (PAID), cancelling is off (enforced server-side too).
 function isCancellable(q: MyQueueEntry): boolean {
   const paid = q.paymentStatus ?? "UNPAID";
-  const openState = q.status === "WAITING" || q.status === "CALLED" || q.status === "SERVED";
+  const openState = q.status === "WAITING" || q.status === "CALLED";
   return openState && (paid === "UNPAID" || paid === "REJECTED");
 }
 

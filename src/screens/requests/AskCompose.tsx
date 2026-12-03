@@ -15,6 +15,7 @@ import { formatDate } from "@/lib/format";
 
 
 interface Template {
+  key: string;
   label: string;
   emoji: string;
   title: string;
@@ -90,6 +91,7 @@ export default function AskCompose() {
   const { data: categories, loading: catLoading, error: catError, refetch: refetchCats } = useQuery(() => catalogService.getCategories(), [], "categories");
   const [draft] = useState(() => loadRequestDraft());
   const templates: Template[] = templateDefs.map((d) => ({
+    key: d.labelKey,
     label: t(d.labelKey),
     emoji: d.emoji,
     title: t(d.titleKey),
@@ -101,7 +103,9 @@ export default function AskCompose() {
       placeholder: f.placeholder,
     })),
   }));
-  const [template, setTemplate] = useState<Template | null>(null);
+  const [template, setTemplate] = useState<Template | null>(
+    () => (draft?.templateKey ? templates.find((tpl) => tpl.key === draft.templateKey) ?? null : null)
+  );
   const [title, setTitle] = useState(draft?.title ?? "");
   const [desc, setDesc] = useState(draft?.desc ?? "");
   const [cat, setCat] = useState<string | null>(draft?.cat ?? null);

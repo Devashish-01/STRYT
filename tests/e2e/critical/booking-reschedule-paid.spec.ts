@@ -15,6 +15,7 @@ test("booking: rescheduling a paid booking keeps the payment and cancels the ori
   // Owner accepts.
   await owner.goto(`/business/${BUSINESS.id}/manage/appointments`);
   const ownerCard = owner.locator("div.card.queue-row-enter").filter({ hasText: note });
+  await expect(ownerCard).toBeVisible({ timeout: 25_000 });
   await ownerCard.getByRole("button", { name: "Accept" }).click();
   await owner.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(ownerCard.getByText("Confirmed")).toBeVisible();
@@ -47,6 +48,11 @@ test("booking: rescheduling a paid booking keeps the payment and cancels the ori
   await expect(upcoming.getByText("PAID", { exact: true })).toBeVisible();
   await expect(upcoming.getByRole("button", { name: /^Pay ₹/ })).toHaveCount(0);
   await customer.getByRole("button", { name: /Past & cancelled/ }).click();
-  const original = customer.locator("div.card").filter({ hasText: note }).filter({ hasText: time }).last();
+  const pastSummary = customer.locator("div.card").filter({ hasText: "Test Hair Spa" }).filter({ hasText: "Cancelled" }).first();
+  await expect(pastSummary).toBeVisible();
+  const pastToggle = pastSummary.locator('[role="button"][aria-expanded="false"]');
+  if (await pastToggle.count()) await pastToggle.first().click();
+  const original = customer.locator("div.card").filter({ hasText: note }).last();
   await expect(original.getByText(/Cancelled/i).first()).toBeVisible();
+  await expect(original.getByText(/Rescheduled/)).toBeVisible();
 });

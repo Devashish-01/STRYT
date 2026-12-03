@@ -120,7 +120,20 @@ export default function BusinessRequests() {
               <EmptyState emoji="📨" title="No proposals sent yet" text="Proposals you send as this business appear here." />
             ) : (
               (sentProposals ?? []).map((p) => (
-                <button key={p.id} className="card" style={{ textAlign: "left" }} onClick={() => nav(`/request/${p.requestId}`)}>
+                <div
+                  key={p.id}
+                  role="button"
+                  tabIndex={0}
+                  className="card"
+                  style={{ textAlign: "left", cursor: "pointer" }}
+                  onClick={() => nav(`/request/${p.requestId}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      nav(`/request/${p.requestId}`);
+                    }
+                  }}
+                >
                   <div className="row between">
                     <span className={`badge ${PROPOSAL_STATUS_BADGE[p.status].cls}`}>{PROPOSAL_STATUS_BADGE[p.status].label}</span>
                     <span className="tiny muted">{p.postedAt}</span>
@@ -130,6 +143,7 @@ export default function BusinessRequests() {
                     <div className="tiny muted">Your quote: {inr(p.price)}</div>
                     {p.status === "SUBMITTED" && (
                       <button
+                        type="button"
                         className="tiny semi"
                         style={{ color: "var(--red-600)" }}
                         disabled={withdrawing === p.id}
@@ -139,7 +153,7 @@ export default function BusinessRequests() {
                       </button>
                     )}
                   </div>
-                </button>
+                </div>
               ))
             )}
           </div>

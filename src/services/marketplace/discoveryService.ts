@@ -295,7 +295,7 @@ export const discoveryService = {
     // With a location, search runs in the database (20260986): bounded by radius, ordered nearest first, and matching
     // what a shop sells as well as its name (S1, S2). The plain filter below stays for the no-location case.
     if (opts.lat != null && opts.lng != null) {
-      const args = { in_q: safeQ, in_lat: opts.lat, in_lng: opts.lng, in_radius_km: opts.radius ?? 25 };
+      const args = { in_q: safeQ, in_lat: opts.lat, in_lng: opts.lng, in_radius_km: clampRadiusForViewer(opts.radius ?? 25) ?? 25 };
       const [bizRpc, provRpc] = await Promise.all([
         sb.rpc("search_businesses_nearby", { ...args, in_limit: bizLimit, in_offset: bizFrom }),
         sb.rpc("search_providers_nearby", { ...args, in_limit: provLimit, in_offset: provFrom }),

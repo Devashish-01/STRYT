@@ -15,9 +15,7 @@ administrator. Deletion is self-service.
 
 **In the app (or on the web at [stryt.in](https://stryt.in)):**
 
-1. Open **Account** (bottom navigation).
-2. Tap **Delete account**.
-3. Optionally tell us why, then confirm.
+1. Open **Profile → Settings** (top-right menu) and choose **Your data → Delete account**.
 
 You can go straight there with
 **[stryt.in/settings/data?action=delete](https://stryt.in/settings/data?action=delete)**

@@ -10,6 +10,7 @@ import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
 import { buildScopeLabel, resolveConsoleMode } from "@/lib/teamConsole";
 import { useI18n } from "@/lib/i18n";
 import PinEntrySheet from "@/components/PinEntrySheet";
+import { PasswordRecoverySheet } from "@/components/entity-password";
 import { entityPasswordService } from "@/services/core/entityPasswordService";
 import { useAdoptConsoleContext } from "@/hooks/useAdoptConsoleContext";
 import { BusinessAccessContext, FULL_ACCESS, SidebarBusinessAccessContext, type BusinessAccessValue } from "@/lib/businessAccess";
@@ -29,7 +30,7 @@ export default function BusinessAccessGuard() {
 function BusinessPermissions() {
   const { id = "" } = useParams();
   const nav = useNavigate();
-  const { ownedBusinessIds, ownedEntitiesLoaded, setContext, showToast, user, businessPasswordRequired } = useApp();
+  const { ownedBusinessIds, ownedEntitiesLoaded, setContext, showToast, user, businessPasswordRequired, businessRecoveryIsSet } = useApp();
   // Strictly ownership — `ownedBusinessIds` must never contain a delegated
   // grant (see userService.owned). This one line is the whole definition of
   // "owner" for the console: everything RequireOwner protects, and every
@@ -37,6 +38,7 @@ function BusinessPermissions() {
   const isOwner = ownedBusinessIds.includes(id);
 
   const [pinUnlocked, setPinUnlocked] = useState(() => entityPasswordService.isSessionUnlocked(id));
+  const [recovering, setRecovering] = useState(false);
   const [status, setStatus] = useState<"checking" | "allowed" | "denied" | "retry">(isOwner ? "allowed" : "checking");
   const [attempt, setAttempt] = useState(0);
   const [waitedEnough, setWaitedEnough] = useState(false);
@@ -138,6 +140,13 @@ function BusinessPermissions() {
     return () => publish(null);
   }, [id, publish, unlocked, user.id, value]);
 
+  useEffect(() => {
+    if (status !== "denied") return;
+    // Keeps the user's own name in headers — blanking it left them nameless after a revoke (ROLE-6).
+    setContext({ type: "customer", id: null, name: user.name });
+    showToast("Your access to that business was revoked");
+  }, [status, setContext, showToast, user.name]);
+
   if (status === "checking") {
     return (
       <div className="screen page-pad" style={{ paddingTop: "calc(20px + var(--safe-area-top))" }}>
@@ -159,13 +168,23 @@ function BusinessPermissions() {
   }
 
   if (status === "denied") {
-    // Keeps the user's own name in headers — blanking it left them nameless after a revoke (ROLE-6).
-    setContext({ type: "customer", id: null, name: user.name });
-    showToast("Your access to that business was revoked");
     return <Navigate to="/home" replace />;
   }
 
   if (status === "allowed" && !!businessPasswordRequired[id] && !pinUnlocked) {
+    if (recovering && isOwner) {
+      return (
+        <PasswordRecoverySheet
+          kind="business"
+          onClose={() => setRecovering(false)}
+          onReset={() => {
+            entityPasswordService.markSessionUnlocked(id);
+            setRecovering(false);
+            setPinUnlocked(true);
+          }}
+        />
+      );
+    }
     return (
       <PinEntrySheet
         mode="verify"
@@ -178,6 +197,8 @@ function BusinessPermissions() {
           entityPasswordService.markSessionUnlocked(id);
           setPinUnlocked(true);
         }}
+        showForgotPassword={isOwner && businessRecoveryIsSet}
+        onForgotPassword={() => setRecovering(true)}
       />
     );
   }

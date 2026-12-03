@@ -74,6 +74,9 @@ export function CardExpandDrawer({
 }) {
   return (
     <div
+      ref={(el) => {
+        if (el) el.inert = !expanded;
+      }}
       id={id}
       className={`card-expand-drawer ${expanded ? "is-open" : ""}`}
       aria-hidden={!expanded}

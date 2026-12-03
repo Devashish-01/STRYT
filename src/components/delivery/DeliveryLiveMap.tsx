@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { escapeHtml } from "@/lib/leafletIcon";
 import { RASTER_TILES } from "@/lib/mapTiles";
 import { useI18n } from "@/lib/i18n";
 import { useApp } from "@/store";
@@ -205,7 +206,7 @@ export default function DeliveryLiveMap({
   useEffect(() => {
     if (!mapRef.current || storeLat == null || storeLng == null) return;
 
-    const safeStoreName = storeName || "Store";
+    const safeStoreName = escapeHtml(storeName || "Store");
     const storeIcon = L.divIcon({
       html: `
         <div style="position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;">
@@ -234,10 +235,11 @@ export default function DeliveryLiveMap({
   useEffect(() => {
     if (!mapRef.current || destLat == null || destLng == null) return;
 
-    const resolvedDestLabel =
+    const resolvedDestLabel = escapeHtml(
       viewerRole === "RIDER"
         ? destLabel || t("dlv_map_dropoff")
-        : destLabel || t("dlv_trk_dest_tooltip") || "Your Doorstep";
+        : destLabel || t("dlv_trk_dest_tooltip") || "Your Doorstep"
+    );
     const destIcon = L.divIcon({
       html: `
         <div style="position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;">
@@ -307,7 +309,7 @@ export default function DeliveryLiveMap({
         <!-- Rider Name Badge -->
         ${riderName ? `
           <div style="position:absolute;top:-20px;white-space:nowrap;background:rgba(15,23,42,0.88);color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,0.25);z-index:4;">
-            ${riderName}
+            ${escapeHtml(riderName)}
           </div>
         ` : ""}
       </div>

@@ -483,11 +483,19 @@ export default function Agreements() {
                 const isDealCompleted = isAgreementClosed(a.status);
 
                 return (
-                  <button
+                  <div
                     key={a.id}
+                    role="button"
+                    tabIndex={0}
                     className="card"
-                    style={{ textAlign: "left", width: "100%" }}
+                    style={{ textAlign: "left", width: "100%", cursor: "pointer" }}
                     onClick={() => nav(`/agreement/${a.id}`)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        nav(`/agreement/${a.id}`);
+                      }
+                    }}
                   >
                     <div className="row between center-v">
                       <span className={`badge ${M.cls}`}>{M.label}</span>
@@ -522,6 +530,7 @@ export default function Agreements() {
 
                     {isDealCompleted && a.status === "COMPLETED" && (
                       <button
+                        type="button"
                         className="btn btn-ghost btn-sm btn-block"
                         style={{ marginTop: 10 }}
                         onClick={(e) => {
@@ -532,7 +541,7 @@ export default function Agreements() {
                         {tf("rate_person", { name: otherName })}
                       </button>
                     )}
-                  </button>
+                  </div>
                 );
               })
             )}

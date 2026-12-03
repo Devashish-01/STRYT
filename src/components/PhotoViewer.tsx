@@ -50,7 +50,10 @@ export default function PhotoViewer({ photos, startIndex, onClose }: PhotoViewer
           {photos.length > 1 ? `${index + 1} / ${photos.length}` : ""}
         </span>
         <button
+          type="button"
+          data-back-close=""
           className="icon-btn"
+          aria-label="Close photo viewer"
           onClick={onClose}
           style={{ background: "rgba(255,255,255,0.15)", color: "#fff" }}
         >

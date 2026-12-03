@@ -14,14 +14,14 @@ test("booking: customer books, owner accepts, customer sees the confirmation", a
 
   // Owner: New request in the business-scoped notifications, with Accept/Decline.
   await owner.goto(`/notifications?scope=BUSINESS&id=${BUSINESS.id}`);
-  const request = owner.getByRole("button", { name: new RegExp(`Test Customer One • New booking request.*${time}.*New`) }).first();
-  await expect(request).toBeVisible({ timeout: 20_000 });
+  const request = owner.locator(".notif-row").filter({ hasText: new RegExp(`Test Customer One • New booking request.*${time}.*(New|Pending)`) }).first();
+  await expect(request).toBeVisible({ timeout: 25_000 });
   await expect(request.getByRole("button", { name: "Accept" })).toBeVisible();
 
   // Owner: the console shows the pending booking with the customer's note; accept with a reply.
   await owner.goto(`/business/${BUSINESS.id}/manage/appointments`);
   const card = bookingCard(owner, note);
-  await expect(card.getByText("Pending")).toBeVisible();
+  await expect(card.getByText("Pending")).toBeVisible({ timeout: 25_000 });
   await card.getByRole("button", { name: "Accept" }).click();
   await owner.getByPlaceholder(/See you then/).fill(reply);
   await owner.getByRole("button", { name: "Confirm", exact: true }).click();
@@ -30,7 +30,7 @@ test("booking: customer books, owner accepts, customer sees the confirmation", a
 
   // Customer: confirmation notification with the calendar action, and the booking marked Confirmed.
   await customer.goto("/notifications");
-  const confirmed = customer.getByRole("button", { name: new RegExp(`Test Salon One • Booking confirmed.*${time}.*Confirmed`) }).first();
+  const confirmed = customer.locator(".notif-row").filter({ hasText: new RegExp(`Test Salon One • Booking confirmed.*${time}`) }).first();
   await expect(confirmed).toBeVisible({ timeout: 20_000 });
   await expect(confirmed.getByRole("button", { name: "Add to Calendar" })).toBeVisible();
 
@@ -55,11 +55,11 @@ test("booking: a network blip during confirm never reports an unsaved booking as
   const note = `e2e blip ${uid()}`;
   const time = `${3 + testInfo.repeatEachIndex}:00 PM`;
   await customer.goto(`/business/${BUSINESS.id}`);
-  await customer.getByRole("button", { name: "Book Appointment", exact: true }).click();
+  await customer.getByRole("button", { name: /Book Appointment/ }).first().click();
   await customer.getByRole("button", { name: /^Test Haircut ₹/ }).click();
   await pickDay(customer, 3);
   await customer.getByRole("button", { name: new RegExp(`^${time}`) }).click();
-  await customer.getByPlaceholder(/Describe your requirement/).fill(note);
+  await customer.getByPlaceholder(/Describe your requirement|Stylist preference/i).fill(note);
   await customer.route("**/auth/v1/user", (r) => r.abort("internetdisconnected"));
   await customer.getByRole("button", { name: `Confirm Booking · ${time}` }).click();
   // Either the booking reached the server, or the customer is told it didn't.

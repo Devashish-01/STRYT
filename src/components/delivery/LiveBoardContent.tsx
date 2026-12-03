@@ -26,7 +26,7 @@ import {
   Plus,
   Minus,
 } from "@/components/Icons";
-import { makePinIcon } from "@/lib/leafletIcon";
+import { makePinIcon, escapeHtml } from "@/lib/leafletIcon";
 import "@/lib/leafletIcon";
 import { openRoute } from "@/lib/routeLink";
 import DeliveryStatusPill from "@/components/delivery/DeliveryStatusPill";
@@ -221,7 +221,7 @@ export function LiveBoardContent({
   }, [agentFilter, agentPoints, stopPoints]);
 
   const storeMarkerIcon = useMemo(() => {
-    const sName = business?.name || "Store";
+    const sName = escapeHtml(business?.name || "Store");
     return L.divIcon({
       html: `
         <div style="position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;">
@@ -248,7 +248,7 @@ export function LiveBoardContent({
             <span style="font-size:19px;line-height:1;">🛵</span>
           </div>
           <div style="position:absolute;top:-20px;white-space:nowrap;background:rgba(15,23,42,0.88);color:#ffffff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,0.25);z-index:4;">
-            ${name}
+            ${escapeHtml(name)}
           </div>
         </div>
       `,
@@ -266,7 +266,7 @@ export function LiveBoardContent({
           </div>
           ${isFocused ? `
             <div style="margin-top:2px;white-space:nowrap;background:var(--red-600);color:#ffffff;font-size:9px;font-weight:700;padding:1px 6px;border-radius:5px;box-shadow:0 2px 6px rgba(0,0,0,0.2);pointer-events:none;">
-              ${label}
+              ${escapeHtml(label)}
             </div>
           ` : ""}
         </div>

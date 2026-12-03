@@ -57,7 +57,7 @@ export default function MiniMap({ lat, lng, pinColor = "var(--brand-600)", heigh
         attributionControl={false}
       >
         <TileLayer {...RASTER_TILES} />
-        <Marker position={[lat, lng]} icon={makePinIcon(pinColor)} />
+        <Marker position={[lat, lng]} icon={makePinIcon(pinColor)} keyboard={false} interactive={false} />
       </MapContainer>
       {!readOnly && <div
         className="row gap-6"

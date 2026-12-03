@@ -161,7 +161,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   const visibleStories = useMemo(
     () =>
       (storiesData ?? []).filter(
-        (story) => view === "public" || (!story.hiddenAt && story.visibility !== "close_friends")
+        (story) => view === "owner" || (!story.hiddenAt && (view !== "preview" || story.visibility !== "close_friends"))
       ),
     [storiesData, view]
   );
@@ -169,8 +169,8 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     () => splitLiveAndHighlightedStories(visibleStories),
     [visibleStories]
   );
-  const storefrontPosts = (bizPosts ?? []).filter((post) => view === "public" || !post.hiddenAt);
-  const reviews = (reviewData ?? []).filter((review) => view === "public" || !review.hiddenAt);
+  const storefrontPosts = (bizPosts ?? []).filter((post) => view === "owner" || !post.hiddenAt);
+  const reviews = (reviewData ?? []).filter((review) => view === "owner" || !review.hiddenAt);
 
   const { data: myAppointments, refetch: refetchMyAppointments } = useQuery(
     () => (view === "public" && user.id ? appointmentService.listForCustomer(user.id) : Promise.resolve([])),
@@ -351,12 +351,15 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           a.targetType === "BUSINESS" &&
           a.status !== "CANCELLED" &&
           a.status !== "REJECTED" &&
-          (a.paymentStatus ?? "UNPAID") === "UNPAID"
+          ((a.paymentStatus ?? "UNPAID") === "UNPAID" || a.paymentStatus === "REJECTED")
       ) ?? null
     : null;
   const payableQueue = !isOwner && !payableApt
     ? (myQueueEntries ?? []).find(
-        (q) => q.businessId === b.id && isQueuePayable(q.status) && (q.paymentStatus ?? "UNPAID") === "UNPAID"
+        (q) =>
+          q.businessId === b.id &&
+          isQueuePayable(q.status) &&
+          ((q.paymentStatus ?? "UNPAID") === "UNPAID" || q.paymentStatus === "REJECTED")
       ) ?? null
     : null;
 
@@ -1716,7 +1719,11 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
             notesPlaceholder: t(tradeCopy.notesPlaceholder),
           }}
           targetPackageKey={bizThemeKey}
-          onBooked={() => { if (checkoutMode) setCart({}); }}
+          onBooked={() => {
+            if (checkoutMode) setCart({});
+            refetch();
+            refetchMyAppointments();
+          }}
           onClose={() => { setScheduling(false); setSchedulingPkg(null); setCheckoutMode(false); setCheckoutDelivery(false); setCheckoutNotes(""); setCheckoutItems(undefined); }}
         />
       )}

@@ -1,12 +1,37 @@
 import type { AppointmentRecord } from "@/types";
 import { isAutoOrderNote } from "@/lib/orderLines";
 
+const COMMERCE_ORDER_PACKAGES = new Set(["shop", "takeaway"]);
+
+export type OrderClassificationFields = Pick<
+  AppointmentRecord,
+  "fulfillmentType" | "items" | "notes" | "packageId" | "targetPackageKey" | "readyAt"
+>;
+
+/**
+ * True when an appointment carries real catalog-order line items rather than a
+ * single-service slot booking whose 1-row `appointment_items` entry was only
+ * synthesized server-side (`appointment_create`) for inventory tracking.
+ */
+export function hasOrderLineItems(
+  a: Pick<AppointmentRecord, "items" | "notes" | "packageId" | "targetPackageKey" | "readyAt">,
+): boolean {
+  if (!a.items || a.items.length === 0) return false;
+  if (a.packageId === "cart" || a.packageId === "walkin_cart") return true;
+  if (a.items.length > 1) return true;
+  if (isAutoOrderNote(a.notes, true)) return true;
+  if (a.targetPackageKey && COMMERCE_ORDER_PACKAGES.has(a.targetPackageKey)) return true;
+  if (a.readyAt) return true;
+  if (a.packageId && a.items[0].catalogItemId === a.packageId) return false;
+  return true;
+}
+
 /**
  * Distinguishes commerce fulfillment (grocery, food, pharmacy order with items/delivery)
  * from scheduled calendar/time-slot bookings (salon, doctor consultation, tutor).
  */
-export function isOrderActivity(a: Pick<AppointmentRecord, "fulfillmentType" | "items" | "notes">): boolean {
-  return a.fulfillmentType === "DELIVERY" || Boolean(a.items && a.items.length > 0) || isAutoOrderNote(a.notes, !!a.items?.length);
+export function isOrderActivity(a: OrderClassificationFields): boolean {
+  return a.fulfillmentType === "DELIVERY" || hasOrderLineItems(a);
 }
 
 /**

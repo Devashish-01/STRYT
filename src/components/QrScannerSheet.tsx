@@ -40,15 +40,16 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
       if (raw.startsWith("{") && raw.endsWith("}")) {
         try {
           const json = JSON.parse(raw);
-          if (json.action === "stamp" && json.cardId) {
-            addStamp(json.cardId);
-            showToast("Loyalty Stamp Added! 🎟️");
+          if (json.action === "stamp" && typeof json.cardId === "string" && json.cardId.trim()) {
+            addStamp(json.cardId.trim());
             onClose();
             return;
           }
-          if (json.type && json.id) {
+          const jsonType = json.type === "user" ? "u" : json.type;
+          const allowedJsonTypes = new Set(["business", "provider", "request", "agreement", "place", "community", "u"]);
+          if (typeof jsonType === "string" && allowedJsonTypes.has(jsonType) && typeof json.id === "string" && /^[a-zA-Z0-9_-]+$/.test(json.id)) {
             showToast("QR Code recognized!");
-            nav(`/${json.type}/${json.id}`);
+            nav(`/${jsonType}/${json.id}`);
             onClose();
             return;
           }
@@ -57,13 +58,23 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
         }
       }
 
-      // 2. Handle custom scheme or full URLs (e.g. stryt://... or https://...)
+      // 2. Handle custom scheme or full URLs (restrict HTTP(S) to trusted STRYT hosts)
       let path = raw;
       if (path.startsWith("stryt://")) {
-        path = "/" + path.replace("stryt://", "");
-      } else if (path.includes("://")) {
+        path = "/" + path.slice("stryt://".length);
+      } else if (/^https?:\/\//i.test(path)) {
         const parsed = new URL(path);
+        const currentHost = typeof window !== "undefined" ? window.location.hostname.toLowerCase() : "";
+        const host = parsed.hostname.toLowerCase();
+        const trustedHosts = new Set(["stryt.in", "www.stryt.in", ...(currentHost ? [currentHost] : [])]);
+        if (!trustedHosts.has(host)) {
+          showToast("Unsupported external QR link");
+          return;
+        }
         path = parsed.pathname + parsed.search;
+      } else if (path.includes("://")) {
+        showToast("Unsupported QR link scheme");
+        return;
       }
 
       if (!path.startsWith("/") && !path.startsWith("@")) {
@@ -71,6 +82,18 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
       }
 
       // 3. Smart routing for STRYT paths & raw IDs
+      const SAFE_ROUTE_PREFIXES = [
+        "/business/",
+        "/provider/",
+        "/u/",
+        "/request/",
+        "/agreement/",
+        "/place/",
+        "/community/",
+        "/category/",
+        "/legal/",
+        "/guide/",
+      ];
       if (path.startsWith("@")) {
         showToast(`Searching handle ${path}...`);
         nav(`/search?q=${encodeURIComponent(path)}`);
@@ -81,12 +104,13 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
         nav(`/track/${token}`);
         onClose();
       } else if (
-        path.startsWith("/business/") ||
-        path.startsWith("/provider/") ||
-        path.startsWith("/u/") ||
-        path.startsWith("/request/") ||
-        path.startsWith("/catalog/") ||
-        path.startsWith("/agreement/")
+        SAFE_ROUTE_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
+        path === "/search" ||
+        path.startsWith("/search?") ||
+        path === "/explore" ||
+        path.startsWith("/explore?") ||
+        path === "/map" ||
+        path.startsWith("/map?")
       ) {
         showToast("QR Scanned successfully! 🎯");
         nav(path);
@@ -104,9 +128,7 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
         nav(`/u/${id}`);
         onClose();
       } else {
-        showToast("Opening QR link: " + path);
-        nav(path);
-        onClose();
+        showToast("Invalid or unsupported STRYT QR code");
       }
     } catch {
       showToast("Invalid QR Code text");
@@ -135,8 +157,13 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
       stopPromise = (async () => {
         try {
           await startPromise?.catch(() => {});
-          if (scanner?.isScanning) await scanner.stop();
-        } catch { /* Camera may already have stopped. */ }
+          const s = scanner as (Html5Qrcode & { getState?: () => number }) | null;
+          const state = typeof s?.getState === "function" ? s.getState() : undefined;
+          // Html5QrcodeScannerState: 2 = SCANNING, 3 = PAUSED
+          if (s && (state === 2 || state === 3 || (state === undefined && s.isScanning))) {
+            await Promise.resolve(s.stop()).catch(() => {});
+          }
+        } catch { /* Camera may already have stopped or be in transition. */ }
         finally {
           try { scanner?.clear(); } catch { /* Already cleared. */ }
           if (active) setIsScanning(false);
