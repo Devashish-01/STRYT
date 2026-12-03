@@ -156,6 +156,7 @@ Reviews and historical readiness reports:
 | File | Description |
 |------|-------------|
 | [STRYT_CODE_AUDIT.md](./audits/STRYT_CODE_AUDIT.md) | Full-repo code & readiness audit |
+| [STATUS_REPORT.md](./audits/STATUS_REPORT.md) | Historical milestone status report |
 | [PRODUCTION_READINESS.md](./audits/MD_FILES/PRODUCTION_READINESS.md) | Production ship-readiness |
 | [SECURITY_AUDIT.md](./audits/MD_FILES/SECURITY_AUDIT.md) | Security audit |
 | [ISSUES.md](./audits/MD_FILES/ISSUES.md) | Tracked issues |

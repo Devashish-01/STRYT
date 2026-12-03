@@ -145,7 +145,7 @@ language switcher is hidden; a Hindi listing leading to a half-English app reads
 | | Item |
 |---|---|
 | ⬜ | **Fresh signup on a real device.** The four-step onboarding with the required phone field has never been run by an actual new user. Gates were verified on production and the whole flow on staging, but nobody has walked it on a phone. This is the highest-value single test. |
-| ⬜ | Device pass — `docs/play_submission_checklist_report.md` §5. **Skip the delivery steps**, that flag is off |
+| ⬜ | Device pass — `./play_submission_checklist_report.md` §5. **Skip the delivery steps**, that flag is off |
 | ⬜ | Pull the 1.0.70 AAB from the Android workflow artifact. Newest local is 1.0.68 |
 | ⬜ | Verify where the **background-location declaration** lives. It is not in the 11-item setup list, so it likely appears at release time under sensitive permissions. Answers and the demo-video script are ready in `playstore-assets/policy-and-declarations/` |
 
