@@ -84,6 +84,8 @@ export default function RoleSwitcher({
       {open && (
         <div
           className="card"
+          data-back-close
+          onClick={(event) => { if (event.currentTarget === event.target) setOpen(false); }}
           style={{
             position: "absolute", top: "calc(100% + 8px)",
             ...(alignRight ? { right: 0 } : { left: 0 }),

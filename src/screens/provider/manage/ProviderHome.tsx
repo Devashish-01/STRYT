@@ -1,3 +1,4 @@
+import { hasSellerFeature, sellerToolFeature } from "@/lib/sellerFeatures";
 import { useState } from "react";
 import type { Icon as ProviderToolIcon } from "@phosphor-icons/react";
 import { Link, useNavigate } from "react-router-dom";
@@ -35,17 +36,22 @@ export default function ProviderHome() {
   const composeState = { providerId: id, providerName: provider.displayName, providerAvatar: provider.avatar };
   const availabilitySet = Boolean(provider.availabilityNote)
     && serializeHoursValue(parseHoursValue(provider.availabilityNote)) !== serializeHoursValue(parseHoursValue(DEFAULT_ONBOARD_WORKING_HOURS));
+  const catalogOn = hasSellerFeature(provider, "catalog");
+  const portfolioOn = hasSellerFeature(provider, "portfolio");
+  const leadsOn = hasSellerFeature(provider, "leads");
+  const postsOn = hasSellerFeature(provider, "posts");
+  const paymentsOn = hasSellerFeature(provider, "payments");
   const capabilities: Partial<Record<ConsoleCapability, CapabilityState>> = {
-    catalog: { done: (provider.catalog?.length ?? 0) > 0, onClick: () => nav(`${base}/catalog`) },
+    ...(catalogOn ? { catalog: { done: (provider.catalog?.length ?? 0) > 0, onClick: () => nav(`${base}/catalog`) } } : {}),
     hours: { done: availabilitySet, onClick: () => nav(`${base}/availability`) },
-    photos: { done: (provider.portfolio?.length ?? 0) > 0, onClick: () => nav(`${base}/portfolio`) },
-    inbox: { onClick: () => nav(`${base}/inbox`) },
+    ...(portfolioOn ? { photos: { done: (provider.portfolio?.length ?? 0) > 0, onClick: () => nav(`${base}/portfolio`) } } : {}),
+    ...(leadsOn ? { inbox: { onClick: () => nav(`${base}/inbox`) } } : {}),
     verify: {
       done: provider.isVerified || provider.verificationStatus === "UNDER_REVIEW",
       onClick: () => nav(`${base}/verify`),
     },
-    promote: { done: (posts?.length ?? 0) > 0, onClick: () => nav("/community/new", { state: composeState }) },
-    payments: { onClick: () => nav(`${base}/money`) },
+    ...(postsOn ? { promote: { done: (posts?.length ?? 0) > 0, onClick: () => nav("/community/new", { state: composeState }) } } : {}),
+    ...(paymentsOn ? { payments: { onClick: () => nav(`${base}/money`) } } : {}),
     ...(status.bookingsOn ? { bookings: { done: availabilitySet, onClick: () => nav(`${base}/jobs`) } } : {}),
   };
   const checklist = buildConsoleSteps(config.setup, capabilities);
@@ -54,14 +60,17 @@ export default function ProviderHome() {
     ["profile", "profile"], ["edit-profile", "pdash_edit_profile"], ["catalog", "pphub_services"],
     ["inventory", "pphub_inventory"], ["availability", "console_availability"], ["portfolio", "pon_step_portfolio"],
     ["inbox", "pphub_reachouts"], ["reviews", "provider_customer_reviews"], ["community", "community"],
-    ["verify", "bset_verification"], ["settings", "settings"],
-  ].map(([path, labelKey]) => ({ to: `${base}/${path}`, labelKey }));
+    ["verify", "bset_verification"], ["features", "bdial_features"], ["settings", "settings"],
+  ].filter(([path]) => {
+    const feature = sellerToolFeature(path, "provider");
+    return !feature || hasSellerFeature(provider, feature);
+  }).map(([path, labelKey]) => ({ to: `${base}/${path}`, labelKey }));
 
   return (
     <>
       <AccountStatusBanner entityType="PROVIDER" entityId={id} status={provider.status} />
       <section className="page-pad">
-        <ConsoleStatusStrip available={status.available} booking={status.booking} saving={status.saving} labelKey="provider_console_status"
+        <ConsoleStatusStrip available={status.available} booking={status.booking} showBookings={hasSellerFeature(provider, "bookings")} saving={status.saving} labelKey="provider_console_status"
           availabilityKey={status.available ? "provider_available_now" : "provider_available_for_three"}
           onAvailability={status.toggleAvailability} onBookings={status.toggleBookings} settingsPath={`${base}/settings`} />
       </section>
@@ -90,7 +99,7 @@ export default function ProviderHome() {
 
       <section className="page-pad" style={{ paddingTop: 0 }}>
         <ConsoleTileGrid>
-          {coreTools.map(({ id: tool, labelKey }) => {
+          {coreTools.filter(({ id }) => capabilities[id]).map(({ id: tool, labelKey }) => {
             const tone = pkg.key === "generic" ? { tint: "var(--green-100)", accent: "var(--green-600)" } : CAPABILITY_TONE[tool];
             return <ConsoleTile key={tool} icon={CAPABILITY_ICON[tool]} label={t(labelKey)}
               tint={tone.tint} accent={tone.accent} badge={tool === "inbox" ? unhandledLeads : undefined}

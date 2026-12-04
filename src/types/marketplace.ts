@@ -1,5 +1,6 @@
 // Businesses, providers, and everything an owner manages about their listing.
 
+import type { SellerFeature } from "@/lib/sellerFeatures";
 import type { PaymentMethod, PaymentStatus } from "./console";
 
 export type CategoryKind = "BUSINESS" | "SERVICE" | "BOTH";
@@ -42,6 +43,8 @@ export interface FulfillmentCapabilities {
 }
 
 export interface Business {
+  enabledFeatures?: SellerFeature[] | null;
+  featuresConfigured?: boolean;
   id: string;
   ownerUserId: string;
   name: string;
@@ -210,6 +213,8 @@ export interface CatalogItem {
 }
 
 export interface Provider {
+  enabledFeatures?: SellerFeature[] | null;
+  featuresConfigured?: boolean;
   id: string;
   userId: string;
   displayName: string;

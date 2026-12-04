@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import { nativeGeolocation } from "@/lib/nativeGeolocation";
 
 export { GUEST_RADIUS_KM } from "@/lib/guestMode";
@@ -74,7 +75,7 @@ export function useGuestLocation(enabled: boolean) {
         // nearby feed rather than an empty screen (see AppProvider).
         setStatus("denied");
       },
-      { timeout: 8000 }
+      { enableHighAccuracy: true, timeout: 8000 }
     );
   }, []);
 
@@ -82,7 +83,7 @@ export function useGuestLocation(enabled: boolean) {
   // who lands from a shared link shouldn't have to hunt for a "use my location"
   // button before the app shows them anything.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || Capacitor.isNativePlatform()) return;
     if (status !== "idle") return;
     request();
   }, [enabled, status, request]);

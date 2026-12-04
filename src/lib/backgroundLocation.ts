@@ -257,6 +257,16 @@ export const backgroundLocation = {
     });
   },
 
+  /** Drop every subscriber and stop the device watcher on sign-out. */
+  stopAll(): Promise<void> {
+    subs.clear();
+    return serial(async () => {
+      subs.clear();
+      lastFix = null;
+      await stopWatcher();
+    });
+  },
+
   /** Owners currently subscribed — for tests and diagnostics. */
   owners(): LocationOwner[] {
     return Array.from(subs.keys());

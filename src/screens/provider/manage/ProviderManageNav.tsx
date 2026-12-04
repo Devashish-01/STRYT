@@ -1,3 +1,4 @@
+import { hasSellerFeature, sellerToolFeature } from "@/lib/sellerFeatures";
 import { useNavigate, useLocation } from "react-router-dom";
 import { Home, CalendarClock, Search, Wallet } from "@/components/Icons";
 import { useProviderAppointments } from "@/features/provider-console/providerAppointments";
@@ -14,7 +15,7 @@ export default function ProviderManageNav({ pid }: { pid: string }) {
   const base = `/provider/${pid}/manage`;
   const profilePath = `${base}/profile`;
   const activeTab = activeProviderTab(base, loc.pathname);
-  const profileActive = activeTab === "profile";
+  const profileActive = activeTab === "profile" || loc.pathname === `${base}/features`;
   const { data: provider } = useQuery(() => providerService.get(pid), [pid], `provider:${pid}`);
   const { data: appts } = useProviderAppointments();
   const pendingBookings = (appts ?? []).filter((a) => a.status === "PENDING").length;
@@ -24,7 +25,10 @@ export default function ProviderManageNav({ pid }: { pid: string }) {
     { id: "jobs", to: `${base}/jobs`, label: t("nav_jobs"), icon: CalendarClock, badge: pendingBookings },
     { id: "find-work", to: `${base}/find-work`, label: t("nav_find_work"), icon: Search, badge: 0 },
     { id: "money", to: `${base}/money`, label: t("nav_money"), icon: Wallet, badge: 0 },
-  ];
+  ].filter(({ id }) => {
+    const feature = sellerToolFeature(id, "provider");
+    return !feature || hasSellerFeature(provider, feature);
+  });
 
   return (
     <nav className="bottom-nav provider-nav" aria-label={t("provider_console_nav")}>

@@ -28,6 +28,10 @@ async function fetchAllCategories(includeInactive = false): Promise<Category[]> 
 
 let categoryScope: { expires: number; ids: Promise<Set<string>> } | undefined;
 
+export function clearCatalogCategoryScope(): void {
+  categoryScope = undefined;
+}
+
 function visibleCategoryIds(): Promise<Set<string>> {
   if (categoryScope && categoryScope.expires > Date.now()) return categoryScope.ids;
   const ids = fetchAllCategories(true).then((categories) => new Set(categories.map((category) => category.id)));
@@ -162,7 +166,7 @@ export const catalogService = {
       console.warn("proposeCategory insert failed (may need RLS policy):", error.message);
       return { id: "prop_" + Date.now(), status: "PROPOSED" };
     }
-    categoryScope = undefined;
+    clearCatalogCategoryScope();
     return data ? toCamel<Category>(data) : { id, status: "PROPOSED" };
   },
 };

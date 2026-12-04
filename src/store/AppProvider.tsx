@@ -2,9 +2,10 @@ import { LEGAL_VERSION } from "@/lib/legal";
 import { Geolocation } from "@capacitor/geolocation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { BookmarkTarget, Role, CurrentUser } from "@/types";
-import { tokenStore } from "@/lib/auth";
+import { isSameAuthSession, tokenStore } from "@/lib/auth";
 import { userService } from "@/services/core/userService";
 import { nativeGeolocation } from "@/lib/nativeGeolocation";
+import { locationSelectionRevision } from "@/lib/startupLocation";
 import { useI18n, hasStoredLang, type Lang } from "@/lib/i18n";
 import { reverseGeocode } from "@/lib/geocode";
 import { authService } from "@/services/core/authService";
@@ -22,8 +23,17 @@ import { useSocialSlice } from "@/store/useSocialSlice";
 import { useCommerceSlice } from "@/store/useCommerceSlice";
 import { useNotificationBadges } from "@/store/useNotificationBadges";
 import { AppContext, type ActiveContext, type AppState } from "@/store";
-import { roleForContextType } from "@/lib/partNavigation";
+import { partOfContext, roleForContextType, samePart } from "@/lib/partNavigation";
 import { setSentryUser } from "@/lib/sentry";
+import { clearAccountSessionStorage } from "@/lib/accountSessionStorage";
+import { beginHatHistory, resetHatHistory } from "@/lib/hatNavigation";
+import { backgroundLocation } from "@/lib/backgroundLocation";
+import { clearDeliveryTracking } from "@/features/delivery-tracking/trackingStore";
+import { suspendRiderQueue } from "@/features/delivery-tracking/riderQueue";
+import { emergencyService } from "@/services/engagement/emergencyService";
+import { bustBusinessGetCache } from "@/services/marketplace/businessService";
+import { bustProviderGetCache } from "@/services/marketplace/providerService";
+import { clearCatalogCategoryScope } from "@/services/marketplace/catalogService";
 
 // Blank placeholder user shown before auth hydrates. No hardcoded identity —
 // the real profile is loaded from Supabase once signed in.
@@ -67,13 +77,15 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
     setDataSaverState(v);
     localStorage.setItem("dataSaver", String(v));
   }, []);
+  const hasContextForAccount = !!auth.accountId && localStorage.getItem("activeContextOwner") === auth.accountId;
   const [activeRole, setActiveRole] = useState<Role>(() => {
-    const cached = localStorage.getItem("activeRole");
+    const cached = hasContextForAccount ? localStorage.getItem("activeRole") : null;
     return (cached as Role) || "customer";
   });
   const [roles, setRoles] = useState<Role[]>(seedUser.roles);
 
   const { isAuthed, setIsAuthed, authReady } = auth;
+  const signOutInProgress = useRef<Promise<boolean> | null>(null);
   const { toast, showToast } = useToast();
 
   const {
@@ -148,7 +160,7 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
   const [delegatedBusinessPasswordMap, setDelegatedBusinessPasswordMap] = useState<Record<string, boolean>>({});
   const [pendingContextSwitch, setPendingContextSwitch] = useState<{ ctx: ActiveContext; dest: string } | null>(null);
   const [activeContext, setActiveContext] = useState<ActiveContext>(() => {
-    const cached = localStorage.getItem("activeContext");
+    const cached = hasContextForAccount ? localStorage.getItem("activeContext") : null;
     if (cached) {
       try {
         return JSON.parse(cached);
@@ -225,10 +237,10 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
 
   // Pull the real user + owned entities whenever we become authenticated.
   const refreshUser = useCallback(async (options?: { throwOnError?: boolean }) => {
-    if (!tokenStore.isAuthed) return;
+    if (!tokenStore.isAuthed || signOutInProgress.current) return;
     try {
       const [me, owned] = await Promise.all([userService.me(), userService.owned()]);
-      if (!tokenStore.isAuthed || await currentUserId() !== me.id) return;
+      if (!tokenStore.isAuthed || await currentUserId() !== me.id || signOutInProgress.current) return;
       setProfileLoadError(false);
       setUser(me);
       setSentryUser(me.id);
@@ -268,6 +280,7 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
         if (ctx.type === "customer") {
           const next: ActiveContext = { type: "customer", id: null, name: me.name };
           localStorage.setItem("activeContext", JSON.stringify(next));
+          localStorage.setItem("activeContextOwner", me.id);
           setActiveRole("customer");
           localStorage.setItem("activeRole", "customer");
           return next;
@@ -285,27 +298,24 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
   // GPS and — when the user has moved meaningfully (>250 m) or has no location
   // yet — sync users + any provider profile (people move; shop premises don't).
   const autoRefreshLocation = useCallback(async () => {
+    const revision = locationSelectionRevision();
     const uid = await currentUserId();
-    if (!uid) return;
+    if (!uid || signOutInProgress.current) return;
     // Per-user, not per-tab — a previous account on this device must not
     // block auto-GPS for the next person who signs in.
     const syncKey = `loc_synced_${uid}`;
     if (sessionStorage.getItem(syncKey) === "1") return;
     sessionStorage.setItem(syncKey, "1");
-    let hasFine = false;
     try {
       if (Capacitor.isNativePlatform()) {
         const perm = await Geolocation.checkPermissions();
-        hasFine = perm.location === "granted";
-        if (!hasFine && perm.coarseLocation !== "granted") return;
+        if (perm.location !== "granted") return;
       } else {
         const perm = await navigator.permissions?.query({ name: "geolocation" });
         if (perm?.state !== "granted") return;
-        hasFine = true;
       }
     } catch { return; }
-    const fetchPos = hasFine ? nativeGeolocation.getCurrentPosition : nativeGeolocation.getQuickPosition;
-    fetchPos(
+    nativeGeolocation.getCurrentPosition(
       async (pos) => {
         const { latitude, longitude } = pos.coords;
         const prev = userLocRef.current;
@@ -319,10 +329,12 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
         if (moved < 0.25) return;
         try {
           const areaName = await reverseGeocode(latitude, longitude).catch(() => null);
+          if (await currentUserId() !== uid || signOutInProgress.current || revision !== locationSelectionRevision()) return;
           // Only touch the label when geocoding succeeds — never wipe a good
           // saved name (e.g. "Amanora Park Town") just because a lookup failed
           // or timed out on a slow network.
-          await userService.autoSyncLocation(latitude, longitude, areaName ?? undefined);
+          await userService.autoSyncLocation(latitude, longitude, areaName ?? undefined, uid);
+          if (signOutInProgress.current || await currentUserId() !== uid) return;
           setUser((u) => ({
             ...u,
             lat: latitude,
@@ -397,8 +409,12 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
   }, [isAuthed]);
 
   useEffect(() => {
-    if (isAuthed && profileReady && !profileLoadError && user.onboardingCompletedAt && user.area) void autoRefreshLocation();
-  }, [isAuthed, profileReady, profileLoadError, user.onboardingCompletedAt, user.area, autoRefreshLocation]);
+    if (isAuthed && profileReady && !profileLoadError && user.onboardingCompletedAt && user.area &&
+        user.termsAcceptedVersion === LEGAL_VERSION && !user.deletionScheduledAt && (user.lat !== 0 || user.lng !== 0)) {
+      void autoRefreshLocation();
+    }
+  }, [isAuthed, profileReady, profileLoadError, user.onboardingCompletedAt, user.area, user.lat, user.lng,
+    user.termsAcceptedVersion, user.deletionScheduledAt, autoRefreshLocation]);
 
   const setPersistedActiveRole = useCallback((role: Role) => {
     setActiveRole(role);
@@ -406,12 +422,15 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
   }, []);
 
   const setPersistedContext = useCallback((ctx: ActiveContext) => {
+    if (signOutInProgress.current) return;
+    if (!samePart(partOfContext(activeContext), partOfContext(ctx))) beginHatHistory();
     const nextRole = roleForContextType(ctx.type);
     setActiveContext(ctx);
     localStorage.setItem("activeContext", JSON.stringify(ctx));
+    if (auth.accountId) localStorage.setItem("activeContextOwner", auth.accountId);
     setActiveRole(nextRole);
     localStorage.setItem("activeRole", nextRole);
-  }, []);
+  }, [activeContext, auth.accountId]);
 
   const manageableBusinessIds = useMemo(
     () => Array.from(new Set([...ownedBusinessIds, ...delegatedBusinessIds])),
@@ -582,54 +601,92 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
       confirmNotifExplainer,
       dismissNotifExplainer,
       signIn: () => setIsAuthed(true),
-      signOut: async () => {
-        const signingOutUserId = viewUser.id;
-        try {
-          if (signingOutUserId) await unregisterPush(signingOutUserId);
-          await authService.logout();
-        } catch {
-          showToast("Couldn't sign out. Check your connection and try again.");
-          return false;
-        }
-        clearQueryCache();
-        tokenStore.clear();
-        resetSocialState();
-        setIsAuthed(false);
-        setProfileReady(false);
-        setProfileLoadError(false);
-        setNotifExplainerPending(false);
-        setSentryUser(null);
-        pendingPushUid.current = null;
-        notificationOffered.current = null;
-        setUser(seedUser);
-        setArea("");
-        setRoles(seedUser.roles);
-        setOwnedBusinessIds([]);
-        setDelegatedBusinessIds([]);
-        setOwnedProviderId(null);
-        setOwnedEntitiesLoaded(false);
-        setBusinessPasswordIsSet(false);
-        setProviderPasswordIsSet(false);
-        setBusinessRecoveryIsSet(false);
-        setProviderRecoveryIsSet(false);
-        setDelegatedBusinessPasswordMap({});
-        setPendingContextSwitch(null);
-        setActiveContext({ type: "customer", id: null, name: seedUser.name });
-        localStorage.removeItem("locationPromptShown");
-        localStorage.removeItem("activeContext");
-        localStorage.removeItem("activeRole");
-        // Legacy global key + per-user keys — must clear both so re-login
-        // on the same tab can run autoRefreshLocation again.
-        for (const key of Object.keys(sessionStorage)) {
-          if (key === "loc_synced" || key.startsWith("loc_synced_")) {
-            sessionStorage.removeItem(key);
+      signOut: () => {
+        if (signOutInProgress.current) return signOutInProgress.current;
+        const signingOutUserId = auth.accountId ?? viewUser.id;
+        const access = tokenStore.access;
+        const pending = Promise.resolve().then(async () => {
+          void backgroundLocation.stopAll().catch(() => {});
+          clearDeliveryTracking();
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 2500);
+          const timedOut = new Promise<void>((resolve) =>
+            controller.signal.addEventListener("abort", () => resolve(), { once: true }),
+          );
+          try {
+            const sb = getSupabase();
+            const cleanup = Promise.allSettled([
+              unregisterPush(signingOutUserId, access),
+              access
+                ? sb.rpc("revoke_my_shared_login_sessions")
+                  .setHeader("Authorization", `Bearer ${access}`)
+                  .abortSignal(controller.signal)
+                : undefined,
+              (async () => {
+                if (!access || !signingOutUserId) return;
+                const cleanup = { userId: signingOutUserId, access, signal: controller.signal };
+                const share = await emergencyService.myActiveShare(cleanup);
+                if (share && !controller.signal.aborted) {
+                  await emergencyService.stopShare(share.id, cleanup);
+                }
+              })(),
+            ]);
+            await Promise.race([cleanup, timedOut]);
+            if (isSameAuthSession(access, tokenStore.access)) void sb.removeAllChannels().catch(() => {});
+          } catch {
+            // Remote cleanup is best effort. Local teardown always follows.
+          } finally {
+            clearTimeout(timer);
+            controller.abort();
           }
-        }
-        return true;
+          // Another tab may have installed a new session while the old
+          // session's network cleanup was running.
+          if (!isSameAuthSession(access, tokenStore.access)) return false;
+          clearAccountSessionStorage();
+          resetHatHistory();
+          clearQueryCache();
+          suspendRiderQueue(signingOutUserId);
+          bustBusinessGetCache();
+          bustProviderGetCache();
+          clearCatalogCategoryScope();
+          resetSocialState();
+          setProfileReady(false);
+          setProfileLoadError(false);
+          setNotifExplainerPending(false);
+          setSentryUser(null);
+          pendingPushUid.current = null;
+          notificationOffered.current = null;
+          setUser(seedUser);
+          setArea("");
+          setRoles(seedUser.roles);
+          setOwnedBusinessIds([]);
+          setDelegatedBusinessIds([]);
+          setOwnedProviderId(null);
+          setOwnedEntitiesLoaded(false);
+          setBusinessPasswordIsSet(false);
+          setProviderPasswordIsSet(false);
+          setBusinessRecoveryIsSet(false);
+          setProviderRecoveryIsSet(false);
+          setDelegatedBusinessPasswordMap({});
+          setPendingContextSwitch(null);
+          setActiveContext({ type: "customer", id: null, name: seedUser.name });
+          setActiveRole("customer");
+          await authService.logout();
+          setIsAuthed(false);
+          return true;
+        }).catch((error: unknown) => {
+          console.error("[auth] Local sign-out failed", error);
+          showToast("Couldn't clear this device's sign-in. Please try again.");
+          return false;
+        }).finally(() => {
+          signOutInProgress.current = null;
+        });
+        signOutInProgress.current = pending;
+        return pending;
       },
     }),
     [
-      viewUser, refreshUser,
+      viewUser, refreshUser, auth.accountId,
       area, activeRole, roles, activeContext, ownedBusinessIds, delegatedBusinessIds,
       manageableBusinessIds, ownedProviderId,
       ownedEntitiesLoaded, businessPasswordIsSet, providerPasswordIsSet,

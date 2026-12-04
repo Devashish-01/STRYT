@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { termsFromBusiness } from "@/lib/deliveryTerms";
 import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { useParams, useNavigate } from "react-router-dom";
@@ -60,7 +61,6 @@ import { displayName as safeName } from "@/lib/publicName";
 import { pushRecentlyViewed } from "@/lib/recentlyViewed";
 import { MAX_QUEUE_PARTY_SIZE, isQueuePayable } from "@/lib/queueMath";
 import { haptics } from "@/lib/haptics";
-import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
 import MiniMap from "@/components/MiniMap";
 import { useI18n } from "@/lib/i18n";
 import { openExternal } from "@/lib/openExternal";
@@ -165,7 +165,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
       ),
     [storiesData, view]
   );
-  const { liveStories, highlights } = useMemo(
+  const { liveStories: rawLiveStories, highlights: rawHighlights } = useMemo(
     () => splitLiveAndHighlightedStories(visibleStories),
     [visibleStories]
   );
@@ -324,7 +324,14 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   const tradeCopy = resolveTradeCopy(b);
   const localizedCatalogNoun = t(tradeCopy.catalogTitle);
   const sfActions = resolveStorefrontActions(b, t);
-  const bookingsOn = b.bookingsEnabled ?? bizTheme.bookingsDefault;
+  const bookingsOn = hasSellerFeature(b, "bookings", b.bookingsEnabled ?? bizTheme.bookingsDefault);
+  const catalogOn = hasSellerFeature(b, "catalog");
+  const portfolioOn = hasSellerFeature(b, "portfolio");
+  const postsOn = hasSellerFeature(b, "posts");
+  const paymentsOn = hasSellerFeature(b, "payments");
+  const liveStories = postsOn ? rawLiveStories : [];
+  const highlights = postsOn ? rawHighlights : [];
+  const canOrder = sfActions.isCommerce && (sfActions.canPickup || sfActions.canDeliver);
   const outOfRange =
     typeof b.distanceKm === "number" &&
     typeof b.broadcastRadius === "number" &&
@@ -338,7 +345,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   const inQueue = view === "public" && !!activeQueueEntry;
   const notifyKey = `OPENS:${b.id}`;
   const notifying = notifySubs.includes(notifyKey);
-  const cartCount = Object.values(cart).reduce((a, c) => a + c, 0);
+  const cartCount = catalogOn ? Object.values(cart).reduce((a, c) => a + c, 0) : 0;
   const cartTotal = Object.entries(cart).reduce((sum, [itemId, qty]) => {
     const item = b.catalog.find((c) => c.id === itemId);
     return sum + (item ? (item.salePrice ?? item.price) * qty : 0);
@@ -423,10 +430,10 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   }
 
   const photos = new Map<string, PhotoViewerItem>();
-  for (const photo of b.portfolio ?? []) {
+  for (const photo of portfolioOn ? b.portfolio ?? [] : []) {
     if (photo.url) photos.set(photo.url, { url: photo.url, caption: photo.caption });
   }
-  for (const url of [b.coverImage, ...(b.gallery ?? [])]) {
+  for (const url of [b.coverImage, ...(portfolioOn ? b.gallery ?? [] : [])]) {
     if (url && !photos.has(url)) photos.set(url, { url });
   }
   const galleryPhotos = [...photos.values()];
@@ -490,7 +497,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   function handlePayAction() {
     if (payableApt) setPayingApt(payableApt);
     else if (payableQueue) setPayingQueueTokenId(payableQueue.tokenId);
-    else if (b!.catalog.length > 0) setWalkInPaying(true);
+    else if (catalogOn && b!.catalog.length > 0) setWalkInPaying(true);
     else setCustomPaying(true);
   }
 
@@ -511,7 +518,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   const hoursLine = formatHoursForDisplay(b.hours);
 
   const fulfillmentChips: BusinessFulfillmentChip[] = [];
-  if (b.deliveryEnabled || b.fulfillmentCapabilities?.delivery) {
+  if (hasSellerFeature(b, "delivery", b.deliveryEnabled || b.fulfillmentCapabilities?.delivery)) {
     const deliveryLabel = b.freeDeliveryAbove && b.freeDeliveryAbove > 0
       ? tf("card_free_delivery_above", { amount: inr(b.freeDeliveryAbove) })
       : b.deliveryFee === 0
@@ -530,7 +537,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
       icon: <Store size={11} style={{ flexShrink: 0 }} />,
     });
   }
-  if (queue?.isOpen || b.fulfillmentCapabilities?.queue) {
+  if (sfActions.canJoinQueue && (queue?.isOpen || b.fulfillmentCapabilities?.queue)) {
     fulfillmentChips.push({
       id: "queue",
       label: t("nav_queue"),
@@ -561,7 +568,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
       icon: <Clock size={13} style={{ flexShrink: 0 }} />,
       onClick: () => nav(`${manageBase}/hours`),
     });
-    if (queue?.isOpen || b.fulfillmentCapabilities?.queue) {
+    if (sfActions.canJoinQueue && (queue?.isOpen || b.fulfillmentCapabilities?.queue)) {
       quickTags.push({
         id: "owner-queue",
         label: t("nav_queue"),
@@ -655,13 +662,13 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
       : undefined;
 
   const conversionCta =
-    isOwner && !preview
+    isOwner && !preview && (canOrder || bookingsOn)
       ? {
           label: sfActions.ownerManagementLabel,
           icon: sfActions.isCommerce ? <Package size={15} /> : <Clock size={15} />,
           onClick: () => nav(sfActions.ownerManagementPath),
         }
-      : sfActions.isCommerce
+      : canOrder
       ? b.isOpenNow === false
         ? {
             label: sfActions.closedLabel,
@@ -701,20 +708,23 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
         };
 
   const tabItems: ProfileTabItem<BusinessTabKey>[] = [
-    { key: "catalog", label: localizedCatalogNoun, icon: <LayoutGrid size={16} />, count: b.catalog.length },
+    ...(catalogOn ? [{ key: "catalog" as const, label: localizedCatalogNoun, icon: <LayoutGrid size={16} />, count: b.catalog.length }] : []),
     ...(!isOwner && !isGuest && mineRows.length > 0
       ? [{ key: "mine" as const, label: t("tab_mine"), icon: <Receipt size={16} />, count: mineRows.length }]
       : []),
-    { key: "work", label: t("bon_step_photos"), icon: <Camera size={16} />, count: galleryPhotos.length },
+    ...(portfolioOn ? [{ key: "work" as const, label: t("bon_step_photos"), icon: <Camera size={16} />, count: galleryPhotos.length }] : []),
     { key: "reviews", label: t("tab_reviews"), icon: <Award size={16} />, count: reviews.length },
-    { key: "posts", label: t("prof_ig_posts"), icon: <MessageCircle size={16} />, count: storefrontPosts.length },
+    ...(postsOn ? [{ key: "posts" as const, label: t("prof_ig_posts"), icon: <MessageCircle size={16} />, count: storefrontPosts.length }] : []),
     { key: "about", label: t("tab_about"), icon: <Info size={16} /> },
     ...(!isOwner && !isGuest && mineRows.length === 0
       ? [{ key: "mine" as const, label: t("tab_mine"), icon: <Receipt size={16} /> }]
       : []),
   ];
 
-  const stats = buildBusinessStats(b, localizedCatalogNoun, galleryPhotos.length, t);
+  const activeTab = tabItems.some((item) => item.key === tab) ? tab : "about";
+  const stats = buildBusinessStats(b, localizedCatalogNoun, galleryPhotos.length, t).filter((item) =>
+    (item.tabTarget !== "catalog" || catalogOn) && (item.tabTarget !== "work" || portfolioOn),
+  );
 
   function handleAvatarTap() {
     if (liveStories.length > 0) {
@@ -769,7 +779,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     following,
     onToggleFollow: () => toggleFollow("BUSINESS", b.id, b.name),
     onMessage: () => void handleStartChat(),
-    thirdAction: !isGuest && showCustomerActions
+    thirdAction: !isGuest && showCustomerActions && (paymentsOn || payableApt || payableQueue)
       ? {
           label: payableApt || payableQueue
             ? resolveStorefrontPayLabel({
@@ -788,7 +798,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   };
 
   const renderLiveQueueBanner = (padded: boolean) => {
-    if (!queue || !queue.isOpen) return null;
+    if (!sfActions.canJoinQueue || !queue || !queue.isOpen) return null;
     const mine = activeQueueEntry && activeQueueEntry.status === "WAITING" ? activeQueueEntry : null;
     const ahead = mine ? mine.peopleAhead : queue.peopleAhead;
     const waitMin = mine ? mine.estWaitMin ?? queue.estWaitMin : queue.estWaitMin;
@@ -924,7 +934,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   };
 
   const renderTabBody = () => {
-    if (tab === "catalog") {
+    if (activeTab === "catalog") {
       return (
         <div id="biz-panel-catalog" data-sf-scroll="biz-catalog" role="tabpanel" aria-labelledby="biz-tab-catalog" className="pf-tab-panel page-pad col gap-12" style={{ paddingTop: 12 }}>
           {isOwner && !preview && (
@@ -1040,7 +1050,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
       );
     }
 
-    if (tab === "posts") {
+    if (activeTab === "posts") {
       const hasPostsOrStories = storefrontPosts.length + liveStories.length + highlights.length > 0;
       return (
         <>
@@ -1083,7 +1093,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
       );
     }
 
-    if (tab === "work") {
+    if (activeTab === "work") {
       return (
         <section id="biz-panel-work" role="tabpanel" aria-labelledby="biz-tab-work" className="pf-tab-panel page-pad" style={{ paddingTop: 12 }}>
           {isOwner && !preview && (
@@ -1120,7 +1130,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
       );
     }
 
-    if (tab === "about") {
+    if (activeTab === "about") {
       return (
         <div id="biz-panel-about" role="tabpanel" aria-labelledby="biz-tab-about" className="pf-tab-panel page-pad col gap-16" style={{ paddingTop: 14 }}>
           {b.description && <p className="small" style={{ lineHeight: 1.7, color: "var(--ink-700)" }}>{b.description}</p>}
@@ -1140,7 +1150,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
             readOnly={preview}
             onDirections={isOwner ? undefined : () => track(EVENTS.SELLER_CONTACTED, { contact_method: "directions" }, { type: "business", id: b.id })}
           />
-          <div>
+          {hasSellerFeature(b, "qna") && <div>
             <div className="semi small row gap-6" style={{ marginBottom: 8 }}>
               <HelpCircle size={15} color="var(--blue-500)" /> {t("qna_title")}
             </div>
@@ -1232,12 +1242,12 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                 ))}
               </div>
             )}
-          </div>
+          </div>}
         </div>
       );
     }
 
-    if (tab === "reviews") {
+    if (activeTab === "reviews") {
       return (
         <div id="biz-panel-reviews" role="tabpanel" aria-labelledby="biz-tab-reviews" className="pf-tab-panel page-pad col gap-14" style={{ paddingTop: 14 }}>
           {!isGuest && !isOwner && (
@@ -1451,7 +1461,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
 
           {renderLiveQueueBanner(true)}
 
-          <ProfileHighlights
+          {postsOn && <ProfileHighlights
             highlights={highlights}
             canCreate={isOwner && !preview}
             onCreate={openBusinessStoryComposer}
@@ -1466,11 +1476,11 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                 setStoryViewer({ stories: highlights, index: i });
               }
             }}
-          />
+          />}
 
           <div data-sf-scroll="business-sections">
             <ProfileTabs
-              activeTab={tab}
+              activeTab={activeTab}
               onChange={setTab}
               tabs={tabItems}
               scrollable
@@ -1503,7 +1513,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           <div className="pf-desktop-right">
             {renderLiveQueueBanner(false)}
 
-            <ProfileHighlights
+            {postsOn && <ProfileHighlights
               isDesktop
               highlights={highlights}
               canCreate={isOwner && !preview}
@@ -1519,13 +1529,13 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                   setStoryViewer({ stories: highlights, index: i });
                 }
               }}
-            />
+            />}
 
             <div className="card pf-desktop-showcase">
               <div data-sf-scroll="business-sections">
                 <ProfileTabs
                   isDesktop
-                  activeTab={tab}
+                  activeTab={activeTab}
                   onChange={setTab}
                   tabs={tabItems}
                   scrollable
@@ -1597,7 +1607,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           summary={cartSummary()}
           items={cartLineItems()}
           onSchedule={() => { setCartSheet(false); checkout(); }}
-          onDelivery={DELIVERY_AGENT_ENABLED && b.deliveryEnabled === true ? () => { setCartSheet(false); checkout(true); } : undefined}
+          onDelivery={sfActions.canDeliver ? () => { setCartSheet(false); checkout(true); } : undefined}
           onPaid={() => { setCart({}); refetchMyAppointments(); }}
           onClose={() => setCartSheet(false)}
         />
@@ -1621,7 +1631,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           onClose={() => setPayingQueueTokenId(null)}
         />
       )}
-      {walkInPaying && (
+      {paymentsOn && walkInPaying && (
         <WalkInPaySheet
           targetId={b.id}
           businessName={b.name}
@@ -1632,7 +1642,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           onClose={() => setWalkInPaying(false)}
         />
       )}
-      {customPaying && (
+      {paymentsOn && customPaying && (
         <CustomPaySheet
           targetType="BUSINESS"
           targetId={b.id}
@@ -1695,18 +1705,18 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           packages={
             checkoutMode && schedulingPkg
               ? [schedulingPkg]
-              : (b.catalog ?? [])
+              : (catalogOn ? b.catalog ?? [] : [])
                   .filter((it) => it.stockStatus !== "OUT_OF_STOCK")
                   .map((it) => ({ id: it.id, name: it.name, price: it.salePrice ?? it.price }))
           }
           initialPackage={schedulingPkg}
           initialNotes={checkoutMode ? checkoutNotes : undefined}
           items={checkoutMode ? checkoutItems : undefined}
-          paymentTiming={b.paymentTiming}
-          payeeUpiId={b.upiId}
-          depositPercent={(b as any).depositPercent}
+          paymentTiming={paymentsOn ? b.paymentTiming : undefined}
+          payeeUpiId={paymentsOn ? b.upiId : undefined}
+          depositPercent={paymentsOn ? b.depositPercent : undefined}
           outOfRange={outOfRange}
-          deliveryEnabled={b.deliveryEnabled === true}
+          deliveryEnabled={sfActions.canDeliver}
           initialFulfillmentType={checkoutDelivery ? "DELIVERY" : undefined}
           deliveryTime={b.deliveryTime}
           deliveryTerms={termsFromBusiness(b)}

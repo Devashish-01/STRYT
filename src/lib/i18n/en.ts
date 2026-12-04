@@ -2349,7 +2349,8 @@ const strings = {
     bon_step_location: "Location",
     bon_step_photos: "Photos",
     bon_step_contact: "Contact",
-    bon_step_of: "Step {n} of 4 • {name}",
+    bon_step_features: "Features",
+    bon_step_of: "Step {n} of {total} • {name}",
 
     // Business appointments
     bapt_slot_taken: "This slot was booked by another customer in the meantime. Please decline or reschedule.",

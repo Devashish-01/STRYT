@@ -22,7 +22,8 @@
  */
 
 import { tokenStore }  from "@/lib/auth";
-import { getSupabase } from "@/lib/supabaseClient";
+import { clearSupabaseSession, getSupabase } from "@/lib/supabaseClient";
+import { finishProviderSignOut } from "@/lib/providerSignOut";
 import { toApiError }  from "@/lib/supabasePage";
 import { beginLoginAcceptance, cancelLoginAcceptance } from "@/lib/loginAcceptance";
 import { OtpError, otpErrorKey, providerErrorLabel } from "@/lib/authErrors";
@@ -48,10 +49,13 @@ import {
 // Internal helpers
 // ---------------------------------------------------------------------------
 
-/**
- * Mirror a Supabase session into the legacy tokenStore so isAuthed guards
- * continue to work synchronously without any callers changing.
- */
+const providerSignOut: { web?: Promise<void>; native?: Promise<void> } = {};
+
+async function awaitProviderSignOut(): Promise<void> {
+  await providerSignOut[isNativePlatform() ? "native" : "web"];
+}
+
+/** Mirror the session for synchronous authentication checks. */
 function mirrorSession(accessToken?: string | null, refreshToken?: string | null): void {
   if (accessToken && refreshToken) tokenStore.set(accessToken, refreshToken);
 }
@@ -119,6 +123,7 @@ export const authService = {
    * Throws OtpError (i18n key + params); raw provider text never reaches the UI.
    */
   async sendOtp(phone: string, opts: { resend?: boolean } = {}) {
+    await awaitProviderSignOut();
     const normalized = normalizePhone(phone);
     if (!isValidPhone(normalized)) throw new OtpError("otp_err_invalid_phone");
 
@@ -155,6 +160,7 @@ export const authService = {
    * (see sendOtp → autoVerified).
    */
   async verifyOtp(rawPhone: string, otp: string | null) {
+    await awaitProviderSignOut();
     const sb = getSupabase();
 
     // ── Phone OTP via Firebase ───────────────────────────────────────────────
@@ -260,6 +266,7 @@ export const authService = {
    * not need to do anything after awaiting this.
    */
   async signInWithGoogle(): Promise<void> {
+    await awaitProviderSignOut();
     beginLoginAcceptance();
     try {
     if (isNativePlatform()) {
@@ -295,16 +302,17 @@ export const authService = {
     // First, before any await: the next person on this device must not inherit this analytics session.
     resetAnalyticsSession();
     const sb = getSupabase();
-    // Supabase is the primary session store — sign out here first.
-    const { error } = await sb.auth.signOut();
-    if (error) throw error;
-    // Clear the legacy mirror so synchronous isAuthed reads return false.
+    const access = tokenStore.access;
+    providerSignOut.web = finishProviderSignOut(firebaseSignOut);
+    providerSignOut.native = finishProviderSignOut(nativeSignOut);
     tokenStore.clear();
-    // Sign out of Firebase so a stale Google account does not ghost-persist
-    // in the browser's IndexedDB and re-appear on the next direct navigation.
-    await firebaseSignOut();
-    // Native: the plugin keeps its own Firebase session (skipNativeAuth=false) that the web SDK call can't reach.
-    await nativeSignOut();
+    await clearSupabaseSession(sb);
+    if (access) {
+      // Revocation of the captured token never mutates this client's state.
+      void sb.auth.admin.signOut(access, "local").then(({ error }) => {
+        if (error) console.warn("[auth] Remote session revocation failed", error.name);
+      }).catch(() => console.warn("[auth] Remote session revocation unavailable"));
+    }
     return { ok: true };
   },
 };

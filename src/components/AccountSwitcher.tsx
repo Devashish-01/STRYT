@@ -60,7 +60,7 @@ export default function AccountSwitcher({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="account-drawer-backdrop" onClick={onClose} aria-label="Dismiss">
+    <div className="account-drawer-backdrop" data-back-close onClick={onClose} aria-label="Dismiss">
       <div
         className="account-drawer-sheet"
         onClick={(e) => e.stopPropagation()}

@@ -20,19 +20,24 @@ test("business onboarding: list a shop, admin approves, owner adds an item, cust
   await customer2.getByRole("button", { name: "Café & Bakery" }).click();
   await customer2.getByRole("button", { name: "Continue" }).click();
 
-  // Step 2 — location.
-  await expect(customer2.getByText("Step 2 of 4 • Location")).toBeVisible();
+  // Step 2 — select storefront features.
+  await customer2.getByRole("checkbox", { name: "Products and services" }).check();
+  await customer2.getByRole("checkbox", { name: "Live walk-in queue" }).uncheck();
+  await customer2.getByRole("button", { name: "Continue" }).click();
+
+  // Step 3 — location.
+  await expect(customer2.getByText("Step 3 of 5 • Location")).toBeVisible();
   await customer2.getByPlaceholder("Shop no, lane, area").fill("3 Test Lane, Test Nagar");
   await customer2.getByPlaceholder("e.g. Pune").fill("Pune");
   await customer2.getByPlaceholder("411001").fill("411001");
   await customer2.getByRole("button", { name: "Continue" }).click();
 
-  // Step 3 — photos (optional).
-  await expect(customer2.getByText("Step 3 of 4 • Photos")).toBeVisible();
+  // Step 4 — photos (optional).
+  await expect(customer2.getByText("Step 4 of 5 • Photos")).toBeVisible();
   await customer2.getByRole("button", { name: "Continue" }).click();
 
-  // Step 4 — contact and hours.
-  await expect(customer2.getByText("Step 4 of 4 • Contact")).toBeVisible();
+  // Step 5 — contact and hours.
+  await expect(customer2.getByText("Step 5 of 5 • Contact")).toBeVisible();
   await customer2.getByPlaceholder("98765 43210").fill("9000000002");
   await customer2.getByRole("button", { name: "Submit for review" }).click();
   await expect(customer2.getByRole("heading", { name: "Submitted for review" })).toBeVisible();
@@ -65,6 +70,8 @@ test("business onboarding: list a shop, admin approves, owner adds an item, cust
   await hubCard.getByRole("button", { name: /^Manage/ }).click();
   await expect(customer2).toHaveURL(/\/business\/b_[a-z0-9]+\/manage/);
   const bizPath = new URL(customer2.url()).pathname.replace(/\/manage.*$/, "");
+  await customer2.goto(`${bizPath}/manage/queue`);
+  await expect(customer2.getByText("Feature turned off")).toBeVisible();
   await customer2.goto(`${bizPath}/manage/catalog`);
   await customer2.getByRole("button", { name: /^(Add first listing|Add dish|Add item)$/ }).click();
   await field(customer2, "Name *").fill(item);

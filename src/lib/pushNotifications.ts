@@ -20,14 +20,40 @@ function urlBase64ToUint8Array(base64: string): Uint8Array {
 // store.tsx calls registerPush right after sign-in — without Firebase init,
 // PushNotifications.register() can crash the process on the native side.
 const FCM_READY = true;
+const NATIVE_TOKEN_KEY = "stryt_native_push_token";
 let currentNativeToken: string | null = null;
+let registrationGeneration = 0;
+let pushAccountId: string | undefined;
+let nativePushTeardown: Promise<void> | null = null;
+let bindingWork = Promise.resolve();
+
+// Finish an already-sent bind before deleting it, and delete the old binding
+// before retrying registration with a new signed-in account.
+function queueBindingWork(work: () => Promise<void>): Promise<void> {
+  const next = bindingWork.then(work);
+  bindingWork = next.catch(() => undefined);
+  return next;
+}
+
+/** Fence existing push callbacks immediately when the auth identity changes. */
+export function setPushAccount(userId: string | undefined): void {
+  if (pushAccountId === userId) return;
+  pushAccountId = userId;
+  registrationGeneration++;
+}
 
 export async function registerPush(userId: string, options: { requestPermission?: boolean } = {}): Promise<void> {
+  if (pushAccountId !== userId) return;
+  const generation = ++registrationGeneration;
+  await bindingWork;
+  if (generation !== registrationGeneration) return;
   if (Capacitor.isNativePlatform()) {
     // This transport sends Android FCM tokens. iOS needs an APNs integration.
     if (Capacitor.getPlatform() !== "android") return;
     if (!FCM_READY) return; // see FCM_READY comment above — prevents a native crash
     try {
+      await nativePushTeardown?.catch(() => {});
+      if (generation !== registrationGeneration) return;
       const PushNotifications = await loadNativePush();
       let permStatus = await PushNotifications.checkPermissions();
       if (permStatus.receive !== "granted" && options.requestPermission === false) return;
@@ -35,6 +61,7 @@ export async function registerPush(userId: string, options: { requestPermission?
         permStatus = await PushNotifications.requestPermissions();
       }
       if (permStatus.receive !== "granted") return;
+      if (generation !== registrationGeneration) return;
 
       // Order matters: clear stale listeners, attach the new ones, and only
       // THEN register. register() is what triggers the "registration" event
@@ -42,20 +69,24 @@ export async function registerPush(userId: string, options: { requestPermission?
       // removeAllListeners() ran after it, so a fast callback could fire
       // before (or be wiped by) the listener meant to persist the token.
       await PushNotifications.removeAllListeners();
+      if (generation !== registrationGeneration) return;
 
       PushNotifications.addListener("registration", async (token) => {
+        if (generation !== registrationGeneration) return;
         const sb = getSupabase();
         const { data } = await sb.auth.getSession();
-        if (data.session?.user.id !== userId) return;
-        const { error } = await sb.rpc("bind_native_push_token", {
-          p_token: token.value,
-          p_platform: "android",
-        });
-        if (error) {
-          console.warn("Native push binding failed:", error.code);
-          return;
-        }
+        const session = data.session;
+        if (generation !== registrationGeneration || session?.user.id !== userId) return;
         currentNativeToken = token.value;
+        localStorage.setItem(NATIVE_TOKEN_KEY, token.value);
+        await queueBindingWork(async () => {
+          if (generation !== registrationGeneration) return;
+          const { error } = await sb.rpc("bind_native_push_token", {
+            p_token: token.value,
+            p_platform: "android",
+          }).setHeader("Authorization", `Bearer ${session.access_token}`);
+          if (error) console.warn("Native push binding failed:", error.code);
+        });
 
         // NOTE: the battery-optimization prompt used to fire here, for every
         // Android user, justified as "keeps notifications reliable". It has
@@ -76,6 +107,7 @@ export async function registerPush(userId: string, options: { requestPermission?
       });
 
       PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
+        if (generation !== registrationGeneration) return;
         // Tapping one notification only dismisses that one; anything else this
         // app queued stays in the tray. The user is now looking at the app, so
         // clear the rest rather than leave a stale pile behind them.
@@ -91,6 +123,7 @@ export async function registerPush(userId: string, options: { requestPermission?
       });
 
       PushNotifications.addListener("pushNotificationReceived", (notification) => {
+        if (generation !== registrationGeneration) return;
         // DEV only: the payload carries the notification title/body and deep
         // link, which can name a customer or a booking. Not something to write
         // to a production device log.
@@ -135,10 +168,11 @@ export async function registerPush(userId: string, options: { requestPermission?
     await navigator.serviceWorker.ready;
 
     const existing = await reg.pushManager.getSubscription();
+    if (generation !== registrationGeneration) return;
     const permission = existing || Notification.permission === "granted"
       ? "granted"
       : await Notification.requestPermission();
-    if (permission !== "granted") return;
+    if (permission !== "granted" || generation !== registrationGeneration) return;
 
     const sub = existing ?? await reg.pushManager.subscribe({
       userVisibleOnly: true,
@@ -147,12 +181,18 @@ export async function registerPush(userId: string, options: { requestPermission?
 
     const json = sub.toJSON();
     const sb = getSupabase();
-    await sb.from("push_subscriptions").upsert({
-      user_id: userId,
-      endpoint: sub.endpoint,
-      p256dh: (json.keys as Record<string, string>)?.p256dh ?? "",
-      auth: (json.keys as Record<string, string>)?.auth ?? "",
-    }, { onConflict: "user_id,endpoint" });
+    const { data } = await sb.auth.getSession();
+    const session = data.session;
+    if (generation !== registrationGeneration || session?.user.id !== userId) return;
+    await queueBindingWork(async () => {
+      if (generation !== registrationGeneration) return;
+      await sb.from("push_subscriptions").upsert({
+        user_id: userId,
+        endpoint: sub.endpoint,
+        p256dh: (json.keys as Record<string, string>)?.p256dh ?? "",
+        auth: (json.keys as Record<string, string>)?.auth ?? "",
+      }, { onConflict: "user_id,endpoint" }).setHeader("Authorization", `Bearer ${session.access_token}`);
+    });
   } catch (e) {
     console.warn("Push registration failed:", e);
   }
@@ -172,22 +212,32 @@ export async function clearDeliveredNotifications(): Promise<void> {
   } catch { /* best-effort — never block app resume */ }
 }
 
-export async function unregisterPush(userId: string): Promise<void> {
+export async function unregisterPush(userId: string, access: string | null): Promise<void> {
+  ++registrationGeneration;
   if (Capacitor.isNativePlatform()) {
-    const token = currentNativeToken;
+    const token = currentNativeToken ?? localStorage.getItem(NATIVE_TOKEN_KEY);
     currentNativeToken = null;
-    // Revoke the installation's native subscription even when the server-side deletion fails.
-    const PushNotifications = await loadNativePush();
-    const tasks = [
-      PushNotifications.removeAllListeners(),
-      PushNotifications.removeAllDeliveredNotifications(),
-      PushNotifications.unregister(),
-    ];
-    if (token) {
-      tasks.push((async () => {
-        const { error } = await getSupabase().from("fcm_tokens").delete().eq("user_id", userId).eq("token", token);
+    const localCleanup = (async () => {
+      const PushNotifications = await loadNativePush();
+      // The Android plugin resolves unregister before token deletion finishes.
+      // Keep the installation token stable and remove this account's binding.
+      await Promise.allSettled([
+        PushNotifications.removeAllListeners(),
+        PushNotifications.removeAllDeliveredNotifications(),
+      ]);
+    })();
+    nativePushTeardown = localCleanup;
+    const forgetTeardown = () => {
+      if (nativePushTeardown === localCleanup) nativePushTeardown = null;
+    };
+    void localCleanup.then(forgetTeardown, forgetTeardown);
+    const tasks = [localCleanup];
+    if (token && userId && access) {
+      tasks.push(queueBindingWork(async () => {
+        const { error } = await getSupabase().from("fcm_tokens").delete().eq("user_id", userId).eq("token", token)
+          .setHeader("Authorization", `Bearer ${access}`);
         if (error) throw error;
-      })());
+      }));
     }
     const results = await Promise.allSettled(tasks);
     for (const result of results) {
@@ -196,17 +246,24 @@ export async function unregisterPush(userId: string): Promise<void> {
     return;
   }
 
-  try {
-    const sb = getSupabase();
-    if ("serviceWorker" in navigator) {
+  await queueBindingWork(async () => {
+    try {
+      if (!("serviceWorker" in navigator)) return;
+      const sb = getSupabase();
       const reg = await navigator.serviceWorker.getRegistration("/sw.js");
-      const sub = await reg?.pushManager.getSubscription();
-      if (sub) {
-        await sb.from("push_subscriptions").delete().eq("user_id", userId).eq("endpoint", sub.endpoint);
-        await sub.unsubscribe();
-      }
-    }
-  } catch { /* ignore */ }
+      if (!reg) return;
+      const clearNotifications = reg.getNotifications().then((notifications) => {
+        notifications.forEach((notification) => notification.close());
+      }).catch(() => {});
+      const sub = await reg.pushManager.getSubscription();
+      await Promise.allSettled([
+        clearNotifications,
+        sub?.unsubscribe(),
+        userId && sub && access ? sb.from("push_subscriptions").delete().eq("user_id", userId).eq("endpoint", sub.endpoint)
+          .setHeader("Authorization", `Bearer ${access}`) : undefined,
+      ]);
+    } catch { /* best effort */ }
+  });
 }
 
 /** Read-only eligibility check; never opens an OS permission dialog. */

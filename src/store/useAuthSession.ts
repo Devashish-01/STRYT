@@ -27,6 +27,7 @@ import { App as CapApp }       from "@capacitor/app";
 import { clearQueryCache } from "@/hooks/useApi";
 import { tokenStore }          from "@/lib/auth";
 import { getSupabase }         from "@/lib/supabaseClient";
+import { setPushAccount, unregisterPush } from "@/lib/pushNotifications";
 import {
   hasFirebaseWebConfig,
   hasPendingFirebaseRedirect,
@@ -127,13 +128,23 @@ export function useAuthSession() {
 
     // ── 4. Subscribe to auth state changes ────────────────────────────────────
     let observedAccountId: string | undefined;
+    let observedAccessToken: string | null = null;
     const { data: { subscription } } = sb.auth.onAuthStateChange(
       (event, session) => {
-        if (session?.user.id !== observedAccountId || event === "SIGNED_OUT") {
-          observedAccountId = session?.user.id;
+        const nextAccountId = session?.user.id;
+        if (nextAccountId !== observedAccountId || event === "SIGNED_OUT") {
+          setPushAccount(nextAccountId);
+          // Direct sign-in can replace a signed-in account without calling
+          // AppProvider.signOut(). Unbind the old account before registering
+          // the next one and keep its authorization distinct.
+          if (observedAccountId && nextAccountId && observedAccountId !== nextAccountId) {
+            void unregisterPush(observedAccountId, observedAccessToken).catch(() => undefined);
+          }
+          observedAccountId = nextAccountId;
           clearQueryCache();
           setAccountId(observedAccountId);
         }
+        observedAccessToken = session?.access_token ?? null;
         if (session) {
           // Any sign-in or silent token refresh — keep everything in sync.
           tokenStore.set(session.access_token, session.refresh_token);

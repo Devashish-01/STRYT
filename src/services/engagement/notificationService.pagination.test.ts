@@ -7,6 +7,7 @@ vi.mock("@/lib/supabaseClient", () => ({
     const query = {
       select: () => query,
       eq: () => query,
+      gte: () => query,
       order: (...args: unknown[]) => { db.order(...args); return query; },
       or: (...args: unknown[]) => { db.or(...args); return query; },
       is: (...args: unknown[]) => { db.is(...args); return query; },
@@ -57,5 +58,37 @@ describe("getUnreadBreakdown", () => {
       delivery: 1,
       byKey: { personal: 500, delivery: 1 },
     });
+  });
+});
+
+describe("listRecentAcrossHats", () => {
+  it("keeps a quiet hat from the next page and reports unread items beyond the preview", async () => {
+    const createdAt = "2026-12-04T12:00:00Z";
+    db.limit.mockReset()
+      .mockResolvedValueOnce({
+        data: Array.from({ length: 100 }, (_, i) => ({
+          id: `personal-${100 - i}`,
+          type: "SYSTEM",
+          created_at: createdAt,
+          is_read: false,
+        })),
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: [{
+          id: "business-1",
+          type: "APPOINTMENT",
+          created_at: createdAt,
+          deep_link: "/business/shop/manage/appointments",
+          is_read: false,
+        }],
+        error: null,
+      });
+
+    const [personal, business] = await notificationService.listRecentAcrossHats();
+    expect(personal?.items).toHaveLength(5);
+    expect(personal?.unread).toBe(100);
+    expect(business).toMatchObject({ hat: { scope: "BUSINESS", id: "shop" }, unread: 1 });
+    expect(db.limit).toHaveBeenCalledTimes(2);
   });
 });

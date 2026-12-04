@@ -104,7 +104,7 @@ describe("navigation", () => {
     ["RESCHEDULE", {}, "/appointments/7", "/appointments/7"],
     ["RESCHEDULE", {}, undefined, "/appointments"],
     ["TRACK_DELIVERY", {}, undefined, "/appointments"],
-    ["REASSIGN_DELIVERY", { targetId: "b9" }, undefined, "/business/b9/manage/deliveries"],
+    ["REASSIGN_DELIVERY", { targetId: "b9" }, undefined, "/business/b9/manage/appointments?tab=deliveries"],
     ["REASSIGN_DELIVERY", {}, undefined, "/appointments"],
     ["VIEW_POST", {}, undefined, "/community-hub"],
     ["REPLY_COMMENT", {}, "/community/p3", "/community/p3"],

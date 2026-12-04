@@ -17,7 +17,7 @@ import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
 export default function ProviderSettings() {
   const { id = "" } = useParams();
   const nav = useNavigate();
-  const { showToast, setContext, user } = useApp();
+  const { showToast, setContext, signOut, user } = useApp();
   const { t, tf } = useI18n();
   // "New leads" has no notification-emission trigger yet — localStorage-only
   // until that trigger exists. "Requests matching my skills", below, is
@@ -43,6 +43,7 @@ export default function ProviderSettings() {
   const [pkgKey, setPkgKey] = useState<BusinessPackageKey>("generic");
   const [packagePicking, setPackagePicking] = useState(false);
   const [bookingsOn, setBookingsOn] = useState(true);
+  const [featuresConfigured, setFeaturesConfigured] = useState(false);
   const [savingBookingsOn, setSavingBookingsOn] = useState(false);
 
   function persistMatched(v: boolean) {
@@ -125,6 +126,7 @@ export default function ProviderSettings() {
           setServiceRadiusKm(prov.serviceRadiusKm ?? 10);
           const resolved = resolvePackage(prov);
           setPkgKey(resolved);
+          setFeaturesConfigured(prov.featuresConfigured === true);
           setBookingsOn(prov.bookingsEnabled ?? BUSINESS_PACKAGES[resolved].bookingsDefault);
         }
         setLoading(false);
@@ -288,6 +290,7 @@ export default function ProviderSettings() {
           />
         </SettingsSection>
 
+        {(!featuresConfigured || bookingsOn) && (
         <SettingsSection title={t("appointments")}>
           <SettingsToggleRow
             label={t("bset_accepting")}
@@ -297,6 +300,7 @@ export default function ProviderSettings() {
             onChange={toggleAccepting}
           />
         </SettingsSection>
+        )}
 
         {/* Payment setup now lives in the Money tab (UPI, QR, collection timing). */}
 
@@ -328,7 +332,8 @@ export default function ProviderSettings() {
           <SettingsToggleRow label={t("pset_show_profile")} on={ownerEnabled} disabled={savingOwnerEnabled} onChange={handleToggleVisibility} />
         </SettingsSection>
 
-        <button className="btn btn-ghost btn-block" onClick={() => { setContext({ type: "customer", id: null, name: user.name || "Personal" }); nav("/home"); }}>{t("pset_exit_provider")}</button>
+        <button type="button" className="btn btn-outline btn-block" onClick={async () => { if (await signOut()) nav("/", { replace: true }); }}>{t("sign_out")}</button>
+        <button className="btn btn-ghost btn-block" onClick={() => { setContext({ type: "customer", id: null, name: user.name || "Personal" }); nav("/home", { replace: true }); }}>{t("pset_exit_provider")}</button>
 
         <AccessibleSheet
           isOpen={packagePicking}

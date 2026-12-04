@@ -1,3 +1,4 @@
+import { hasSellerFeature, sellerToolFeature } from "@/lib/sellerFeatures";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
@@ -91,7 +92,7 @@ export default function ManageNav({ bizId, waitingCount }: {
     isOwner,
     hasScope,
     bookingsOn: bookingsOn || hasCurrentWork,
-    queueUsed: queueUsed || queueWaiting > 0,
+    queueUsed: hasSellerFeature(business, "queue", queueUsed || queueWaiting > 0),
     queueWaiting,
     deliveryOn: DELIVERY_AGENT_ENABLED && (business?.deliveryEnabled === true || hasActiveDeliveries),
     deliveryEnabled: DELIVERY_AGENT_ENABLED,
@@ -103,7 +104,10 @@ export default function ManageNav({ bizId, waitingCount }: {
       catalog: t(tradeCopy.catalogTitle),
       bookings: t(tradeCopy.appointmentsTitle),
     },
-  }), [bizId, base, isOwner, hasScope, bookingsOn, hasCurrentWork, queueUsed, queueWaiting, business?.deliveryEnabled, hasActiveDeliveries, consoleCfg, t, tradeCopy]);
+  }).filter(({ id }) => {
+    const feature = sellerToolFeature(id, "business");
+    return !feature || hasSellerFeature(business, feature);
+  }), [bizId, base, isOwner, hasScope, bookingsOn, hasCurrentWork, queueUsed, queueWaiting, business, hasActiveDeliveries, consoleCfg, t, tradeCopy]);
 
   const circles: DialCircle[] = useMemo(() => items.map((item) => ({
     id: item.id,

@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { X, MapPin, Navigation, Loader } from "@/components/Icons";
 import { useApp } from "@/store";
 import { userService } from "@/services";
-import { reverseGeocode, nearbyAreas, type GeoPlace } from "@/lib/geocode";
+import { reverseGeocode, nearbyAreas, forwardGeocode, type GeoPlace } from "@/lib/geocode";
 import { locateWithCalibration } from "@/lib/mapLocate";
+import { noteManualLocationChoice } from "@/lib/startupLocation";
 import { useI18n } from "@/lib/i18n";
 import PreciseLocationSheet, { type PreciseIssueMode } from "@/components/PreciseLocationSheet";
 
@@ -36,22 +37,54 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
   const { user, area, refreshUser, showToast, setArea, isGuest, setGuestLocation } = useApp();
   const { t } = useI18n();
   const [locating, setLocating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const mounted = useRef(false);
   const [preciseIssue, setPreciseIssue] = useState<PreciseIssueMode | null>(null);
   const [nearby, setNearby] = useState<GeoPlace[]>([]);
   const [nearbyLoading, setNearbyLoading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<GeoPlace[]>([]);
+  const [searching, setSearching] = useState(false);
+  const searchId = useId();
+  const titleId = useId();
+  const term = query.trim();
+  const hasSearch = term.length >= 2;
+  const { lat, lng } = user;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
 
   // Real nearby neighbourhoods around wherever the user already is — not a
   // fixed list, so this is useful (and correct) no matter which city someone's
   // actually in.
   useEffect(() => {
-    if (user.lat == null || user.lng == null) return;
+    if (lat == null || lng == null || (lat === 0 && lng === 0)) return;
+    let active = true;
     setNearbyLoading(true);
-    nearbyAreas(user.lat, user.lng)
-      .then(setNearby)
-      .finally(() => setNearbyLoading(false));
-  }, [user.lat, user.lng]);
+    void nearbyAreas(lat, lng)
+      .then((places) => { if (active) setNearby(places); })
+      .catch(() => { if (active) setNearby([]); })
+      .finally(() => { if (active) setNearbyLoading(false); });
+    return () => { active = false; };
+  }, [lat, lng]);
+
+  useEffect(() => {
+    if (!hasSearch) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void forwardGeocode(term)
+        .then((places) => { if (active) setSearchResults(places); })
+        .catch(() => { if (active) setSearchResults([]); })
+        .finally(() => { if (active) setSearching(false); });
+    }, 400);
+    return () => { active = false; clearTimeout(timer); };
+  }, [hasSearch, term]);
 
   async function handleSelect(p: GeoPlace) {
+    if (locating || saving) return;
+    if (!onPick) noteManualLocationChoice();
     if (onPick) {
       onPick({ lat: p.lat, lng: p.lng, area: p.area });
       onClose();
@@ -70,8 +103,9 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
       onClose();
       return;
     }
+    setSaving(true);
     try {
-      await userService.setLocation(p.lat, p.lng, p.area);
+      await userService.setLocation(p.lat, p.lng, p.area, user.id);
       await refreshUser();
       setArea(p.area);
       showToast(`Location set — ${p.area} ✓`);
@@ -79,16 +113,22 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
       onClose();
     } catch {
       showToast("Couldn't set location");
+    } finally {
+      setSaving(false);
     }
   }
 
   async function handleGPS() {
+    if (locating || saving) return;
+    if (!onPick) noteManualLocationChoice();
     setLocating(true);
     try {
       const res = await locateWithCalibration();
+      if (!mounted.current) return;
       if (res.status === "calibrated" && res.fix) {
         const { lat, lng, accuracy } = res.fix;
         const areaName = await reverseGeocode(lat, lng);
+        if (!mounted.current) return;
         const accSuffix = typeof accuracy === "number" ? ` (±${Math.max(1, Math.round(accuracy))}m)` : "";
         if (onPick) {
           onPick({ lat, lng, area: areaName ?? "" });
@@ -104,7 +144,7 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
           return;
         }
         try {
-          await userService.setLocation(lat, lng, areaName ?? undefined);
+          await userService.setLocation(lat, lng, areaName ?? undefined, user.id);
           await refreshUser();
           if (areaName) setArea(areaName);
           showToast(`Location set — ${areaName || "current position"}${accSuffix} ✓`);
@@ -130,9 +170,12 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
     <div className="overlay" style={{ zIndex: 1100 }} onClick={onClose}>
       <div
         className="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
         style={{
-          background: "#fff",
+          background: "var(--surface)",
           maxHeight: "95vh",
           display: "flex",
           flexDirection: "column",
@@ -146,9 +189,11 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
         <div className="row between" style={{ marginBottom: 18 }}>
           <div className="row gap-8">
             <MapPin size={20} color="var(--brand-700)" />
-            <h3 className="bold h2" style={{ color: "var(--ink-900)" }}>{title ?? "Select Area"}</h3>
+            <h3 id={titleId} className="bold h2" style={{ color: "var(--ink-900)" }}>{title ?? "Select Area"}</h3>
           </div>
           <button
+            type="button"
+            aria-label={t("search_cancel")}
             onClick={onClose}
             style={{
               background: "var(--ink-100)",
@@ -179,7 +224,7 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
         <button
           type="button"
           onClick={handleGPS}
-          disabled={locating}
+          disabled={locating || saving}
           className="btn btn-primary btn-block row center gap-8"
           style={{ padding: "12px", borderRadius: 14, marginBottom: onPickOnMap ? 8 : 16 }}
         >
@@ -193,6 +238,7 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
           <button
             type="button"
             onClick={() => {
+              noteManualLocationChoice();
               onClose();
               onPickOnMap();
             }}
@@ -204,21 +250,40 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
           </button>
         )}
 
+        <label className="tiny semi muted" htmlFor={searchId}>{t("ob_beat3_search")}</label>
+        <input
+          id={searchId}
+          className="input"
+          type="search"
+          value={query}
+          placeholder={t("neighborhood_placeholder")}
+          onChange={(event) => {
+            const next = event.target.value;
+            if (next.trim() !== term) {
+              setSearchResults([]);
+              setSearching(next.trim().length >= 2);
+            }
+            setQuery(next);
+          }}
+          style={{ margin: "6px 0 12px" }}
+        />
         {/* Nearby areas — real neighbourhoods around wherever the user already
             is, not a fixed list. GPS is still the primary path; this is a
             faster tap for "somewhere close by, not exactly here." */}
         <div className="col gap-10" style={{ overflowY: "auto", flexGrow: 1, maxHeight: 280 }}>
-          <div className="tiny semi muted" style={{ letterSpacing: 0.5 }}>NEARBY AREAS</div>
-          {nearbyLoading ? (
+          {!hasSearch && <div className="tiny semi muted" style={{ letterSpacing: 0.5 }}>NEARBY AREAS</div>}
+          {(hasSearch ? searching : nearbyLoading) ? (
             <div className="tiny muted" style={{ padding: "12px 14px" }}>Finding nearby areas…</div>
-          ) : nearby.length === 0 ? (
+          ) : (hasSearch ? searchResults : nearby).length === 0 ? (
             <div className="tiny muted" style={{ padding: "12px 14px" }}>
-              {user.lat == null ? "Use GPS above to see nearby areas." : "Couldn't find nearby areas — try GPS or search above."}
+              {hasSearch ? t("ob_beat3_no_results") : "Try GPS or search above to find an area."}
             </div>
           ) : (
-            nearby.map((p) => (
+            (hasSearch ? searchResults : nearby).map((p) => (
               <button
-                key={p.area}
+                key={`${p.area}:${p.lat}:${p.lng}`}
+                type="button"
+                disabled={locating || saving}
                 onClick={() => handleSelect(p)}
                 className="row gap-10"
                 style={{

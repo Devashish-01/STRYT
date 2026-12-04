@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useSmartBack } from "@/hooks/useSmartBack";
 import { ArrowLeft, Send, Phone, Image as ImageIcon, Check, DotsThree, Flag, Ban, Store } from "@/components/Icons";
 import PreSendAttributionBar, { type ChatReplyingPersona } from "@/components/chat/PreSendAttributionBar";
 import { chatService, inboxScopeFor, MESSAGE_PAGE_SIZE } from "@/services/engagement/chatService";
@@ -41,6 +42,7 @@ export default function ChatThread() {
 
 function ChatThreadContent({ id }: { id: string }) {
   const nav = useNavigate();
+  const goBack = useSmartBack("/chats");
   const { t } = useI18n();
   const { user, setChatUnread, showToast, ownedBusinessIds, delegatedBusinessIds, ownedProviderId } = useApp();
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -331,7 +333,7 @@ function ChatThreadContent({ id }: { id: string }) {
     <div className="screen" style={{ display: "flex", flexDirection: "column" }}>
       {/* Header */}
       <header className="appbar" style={{ borderBottom: "1px solid var(--line)", flexShrink: 0, position: "relative" }}>
-        <button className="icon-btn" onClick={() => nav(-1)} aria-label={t("go_back")}>
+        <button className="icon-btn" onClick={goBack} aria-label={t("go_back")}>
           <ArrowLeft size={20} />
         </button>
         <button

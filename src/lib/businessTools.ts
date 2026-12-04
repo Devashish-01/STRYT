@@ -1,3 +1,5 @@
+import { hasSellerFeature } from "./sellerFeatures";
+import type { Business } from "@/types";
 import type { Scope } from "@/services/marketplace/businessAccessService";
 
 export interface BusinessToolAccess {
@@ -7,15 +9,23 @@ export interface BusinessToolAccess {
 }
 
 /** Authorization only. Package preferences and counts decide where to promote a tool. */
-export function resolveBusinessToolVisibility(access: BusinessToolAccess, deliveryEnabled: boolean) {
+export function resolveBusinessToolVisibility(access: BusinessToolAccess, deliveryEnabled: boolean, business?: Business) {
   return {
     owner: access.isOwner,
-    appointments: access.hasScope("appointments"),
-    queue: access.hasScope("queue"),
-    catalog: access.hasScope("catalog"),
-    leads: access.hasScope("leads"),
-    liveDeliveries: deliveryEnabled && access.hasScope("appointments"),
-    myDeliveries: deliveryEnabled && (access.hasScope("delivery") || access.hasActiveDeliveries),
+    appointments: access.hasScope("appointments") && (hasSellerFeature(business, "bookings") || hasSellerFeature(business, "catalog") || hasSellerFeature(business, "delivery")),
+    queue: access.hasScope("queue") && hasSellerFeature(business, "queue"),
+    catalog: access.hasScope("catalog") && hasSellerFeature(business, "catalog"),
+    leads: access.hasScope("leads") && hasSellerFeature(business, "leads"),
+    messages: access.hasScope("leads"),
+    qna: access.hasScope("leads") && hasSellerFeature(business, "qna"),
+    hours: access.hasScope("catalog"),
+    inventory: access.hasScope("catalog") && hasSellerFeature(business, "inventory"),
+    bulkDeals: access.hasScope("catalog") && hasSellerFeature(business, "bulk_deals"),
+    portfolio: access.hasScope("catalog") && hasSellerFeature(business, "portfolio"),
+    payments: access.isOwner && hasSellerFeature(business, "payments"),
+    posts: access.isOwner && hasSellerFeature(business, "posts"),
+    liveDeliveries: deliveryEnabled && hasSellerFeature(business, "delivery") && access.hasScope("appointments"),
+    myDeliveries: deliveryEnabled && (access.hasActiveDeliveries || (hasSellerFeature(business, "delivery") && access.hasScope("delivery"))),
   };
 }
 
@@ -31,22 +41,22 @@ export function businessToolLinks(businessId: string, allowed: BusinessVisibilit
     ...(allowed.catalog ? [
       { to: `${base}/store`, labelKey: "console_store_tools" },
       { to: `${base}/catalog`, labelKey: "scope_catalog" },
-      { to: `${base}/inventory`, labelKey: "pphub_inventory" },
-      { to: `${base}/bulk-deals`, labelKey: "console_bulk_deals" },
-      { to: `${base}/portfolio`, labelKey: "pon_step_portfolio" },
-      { to: `${base}/hours`, labelKey: "bdial_hours" },
     ] : []),
     ...(allowed.leads ? [
       { to: `${base}/inbox`, labelKey: "console_reachouts" },
-      { to: `/chats?scope=BUSINESS&id=${encodeURIComponent(businessId)}`, labelKey: "messages_header" },
-      { to: `${base}/qna`, labelKey: "qna_title" },
       { to: `${base}/requests`, labelKey: "console_find_requests" },
     ] : []),
+    ...(allowed.inventory ? [{ to: `${base}/inventory`, labelKey: "pphub_inventory" }] : []),
+    ...(allowed.bulkDeals ? [{ to: `${base}/bulk-deals`, labelKey: "console_bulk_deals" }] : []),
+    ...(allowed.portfolio ? [{ to: `${base}/portfolio`, labelKey: "pon_step_portfolio" }] : []),
+    ...(allowed.hours ? [{ to: `${base}/hours`, labelKey: "bdial_hours" }] : []),
+    ...(allowed.qna ? [{ to: `${base}/qna`, labelKey: "qna_title" }] : []),
+    ...(allowed.payments ? [{ to: `${base}/payments`, labelKey: "bdial_payments" }] : []),
+    ...(allowed.posts ? [{ to: `${base}/community`, labelKey: "community" }] : []),
+    ...(allowed.messages ? [{ to: `/chats?scope=BUSINESS&id=${encodeURIComponent(businessId)}`, labelKey: "messages_header" }] : []),
     ...(allowed.owner ? [
       { to: `${base}/profile`, labelKey: "profile" },
       { to: `${base}/reviews`, labelKey: "bdial_reviews" },
-      { to: `${base}/payments`, labelKey: "bdial_payments" },
-      { to: `${base}/community`, labelKey: "community" },
       { to: `${base}/features`, labelKey: "bdial_features" },
       { to: `${base}/settings`, labelKey: "settings" },
     ] : []),

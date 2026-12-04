@@ -1,6 +1,6 @@
 import ProfileLoadError from "./components/ProfileLoadError";
-import { Routes, Route, useLocation, useNavigate, Navigate, Outlet, useParams } from "react-router-dom";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { Routes, Route, useLocation, useNavigate, useNavigationType, Navigate, Outlet, useParams } from "react-router-dom";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { SidebarBusinessAccessContext, type SidebarBusinessAccess } from "./lib/businessAccess";
 import UserProfileSheet from "./components/UserProfileSheet";
 import DeliveryTrackingRunner from "./features/delivery-tracking/DeliveryTrackingRunner";
@@ -19,7 +19,13 @@ import RequireBusinessDeliveryMember from "./components/RequireBusinessDeliveryM
 import ProviderAccessGuard from "./components/ProviderAccessGuard";
 import RequireDeliveryAgent from "./components/RequireDeliveryAgent";
 import PinGateSheet from "./components/PinGateSheet";
+import { PartSwitchSheet } from "./components/PartSwitchSheet";
 import BatteryOptimizationSheet from "./components/BatteryOptimizationSheet";
+import StartupLocation from "./components/StartupLocation";
+import SellerFeatureGuard from "./components/SellerFeatureGuard";
+import RecentHatsNotifications from "./components/RecentHatsNotifications";
+import type { LiveNotificationAlert } from "./store/useNotificationBadges";
+import type { Part } from "./lib/partNavigation";
 import LiveNotificationBanner from "./components/LiveNotificationBanner";
 import RouteFallback from "./components/RouteFallback";
 import { useApp } from "./store";
@@ -27,7 +33,8 @@ import { usePartNavigation } from "./hooks/usePartNavigation";
 import { returnTo } from "./lib/returnTo";
 import { notificationService } from "./services/engagement/notificationService";
 import { contextHomePath } from "./lib/contextHome";
-import { isPersonalOnlyRoute } from "./lib/partNavigation";
+import { canGoBackInHat, isRestoredHistoryDocument, isStaleHatEntry, stampHatEntry } from "./lib/hatNavigation";
+import { isPersonalOnlyRoute, partOfContext, partOfPath, samePart } from "./lib/partNavigation";
 import { accountGate, isAuthCallbackUrl } from "./lib/machines/accountGate";
 import { schedulePrefetch } from "./lib/prefetchRoutes";
 import { useI18n, type Lang } from "./lib/i18n";
@@ -152,6 +159,7 @@ const ProviderJobs = lazy(() => import("./screens/provider/manage/ProviderJobs")
 const ProviderFindWork = lazy(() => import("./screens/provider/manage/ProviderFindWork"));
 const ProviderMoney = lazy(() => import("./screens/provider/manage/ProviderMoney"));
 const ProviderSettings = lazy(() => import("./screens/provider/manage/ProviderSettings"));
+const ProviderFeatures = lazy(() => import("./screens/provider/manage/ProviderFeatures"));
 const ProviderVerification = lazy(() => import("./screens/provider/manage/ProviderVerification"));
 const ProviderCommunity = lazy(() => import("./screens/provider/manage/ProviderCommunity"));
 
@@ -547,18 +555,23 @@ function ConsoleLeadsRedirect({ kind }: { kind: "business" | "provider" }) {
 export default function App() {
   useEffect(() => { void initNativeApp(); }, []);
   const [sidebarAccess, publishSidebarAccess] = useState<SidebarBusinessAccess | null>(null);
+  const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const location = useLocation();
+  const navigationType = useNavigationType();
+  const staleHatEntry = isStaleHatEntry(navigationType === "POP");
   const {
     toast,
     notifExplainerPending,
     confirmNotifExplainer,
     dismissNotifExplainer,
     isAuthed,
+    authReady,
+    isGuest,
     profileReady,
+    profileLoadError,
     user,
     activeContext,
     pendingContextSwitch,
-    setContext,
     liveNotification,
     dismissLiveNotification,
     refreshNotifBadges,
@@ -566,26 +579,41 @@ export default function App() {
   const showNav = TAB_ROUTES.includes(location.pathname);
   const showDesktopSidebar = !isAuthOrPublicScreen(location.pathname);
 
-  // One-way console adoption leaves activeContext stuck on Business/Provider/Delivery
-  // after hardware/browser Back, deep-links, or dismissing a PIN sheet onto /home or /profile.
-  // Exlusively-personal routes are never pinned to a seller hat, so reconcile back to Customer.
   useEffect(() => {
-    if (!isAuthed || !profileReady || pendingContextSwitch) return;
-    if (activeContext.type === "customer") return;
-    if (!isPersonalOnlyRoute(location.pathname, location.search)) return;
-    setContext({ type: "customer", id: null, name: user.name || "Personal" });
-  }, [
-    isAuthed,
-    profileReady,
-    pendingContextSwitch,
-    activeContext.type,
-    location.pathname,
-    location.search,
-    user.name,
-    setContext,
-  ]);
+    if (!staleHatEntry) stampHatEntry(location.key);
+  }, [location.key, staleHatEntry]);
+
+  useEffect(() => {
+    const recheckRestoredPage = (event: PageTransitionEvent) => {
+      if (event.persisted && isStaleHatEntry(true)) window.location.reload();
+    };
+    window.addEventListener("pageshow", recheckRestoredPage);
+    return () => window.removeEventListener("pageshow", recheckRestoredPage);
+  }, []);
 
   const navigate = useNavigate();
+  // A private route may request another identity, but only confirmation
+  // can change it. Shared routes continue to use the active identity.
+  const pathPart = partOfPath(location.pathname);
+  const routePart = pathPart.type !== "customer" || isPersonalOnlyRoute(location.pathname) ? pathPart : null;
+  const routeSwitch = isAuthed && profileReady && !profileLoadError && accountGate(user) === "READY"
+    && routePart && !samePart(partOfContext(activeContext), routePart);
+  const { go: goGuarded, sheet: partSheet } = usePartNavigation();
+  const openLiveAlert = (alert: LiveNotificationAlert) => {
+    dismissLiveNotification();
+    if (alert.id && !alert.id.startsWith("push:")) {
+      void notificationService.markRead(alert.id).then(() => refreshNotifBadges()).catch(() => undefined);
+    }
+    let target: Part | undefined;
+    if (alert.scope === "BUSINESS" && alert.entityId) target = { type: "business", id: alert.entityId };
+    else if (alert.scope === "PROVIDER" && alert.entityId) target = { type: "provider", id: alert.entityId };
+    else if (alert.scope === "DELIVERY") target = { type: "delivery" };
+    else if (alert.scope === "CUSTOMER") target = { type: "customer" };
+    const path = /^\/(?!\/|\\)/.test(alert.deepLink) ? alert.deepLink : "/notifications";
+    goGuarded(path, undefined, target);
+  };
+  const goGuardedRef = useRef(goGuarded);
+  goGuardedRef.current = goGuarded;
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     const openLink = (raw: string) => {
@@ -599,15 +627,13 @@ export default function App() {
           path = `/${url.hostname}${url.pathname}`;
         } else return;
         if (path.startsWith("//")) return;
-        navigate(`${path}${url.search}${url.hash}`);
+        goGuardedRef.current(`${path}${url.search}${url.hash}`);
       } catch { /* Ignore malformed external links. */ }
     };
     const listener = CapApp.addListener("appUrlOpen", ({ url }) => openLink(url));
     void CapApp.getLaunchUrl().then((result) => { if (result?.url) openLink(result.url); });
     return () => { void listener.then((handle) => handle.remove()); };
-  }, [navigate]);
-  // A push tap that points into another part of the app (a shop's console from the personal side, say) asks first.
-  const { go: goGuarded, sheet: partSheet } = usePartNavigation();
+  }, []);
 
   // Warm the map chunk (~320 KB gzipped, maplibre-gl dominating) during idle
   // time so tapping the Map tab doesn't start a cold download + parse. See
@@ -627,7 +653,7 @@ export default function App() {
           overlays[overlays.length - 1].click();
           return;
         }
-        if (canGoBack) {
+        if (canGoBack && canGoBackInHat()) {
           window.history.back();
         } else {
           void CapApp.exitApp();
@@ -694,6 +720,23 @@ export default function App() {
       navigator.serviceWorker?.removeEventListener("message", onSwMessage);
     };
   }, [goGuarded]);
+
+  // A stale entry must never mount a console guard or adopt its context.
+  if (staleHatEntry) {
+    if (!authReady) return <AuthSplash />;
+    return <Navigate to={isAuthed ? contextHomePath(activeContext) : "/"} replace />;
+  }
+  if (routeSwitch) {
+    if (navigationType === "POP" && isRestoredHistoryDocument()) {
+      return <Navigate to={contextHomePath(activeContext)} replace />;
+    }
+    return <PartSwitchSheet
+      part={routePart}
+      to={location.pathname + location.search + location.hash}
+      options={{ state: location.state, replace: true }}
+      onClose={() => navigate(contextHomePath(activeContext), { replace: true })}
+    />;
+  }
 
   return (
     <SidebarBusinessAccessContext.Provider value={{ snapshot: sidebarAccess, publish: publishSidebarAccess }}>
@@ -835,6 +878,7 @@ export default function App() {
                 this business, not just blocked on individual writes by RLS. */}
             <Route element={<BusinessAccessGuard />}>
               <Route element={<BusinessManageLayout />}>
+              <Route element={<SellerFeatureGuard kind="business" />}>
               {/* Home and the Business hub itself are open to every session —
                   both self-filter what they show a SCOPED team member (see
                   BusinessHome.tsx / ManageDashboard.tsx / BusinessHub.tsx), rather than being
@@ -893,12 +937,14 @@ export default function App() {
                 <Route path="/business/:id/manage/features" element={<BusinessFeatures />} />
               </Route>
               </Route>
+              </Route>
             </Route>
 
             {/* Provider console — gated behind ProviderAccessGuard, parity with
                 the business console's BusinessAccessGuard above. */}
             <Route element={<ProviderAccessGuard />}>
               <Route element={<ProviderManageLayout />}>
+                <Route element={<SellerFeatureGuard kind="provider" />}>
                 <Route element={<ProviderOverviewLayout />}>
                   <Route path="/provider/:id/manage" element={<ProviderHome />} />
                   <Route path="/provider/:id/manage/dashboard" element={<ProviderDashboard />} />
@@ -919,6 +965,8 @@ export default function App() {
                 <Route path="/provider/:id/manage/reviews" element={<ReviewsManager />} />
                 <Route path="/provider/:id/manage/verify" element={<ProviderVerification />} />
                 <Route path="/provider/:id/manage/settings" element={<ProviderSettings />} />
+                <Route path="/provider/:id/manage/features" element={<ProviderFeatures />} />
+                </Route>
               </Route>
             </Route>
 
@@ -971,20 +1019,29 @@ export default function App() {
       <UserProfileSheet />
       <PinGateSheet />
       <BatteryOptimizationSheet />
+      <StartupLocation
+        key={user.id || "guest"}
+        onPromptChange={setLocationPromptOpen}
+        enabled={showDesktopSidebar && !location.pathname.startsWith("/admin") &&
+          (isGuest || (isAuthed && profileReady && !profileLoadError && Boolean(user.id) && accountGate(user) === "READY"))}
+      />
       {/* Delivery location sharing outlives any one screen (it used to stop when the rider left the console). */}
       <DeliveryTrackingRunner />
       {partSheet}
+      {showDesktopSidebar && !location.pathname.startsWith("/admin") && isAuthed && profileReady && !profileLoadError &&
+        Boolean(user.id) && accountGate(user) === "READY" && !pendingContextSwitch && (
+          <RecentHatsNotifications
+            key={user.id}
+            userId={user.id}
+            onOpen={openLiveAlert}
+            open={locationPromptOpen ? false : undefined}
+          />
+        )}
       {liveNotification && (
         <LiveNotificationBanner
           alert={liveNotification}
           onDismiss={dismissLiveNotification}
-          onOpen={(alert) => {
-            dismissLiveNotification();
-            if (alert.id && !alert.id.startsWith("push:")) {
-              void notificationService.markRead(alert.id).then(() => refreshNotifBadges()).catch(() => {});
-            }
-            goGuarded(alert.deepLink || "/notifications");
-          }}
+          onOpen={openLiveAlert}
         />
       )}
       {toast && <div className="toast">{toast}</div>}

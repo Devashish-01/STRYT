@@ -17,7 +17,7 @@ export default function ManageHub() {
   // Businesses someone else owns but this user manages. Without these, a team member opening "Manage all spaces"
   // landed on an empty screen offering to create a business (ROLE-4).
   const ownedIds = new Set(businesses.map((b) => b.id));
-  const delegated = (mySessions ?? []).filter((s) => s.status === "ACTIVE" && !ownedIds.has(s.businessId));
+  const delegated = (mySessions ?? []).filter((s) => s.status === "ACTIVE" && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now()) && !ownedIds.has(s.businessId));
   const provider = (myProviders ?? []).find((p) => p.id === ownedProviderId) ?? (myProviders ?? [])[0];
 
   return (
@@ -66,7 +66,7 @@ export default function ManageHub() {
                     style={{ marginTop: 12 }}
                     onClick={() => {
                       const dest = `/business/${bid}/manage`;
-                      if (attemptSwitchContext({ type: "business", id: bid, name: b.name }, dest)) nav(dest);
+                      if (attemptSwitchContext({ type: "business", id: bid, name: b.name }, dest)) nav(dest, { replace: true });
                     }}
                   >
                     Manage <ChevronRight size={15} />
@@ -104,7 +104,7 @@ export default function ManageHub() {
                     style={{ marginTop: 12 }}
                     onClick={() => {
                       const dest = `/business/${s.businessId}/manage`;
-                      if (attemptSwitchContext({ type: "business", id: s.businessId, name: s.businessName || "Business" }, dest)) nav(dest);
+                      if (attemptSwitchContext({ type: "business", id: s.businessId, name: s.businessName || "Business" }, dest)) nav(dest, { replace: true });
                     }}
                   >
                     Open <ChevronRight size={15} />
@@ -144,7 +144,7 @@ export default function ManageHub() {
                 style={{ marginTop: 12 }}
                 onClick={() => {
                   const dest = `/provider/${provider.id}/manage`;
-                  if (attemptSwitchContext({ type: "provider", id: provider.id, name: provider.displayName }, dest)) nav(dest);
+                  if (attemptSwitchContext({ type: "provider", id: provider.id, name: provider.displayName }, dest)) nav(dest, { replace: true });
                 }}
               >
                 Manage <ChevronRight size={15} />

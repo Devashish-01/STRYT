@@ -242,12 +242,13 @@ export async function firebaseCompleteRedirect(): Promise<boolean> {
  * a stale Firebase account from appearing on direct navigation to the site.
  * Never throws.
  */
-export async function firebaseSignOut(): Promise<void> {
+export async function firebaseSignOut(signal?: AbortSignal): Promise<void> {
   try {
     if (!hasFirebaseWebConfig) return;
     const { auth: sdk } = await loadSdk();
     const auth = await getFirebaseAuth();
-    if (auth.currentUser) await sdk.signOut(auth);
+    await auth.authStateReady();
+    if (!signal?.aborted && auth.currentUser) await sdk.signOut(auth);
   } catch {
     // Best-effort; Supabase sign-out already happened.
   }
@@ -340,6 +341,7 @@ export async function firebaseFinishPhoneSignIn(): Promise<void> {
     if (!hasFirebaseWebConfig) return;
     const { auth: sdk } = await loadSdk();
     const auth = await getFirebaseAuth();
+    await auth.authStateReady();
     if (auth.currentUser) await sdk.signOut(auth);
   } catch {
     // Best-effort.

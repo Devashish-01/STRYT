@@ -136,9 +136,11 @@ export const emergencyService = {
     throwIfError(error);
   },
 
-  async stopShare(shareId: string): Promise<void> {
+  async stopShare(shareId: string, cleanup?: { access: string; signal: AbortSignal }): Promise<void> {
     const sb = getSupabase();
-    const { error } = await sb.rpc("stop_live_share", { p_share_id: shareId });
+    const request = sb.rpc("stop_live_share", { p_share_id: shareId });
+    if (cleanup) request.setHeader("Authorization", `Bearer ${cleanup.access}`).abortSignal(cleanup.signal);
+    const { error } = await request;
     throwIfError(error);
   },
 
@@ -181,16 +183,17 @@ export const emergencyService = {
   // "you're sharing" banner + resumes the location pusher.)
   // The caller's share still marked ACTIVE, with when it ends. ACTIVE does not mean unexpired: the server
   // ends an expired share only on the next start, so the caller must check expiresAt (shareSession.ts).
-  async myActiveShare(): Promise<{ id: string; expiresAt: string } | null> {
+  async myActiveShare(cleanup?: { userId: string; access: string; signal: AbortSignal }): Promise<{ id: string; expiresAt: string } | null> {
     const sb = getSupabase();
-    const uid = await currentUserId();
+    const uid = cleanup?.userId ?? await currentUserId();
     if (!uid) return null;
-    const { data, error } = await sb
+    const request = sb
       .from("live_shares")
       .select("id, expires_at")
       .eq("sharer_user_id", uid)
-      .eq("status", "ACTIVE")
-      .maybeSingle();
+      .eq("status", "ACTIVE");
+    if (cleanup) request.setHeader("Authorization", `Bearer ${cleanup.access}`).abortSignal(cleanup.signal);
+    const { data, error } = await request.maybeSingle();
     throwIfError(error);
     if (!data) return null;
     const row = data as { id: string; expires_at: string };

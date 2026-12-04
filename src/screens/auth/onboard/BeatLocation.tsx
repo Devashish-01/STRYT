@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { MapPin, Navigation, Loader, Check } from "@/components/Icons";
 import { useI18n } from "@/lib/i18n";
-import { nativeGeolocation } from "@/lib/nativeGeolocation";
+import PreciseLocationSheet, { type PreciseIssueMode } from "@/components/PreciseLocationSheet";
+import { locateWithCalibration } from "@/lib/mapLocate";
+import { claimStartupLocation } from "@/lib/startupLocation";
 import { reverseGeocode, forwardGeocode, type GeoPlace } from "@/lib/geocode";
 import { discoveryService } from "@/services";
 import { BeatFrame } from "./BeatFrame";
@@ -39,6 +41,7 @@ export function BeatLocation({
   const { t, tf } = useI18n();
   const [locating, setLocating] = useState(false);
   const [denied, setDenied] = useState(false);
+  const [precisionIssue, setPrecisionIssue] = useState<PreciseIssueMode | null>(null);
   const [place, setPlace] = useState<PickedPlace | null>(initial ?? null);
   const [nearby, setNearby] = useState<{ count: number; more: boolean } | null>(null);
   const [query, setQuery] = useState("");
@@ -81,25 +84,27 @@ export function BeatLocation({
 
   // Not `useGps` — the `use` prefix makes eslint's rules-of-hooks treat a
   // plain function as a hook, and it is called from an onClick.
-  function requestGps() {
+  async function requestGps() {
+    claimStartupLocation();
     setLocating(true);
     setDenied(false);
     const token = ++settleToken.current;
-    nativeGeolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude } = pos.coords;
-        // A failed reverse-geocode is cosmetic: feeds run off lat/lng, so keep
-        // the fix and show a neutral label rather than discarding a good one.
-        const area = (await reverseGeocode(latitude, longitude).catch(() => null)) ?? "";
-        await settle(latitude, longitude, area, token);
-        setLocating(false);
-      },
-      () => {
-        setLocating(false);
+    try {
+      const result = await locateWithCalibration();
+      if (token !== settleToken.current) return;
+      if (result.fix) {
+        const { lat, lng } = result.fix;
+        const area = await reverseGeocode(lat, lng).catch(() => null);
+        await settle(lat, lng, area ?? "", token);
+      } else {
         setDenied(true);
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+        if (result.status === "approximate_locked" || result.status === "denied" || result.status === "gps_off") {
+          setPrecisionIssue(result.status);
+        }
+      }
+    } finally {
+      setLocating(false);
+    }
   }
 
   // #2 — every keystroke used to fire its own forwardGeocode. Nominatim's
@@ -117,17 +122,16 @@ export function BeatLocation({
 
   function search(q: string) {
     setQuery(q);
+    const token = ++searchToken.current;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     const trimmed = q.trim();
     if (trimmed.length < 2) {
-      searchToken.current++;
       setResults([]);
       setSearching(false);
       return;
     }
     setSearching(true);
     debounceRef.current = setTimeout(async () => {
-      const token = ++searchToken.current;
       try {
         const found = await forwardGeocode(trimmed);
         if (token !== searchToken.current) return;
@@ -163,12 +167,12 @@ export function BeatLocation({
       onCta={() => {
         if (found) { onDone(place); return; }
         if (denied) { searchRef.current?.focus(); return; }
-        requestGps();
+        void requestGps();
       }}
       // Hidden once a place is found — skipping a question you've already
       // answered doesn't mean anything, and sits right under Continue where
       // it could be tapped by habit instead.
-      onSkip={found ? undefined : onSkip}
+      onSkip={found ? undefined : () => { claimStartupLocation(); onSkip(); }}
     >
       {found ? (
         <div className="onb-found">
@@ -218,7 +222,7 @@ export function BeatLocation({
                     key={`${p.lat},${p.lng},${i}`}
                     type="button"
                     className="onb-result"
-                    onClick={() => { setResults([]); setQuery(""); void settle(p.lat, p.lng, p.area, ++settleToken.current); }}
+                    onClick={() => { claimStartupLocation(); setResults([]); setQuery(""); void settle(p.lat, p.lng, p.area, ++settleToken.current); }}
                   >
                     <MapPin size={15} /> <span>{p.area}</span>
                   </button>
@@ -227,6 +231,13 @@ export function BeatLocation({
             )}
           </div>
         </>
+      )}
+      {precisionIssue && (
+        <PreciseLocationSheet
+          mode={precisionIssue}
+          onRetry={() => void requestGps()}
+          onClose={() => { setPrecisionIssue(null); searchRef.current?.focus(); }}
+        />
       )}
     </BeatFrame>
   );

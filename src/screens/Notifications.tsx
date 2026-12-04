@@ -1,3 +1,4 @@
+import RecentHatsNotifications from "@/components/RecentHatsNotifications";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams, type NavigateFunction, type NavigateOptions } from "react-router-dom";
 import { Store, Briefcase, MessageSquareText, FileText, HandshakeIcon, Tag, Bell, Users, PartyPopper, Megaphone, MapPin, MessageCircle, Flag, Search, BadgeCheck, Clock, Package, Heart, Sparkles, CheckCircle2, ChartBar, At, Mountains, Star, Ticket, Wallet, Shield } from "@/components/Icons";
@@ -19,6 +20,7 @@ import { notificationActions } from "@/screens/notifications/actions";
 import { errorMessage } from "@/lib/errorMessage";
 import { haptics } from "@/lib/haptics";
 import { usePartNavigation } from "@/hooks/usePartNavigation";
+import type { Part } from "@/lib/partNavigation";
 import { useAccountOptions } from "@/hooks/useAccountOptions";
 import { track, EVENTS } from "@/lib/analytics";
 
@@ -156,6 +158,7 @@ export default function Notifications() {
     : rawScope === "DELIVERY" ? "delivery"
     : "all";
   const [filter, setFilter] = useState<FilterKey>(urlFilter);
+  const [recentOpen, setRecentOpen] = useState(false);
   useEffect(() => { setFilter(urlFilter); }, [urlFilter]);
   const scope = scopeOfFilter(filter);
   const scopeKey = JSON.stringify([user.id, filter]);
@@ -434,8 +437,9 @@ export default function Notifications() {
           ) : undefined
         }
       />
-      {chips.length > 1 && (
+      {user.id && (
         <div className="hscroll" role="tablist" aria-label={t("notif_filter_label")} style={{ flexShrink: 0, gap: 8, padding: "8px 16px" }}>
+          <button type="button" className="chip" onClick={() => setRecentOpen(true)}>Last 12 hours</button>
           {chips.map((c) => {
             const chipUnread =
               c.key === "all"
@@ -468,6 +472,25 @@ export default function Notifications() {
             );
           })}
         </div>
+      )}
+      {recentOpen && (
+        <RecentHatsNotifications
+          userId={user.id}
+          open
+          onClose={() => setRecentOpen(false)}
+          onOpen={(alert) => {
+            void notificationService.markRead(alert.id).then(() => {
+              invalidateBadges();
+              refetch();
+            }).catch(() => showToast("Couldn't mark as read"));
+            let target: Part | undefined;
+            if (alert.scope === "BUSINESS" && alert.entityId) target = { type: "business", id: alert.entityId };
+            else if (alert.scope === "PROVIDER" && alert.entityId) target = { type: "provider", id: alert.entityId };
+            else if (alert.scope === "DELIVERY") target = { type: "delivery" };
+            else if (alert.scope === "CUSTOMER") target = { type: "customer" };
+            go(/^\/(?!\/|\\)/.test(alert.deepLink) ? alert.deepLink : "/notifications", undefined, target);
+          }}
+        />
       )}
       <div ref={containerRef} className="screen-scroll">
         <PullToRefreshIndicator pullDistance={pullDistance} refreshing={refreshing} threshold={threshold} />

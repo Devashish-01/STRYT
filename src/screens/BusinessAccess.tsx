@@ -88,12 +88,12 @@ export default function BusinessAccess() {
   const [manage, setManage] = useState<Business | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
 
-  const activeGrants = (mySessions ?? []).filter((s) => s.status === "ACTIVE");
+  const activeGrants = (mySessions ?? []).filter((s) => s.status === "ACTIVE" && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now()));
 
   function openDelegated(s: AccessSession) {
     const dest = `/business/${s.businessId}/manage`;
     const ready = attemptSwitchContext({ type: "business", id: s.businessId, name: s.businessName || "Business" }, dest);
-    if (ready) nav(dest);
+    if (ready) nav(dest, { replace: true });
   }
 
   // Grantee revokes their own access. If they're currently "wearing" this
@@ -507,7 +507,7 @@ function ManageSheet({ business, onClose }: { business: Business; onClose: () =>
   const [revoking, setRevoking] = useState<AccessSession | null>(null);
   const [deciding, setDeciding] = useState<string | null>(null);
 
-  const active = (sessions ?? []).filter((s) => s.status === "ACTIVE");
+  const active = (sessions ?? []).filter((s) => s.status === "ACTIVE" && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now()));
   // #2 — PENDING was in neither list, so a request waiting on the owner was
   // invisible as well as unactionable, and sat there until it expired.
   const pending = (sessions ?? []).filter((s) => s.status === "PENDING");
@@ -578,23 +578,15 @@ function ManageSheet({ business, onClose }: { business: Business; onClose: () =>
     }
   }
 
-  // #3 — this used to pre-fill a FULL grant with ALL_SCOPES, which reads as
-  // "everything is already on, nothing to change". But update_team_member_scopes
-  // hard-sets access_level = 'SCOPED', so saving demoted them — and every scope
-  // ticked is NOT the same as FULL: has_business_scope short-circuits on FULL
-  // for any scope including ones that don't exist yet, and has_business_access
-  // gates owner-equivalent surfaces no scope grants. A privilege change must
-  // never be the accidental outcome of opening a viewer, so a FULL grant now
-  // starts the editor EMPTY and says what's being given up.
   function startEdit(s: AccessSession) {
     haptics.selection();
     setEditingId(s.id);
-    setEditScopes(s.accessLevel === "FULL" ? [] : s.scopes);
+    setEditScopes(s.scopes);
   }
 
   async function saveEdit() {
     if (!editingId) return;
-    if (editScopes.length === 0) { showToast(t("bacc_pick_section")); return; }
+    if (editScopes.length === 0 && active.find((session) => session.id === editingId)?.accessLevel !== "FULL") { showToast(t("bacc_pick_section")); return; }
     setSavingEdit(true);
     try {
       await businessAccessService.updateTeamMemberScopes(editingId, editScopes);
@@ -708,24 +700,24 @@ function ManageSheet({ business, onClose }: { business: Business; onClose: () =>
               </div>
               {editingId === s.id && (
                 <div style={{ marginTop: 12 }}>
-                  {s.accessLevel === "FULL" && (
-                    <div className="card" style={{ padding: 10, marginBottom: 10, background: "var(--amber-50)", border: "1px solid var(--amber-200)" }}>
-                      <div className="tiny semi" style={{ color: "var(--amber-800)" }}>{t("bacc_revoke_warning")}</div>
-                      <div className="tiny muted" style={{ marginTop: 2, lineHeight: 1.4 }}>
-                        They currently have everything the owner has. Picking sections below limits
-                        them to only those, including for anything added later. Leave this without
-                        saving to keep their full access.
-                      </div>
-                    </div>
+                  {s.accessLevel === "FULL" ? (
+                    DELIVERY_AGENT_ENABLED && (
+                      <label className="row gap-8 center-v">
+                        <input type="checkbox" checked={editScopes.includes("delivery")}
+                          onChange={() => setEditScopes((previous) => toggleScopeIn(previous, "delivery"))} />
+                        Also delivers orders
+                      </label>
+                    )
+                  ) : (
+                    <ScopeToggleList
+                      scopes={editScopes}
+                      onToggle={(scope) => setEditScopes((previous) => toggleScopeIn(previous, scope))}
+                    />
                   )}
-                  <ScopeToggleList
-                    scopes={editScopes}
-                    onToggle={(sc) => setEditScopes((prev) => toggleScopeIn(prev, sc))}
-                  />
                   <div className="row gap-8" style={{ marginTop: 10 }}>
                     <button className="btn btn-ghost btn-sm grow" onClick={() => setEditingId(null)}>{t("cancel")}</button>
-                    <button className="btn btn-primary btn-sm grow" disabled={savingEdit || editScopes.length === 0} onClick={saveEdit}>
-                      {savingEdit ? "Saving…" : s.accessLevel === "FULL" ? "Limit access" : "Save"}
+                    <button className="btn btn-primary btn-sm grow" disabled={savingEdit || (s.accessLevel !== "FULL" && editScopes.length === 0)} onClick={saveEdit}>
+                      {savingEdit ? "Saving…" : "Save"}
                     </button>
                   </div>
                 </div>

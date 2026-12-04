@@ -20,6 +20,10 @@ import { effectivePartForLocation } from "@/lib/partNavigation";
 import { useSidebarBusinessAccess } from "@/lib/businessAccess";
 import { resolveBusinessToolVisibility } from "@/lib/businessTools";
 import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
+import { hasSellerFeature, sellerToolFeature } from "@/lib/sellerFeatures";
+import { useQuery } from "@/hooks/useApi";
+import { businessService, deliveryService, notificationService, providerService } from "@/services";
+import type { Business, Provider } from "@/types/marketplace";
 
 function isNavItemActive(itemTo: string, exact: boolean | undefined, pathname: string, search: string): boolean {
   const [targetPath, targetSearch] = itemTo.split("?");
@@ -37,6 +41,8 @@ function isNavItemActive(itemTo: string, exact: boolean | undefined, pathname: s
     if (search.includes("view=deals")) return false;
     return pathname === "/community-hub";
   }
+
+  if (targetPath === "/delivery" && exact) return pathname === targetPath && !new URLSearchParams(search).has("tab");
 
   if (exact) {
     return pathname === targetPath;
@@ -71,10 +77,26 @@ export default function DesktopSidebar() {
 
   const isBusiness = effType === "business";
   const isProvider = effType === "provider";
+  const isDelivery = effType === "delivery" && DELIVERY_AGENT_ENABLED;
   const businessAccess = useSidebarBusinessAccess(isBusiness ? effId : null, user.id);
+  const sellerKind = isBusiness ? "business" : isProvider ? "provider" : null;
+  const { data: seller } = useQuery<Business | Provider | undefined>(
+    () => effId && sellerKind ? (sellerKind === "business" ? businessService.get(effId) : providerService.get(effId)) : Promise.resolve(undefined),
+    [effId, sellerKind], effId && sellerKind ? `${sellerKind}:${effId}` : undefined,
+  );
+  const { data: unread } = useQuery(
+    () => user.id ? notificationService.getUnreadBreakdown() : Promise.resolve(undefined),
+    [user.id, notifUnread],
+    user.id ? `notif:breakdown:${user.id}` : undefined,
+  );
+  const { data: activeDeliveries } = useQuery(
+    () => DELIVERY_AGENT_ENABLED && user.id ? deliveryService.countMyActiveDeliveries() : Promise.resolve(0),
+    [user.id],
+    user.id && DELIVERY_AGENT_ENABLED ? `delivery:active-count:${user.id}` : undefined,
+  );
   // "Can this user switch hats at all" — a delegated grant is a hat too, so
   // this is the manageable set, not the ownership set.
-  const hasMultipleRoles = manageableBusinessIds.length > 0 || !!ownedProviderId;
+  const hasMultipleRoles = manageableBusinessIds.length > 0 || Boolean(ownedProviderId) || isDelivery || (activeDeliveries ?? 0) > 0;
 
   function goHome() {
     nav(contextHomePath({ type: effType, id: effId, name: activeContext.name }));
@@ -87,7 +109,7 @@ export default function DesktopSidebar() {
 
   // Log out function
   const handleLogOut = async () => {
-    if (await signOut()) nav("/");
+    if (await signOut()) nav("/", { replace: true });
   };
 
   // Build items based on active role
@@ -109,7 +131,7 @@ export default function DesktopSidebar() {
         ...(tools?.queue ? [{ to: `${base}/queue`, label: t("nav_queue"), icon: Plus }] : []),
         ...(tools?.liveDeliveries ? [{ to: `${base}/deliveries`, label: t("bdial_live_deliveries"), icon: Package }] : []),
         ...(tools?.myDeliveries ? [{ to: `${base}/my-deliveries`, label: t("console_my_deliveries"), icon: Package }] : []),
-        { to: `/notifications?scope=BUSINESS&id=${effId}`, label: t("notifications"), icon: Bell, badge: notifUnread || undefined },
+        { to: `/notifications?scope=BUSINESS&id=${effId}`, label: t("notifications"), icon: Bell, badge: unread?.byKey[`business:${effId}`] || undefined },
         ...(tools?.owner ? [
           { to: `${base}/payments`, label: t("bdial_payments"), icon: Wallet },
           { to: `${base}/settings`, label: t("settings"), icon: Settings },
@@ -126,9 +148,19 @@ export default function DesktopSidebar() {
         { to: `${base}/find-work`, label: t("nav_find_work"), icon: Search },
         { to: `${base}/money`, label: t("nav_money"), icon: Wallet },
         { to: `${base}/catalog`, label: t("pphub_services"), icon: LayoutGrid },
-        { to: `/notifications?scope=PROVIDER&id=${effId}`, label: t("notifications"), icon: Bell, badge: notifUnread || undefined },
+        { to: `/notifications?scope=PROVIDER&id=${effId}`, label: t("notifications"), icon: Bell, badge: unread?.byKey[`provider:${effId}`] || undefined },
         { to: `${base}/profile`, label: t("profile"), icon: User },
         { to: `${base}/settings`, label: t("settings"), icon: Settings },
+      ];
+    }
+
+    if (isDelivery) {
+      return [
+        { to: "/delivery", label: t("home"), icon: Home, exact: true },
+        { to: "/delivery?tab=active", label: "Active deliveries", icon: Package },
+        { to: "/delivery?tab=assigned", label: "Assigned deliveries", icon: Inbox },
+        { to: "/delivery?tab=history", label: "Delivery history", icon: CalendarClock },
+        { to: "/notifications?scope=DELIVERY", label: t("notifications"), icon: Bell, badge: unread?.delivery || undefined },
       ];
     }
 
@@ -152,14 +184,23 @@ export default function DesktopSidebar() {
       { to: "/map", label: t("map") || "Map", icon: Map },
       { to: "/community-hub?view=deals", label: "Bulk & group buys", icon: Package },
       { to: "/community-hub", label: "Community", icon: ImageIcon },
-      { to: "/notifications", label: "Notifications", icon: Bell, badge: notifUnread || undefined },
+      { to: "/notifications", label: "Notifications", icon: Bell, badge: unread?.personal || undefined },
       { to: "/queues", label: "My Queues", icon: Plus },
       { to: "/profile", label: t("profile") || "Profile", icon: User },
       { to: "/settings", label: "Settings", icon: Settings },
     ];
   };
 
-  const navItems = getNavItems();
+  const navItems = getNavItems().filter(({ to }) => {
+    if (!sellerKind) return true;
+    const segment = to.split("/manage/")[1]?.split(/[/?]/)[0] ?? "";
+    if (segment === "appointments") {
+      return (["bookings", "catalog", "delivery"] as const).some((feature) =>
+        hasSellerFeature(seller, feature, Boolean(seller)));
+    }
+    const feature = sellerToolFeature(segment, sellerKind);
+    return !feature || hasSellerFeature(seller, feature, Boolean(seller));
+  });
 
   return (
     <aside className="desktop-sidebar">
@@ -200,7 +241,7 @@ export default function DesktopSidebar() {
                 {displayName(user.name)}
               </div>
               <div className="tiny muted ellipsis" style={{ fontSize: 11.5 }}>
-                {isBusiness ? "Business Mode" : isProvider ? "Provider Mode" : user.area || "Customer"}
+                {isBusiness ? "Business Mode" : isProvider ? "Provider Mode" : isDelivery ? t("part_delivery") : user.area || "Customer"}
               </div>
             </div>
           </div>

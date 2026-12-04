@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Calendar, Check, ChevronRight, Inbox, Search, Wallet, X } from "@/components/Icons";
@@ -21,6 +22,9 @@ export default function ProviderDashboard() {
   const appointments = useProviderAppointments();
   const { showToast } = useApp();
   const { t, tf } = useI18n();
+  const leadsOn = hasSellerFeature(provider, "leads");
+  const paymentsOn = hasSellerFeature(provider, "payments");
+  const bookingsOn = hasSellerFeature(provider, "bookings");
   const [busy, setBusy] = useState(false);
   const jobs = `${base}/jobs`;
 
@@ -62,7 +66,7 @@ export default function ProviderDashboard() {
     <>
       <section className="page-pad col gap-8">
         <h2 className="semi">{t("nav_dashboard")}</h2>
-        <ConsoleStatusStrip available={status.available} booking={status.booking} editPath={base} labelKey="provider_console_status"
+        <ConsoleStatusStrip available={status.available} booking={status.booking} showBookings={hasSellerFeature(provider, "bookings")} editPath={base} labelKey="provider_console_status"
           availabilityKey={status.available ? "provider_available_now" : "provider_unavailable"} />
       </section>
 
@@ -131,20 +135,20 @@ export default function ProviderDashboard() {
             )}
           </div>
         ))}
-        {unhandledLeads > 0 && (
+        {leadsOn && unhandledLeads > 0 && (
           <DashboardLink to={`${base}/inbox`} icon={<Inbox size={20} />} title={t("pphub_reachouts")}
             subtitle={tf("provider_reachouts_waiting", { n: unhandledLeads })} />
         )}
       </section>
 
-      <ProviderSchedule title={t("pdash_todays_schedule")} items={todaysJobs} to={jobs} showStatus />
-      <ProviderSchedule title={t("mdash_upcoming")} items={upcomingJobs} to={jobs} />
+      {bookingsOn && <ProviderSchedule title={t("pdash_todays_schedule")} items={todaysJobs} to={jobs} showStatus />}
+      {bookingsOn && <ProviderSchedule title={t("mdash_upcoming")} items={upcomingJobs} to={jobs} />}
 
       <section className="page-pad col gap-10">
-        <DashboardLink to={`${base}/money`} icon={<Wallet size={20} color="var(--orange-500)" />}
+        {paymentsOn && <DashboardLink to={`${base}/money`} icon={<Wallet size={20} color="var(--orange-500)" />}
           title={analytics ? tf("provider_earned_total", { amount: inr(analytics.earnings) }) : t("nav_money")}
-          subtitle={actions.claims.length > 0 ? tf("provider_claims_waiting", { n: actions.claims.length }) : t("pphub_money_hint")} />
-        {matchingRequests.length > 0 && (
+          subtitle={actions.claims.length > 0 ? tf("provider_claims_waiting", { n: actions.claims.length }) : t("pphub_money_hint")} />}
+        {leadsOn && matchingRequests.length > 0 && (
           <DashboardLink to={`${base}/find-work`} icon={<Search size={20} color="var(--green-600)" />}
             title={tf("provider_matches", { n: matchingRequests.length })} subtitle={t("pdash_send_proposal")} />
         )}

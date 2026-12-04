@@ -121,36 +121,21 @@ export default function DeliveryAssignControl({ appointmentId, businessId, prelo
             <div className="tiny muted">Reassigning starts the delivery over: a new handoff code, and the current rider is told to stop.</div>
           )}
           {packed === false && <div className="tiny" style={{ color: "var(--amber-700)" }}>{t("dlv_assign_not_packed")}</div>}
-          {(team ?? []).filter((m) => !m.isSelf).length === 0 ? (
-            <div className="col gap-6">
-              <div className="tiny muted">No dedicated delivery staff registered. You can deliver this order yourself:</div>
-              <button
-                type="button"
-                className="btn btn-delivery btn-sm row gap-6 center"
-                disabled={busy}
-                onClick={() => assign(selfMember?.userId ?? "self", true)}
-              >
-                <span>🛵</span> {t("dlv_deliver_myself") || "Deliver Myself"}
-              </button>
-            </div>
-          ) : (
-            <div className="row wrap gap-6">
-              <button
-                type="button"
-                className="chip active"
-                style={{ background: "var(--delivery-100)", borderColor: "var(--delivery-500)", color: "var(--delivery-800)", fontWeight: 700 }}
-                disabled={busy}
-                onClick={() => assign(selfMember?.userId ?? "self", true)}
-              >
-                <span>🛵</span> {t("dlv_deliver_myself") || "Deliver Myself"}
-              </button>
-              {(team ?? []).filter((m) => !m.isSelf).map((m) => (
-                <button key={m.userId} type="button" className="chip" disabled={busy} onClick={() => assign(m.userId, false)}>
-                  {m.name}{!m.onDuty && <span className="muted"> · Off duty</span>}
-                </button>
-              ))}
-            </div>
+          {!team?.length && (
+            <div className="tiny muted">No eligible delivery riders are available.</div>
           )}
+          <div className="row wrap gap-6">
+            {selfMember && (
+              <button type="button" className="chip active" disabled={busy} onClick={() => assign(selfMember.userId, true)}>
+                {t("dlv_deliver_myself") || "Deliver Myself"}
+              </button>
+            )}
+            {(team ?? []).filter((member) => !member.isSelf).map((member) => (
+              <button key={member.userId} type="button" className="chip" disabled={busy} onClick={() => assign(member.userId)}>
+                {member.name}{!member.onDuty && <span className="muted"> · Off duty</span>}
+              </button>
+            ))}
+          </div>
           <button type="button" className="tiny muted" style={{ alignSelf: "flex-start" }} onClick={() => setPicking(false)}>Cancel</button>
         </div>
       )}

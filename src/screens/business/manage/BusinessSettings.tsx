@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { AppBar } from "@/components/common";
@@ -27,7 +28,7 @@ import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
 export default function BusinessSettings() {
   const { id = "" } = useParams();
   const nav = useNavigate();
-  const { showToast, setContext, user, refreshUser } = useApp();
+  const { showToast, setContext, signOut, user, refreshUser } = useApp();
   const { t, tf } = useI18n();
   // #5 — delete flow state. Typed confirmation, not a yes/no: this is the one
   // action on this screen that removes the shop from the app.
@@ -446,6 +447,7 @@ export default function BusinessSettings() {
         {/* Accepting appointments — the real "pause bookings" control (businesses.is_open_now).
             Mirrored on the manage dashboard front door for one-tap access; this is the
             fuller settings-page home for it, alongside the rest of the booking controls. */}
+        {hasSellerFeature(business, "bookings") && (
         <SettingsSection title={t(tradeCopy.appointmentsTitle)}>
           <SettingsToggleRow
             label={t(tradeCopy.acceptingTitle)}
@@ -455,6 +457,7 @@ export default function BusinessSettings() {
             onChange={toggleAccepting}
           />
         </SettingsSection>
+        )}
 
         <SettingsSection title={t(tradeCopy.radiusTitle)}>
           <SettingsRow
@@ -516,6 +519,7 @@ export default function BusinessSettings() {
             it doesn't do anything customer-facing yet — matching how
             ManageDashboard.tsx guards its own delivery tile behind the same
             flag rather than showing something that silently does nothing. */}
+        {hasSellerFeature(business, "delivery") && (
         <SettingsSection title={t("bset_home_delivery")}>
           <SettingsToggleRow
             label={t("bset_offer_delivery")}
@@ -547,8 +551,9 @@ export default function BusinessSettings() {
             </div>
           )}
         </SettingsSection>
+        )}
 
-        {/* Payment */}
+        {hasSellerFeature(business, "payments") && (
         <div>
           <div className="profile-eyebrow">{t("payment")}</div>
           <div className="card col gap-12" style={{ padding: 14 }}>
@@ -654,6 +659,8 @@ export default function BusinessSettings() {
           </div>
         </div>
 
+        )}
+
         {/* Contact & privacy — control what customers can see */}
         <SettingsSection title={t("bset_contact_privacy")}>
           <div style={{ padding: "13px 14px" }}>
@@ -677,11 +684,14 @@ export default function BusinessSettings() {
         </SettingsSection>
 
         <SettingsSection title={t("bset_account")}>
+          {hasSellerFeature(business, "team") && (
           <SettingsRow icon={<UserPlus size={18} />} label={t("bset_team_access")} hint={t("bset_team_access_hint")} onClick={() => nav("/account/business-access")} />
+          )}
           <SettingsRow icon={<BadgeCheck size={18} />} label={t("bset_verification")} hint={t("bset_verification_hint")} onClick={() => nav(`/business/${id}/manage/verify`)} />
         </SettingsSection>
 
-        <button className="btn btn-ghost btn-block" onClick={() => { setContext({ type: "customer", id: null, name: user.name || "Personal" }); nav("/home"); }}>
+        <button type="button" className="btn btn-outline btn-block" onClick={async () => { if (await signOut()) nav("/", { replace: true }); }}>{t("sign_out")}</button>
+        <button className="btn btn-ghost btn-block" onClick={() => { setContext({ type: "customer", id: null, name: user.name || "Personal" }); nav("/home", { replace: true }); }}>
           Exit business mode
         </button>
 
@@ -726,7 +736,7 @@ export default function BusinessSettings() {
                 showToast(t("bset_business_deleted"));
                 setContext({ type: "customer", id: null, name: user.name || "Personal" });
                 await refreshUser();
-                nav("/home");
+                nav("/home", { replace: true });
               } catch (e: any){
                 // Surfaces the server's own reason — e.g. "You have 3
                 // upcoming booking(s)" — which is actionable, unlike a

@@ -1,3 +1,4 @@
+import { hasSellerFeature, type SellerFeature } from "@/lib/sellerFeatures";
 import { useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { AppBar, VegDot, EmptyState, SafeImg } from "@/components/common";
@@ -40,6 +41,8 @@ export function CatalogManager({ kind }: { kind: Kind }) {
   // changes only after a manual refresh (CAT-7).
   const { data: entity, loading, refetch } = useQueryWithRealtime<{
     id?: string;
+    enabledFeatures?: SellerFeature[] | null;
+    featuresConfigured?: boolean;
     catalog: CatalogItem[];
     defaultSlotCapacity?: number;
     categoryId?: string;
@@ -75,6 +78,7 @@ export function CatalogManager({ kind }: { kind: Kind }) {
   if (loading) return <div className="screen"><AppBar title={kindTitle} /><ListSkeleton count={3} /></div>;
   if (!entity) return null;
   const catalog: CatalogItem[] = entity.catalog ?? [];
+  const inventoryOn = hasSellerFeature(entity, "inventory");
   const bizTheme = BUSINESS_PACKAGES[resolvePackage(entity)];
   const tradeCopy = resolveTradeCopy(entity);
   const countSubtitle =
@@ -159,7 +163,7 @@ export function CatalogManager({ kind }: { kind: Kind }) {
                 <span className="bold small">{inr(item.salePrice ?? item.price)}</span>
                 {item.salePrice && <span className="tiny muted" style={{ textDecoration: "line-through" }}>{inr(item.price)}</span>}
               </div>
-              {item.inventoryType === "FINITE" ? (
+              {inventoryOn && (item.inventoryType === "FINITE" ? (
                 <button
                   className="tiny semi"
                   style={{ color: (item.quantity ?? 0) > 0 ? "var(--green-500)" : "var(--red-600)", marginTop: 4 }}
@@ -175,7 +179,7 @@ export function CatalogManager({ kind }: { kind: Kind }) {
                 >
                   {item.stockStatus === "OUT_OF_STOCK" ? "○ Unavailable — tap to mark available" : "● Available"}
                 </button>
-              )}
+              ))}
             </div>
             <div className="col gap-8">
               <button className="icon-btn" style={{ width: 34, height: 34 }} onClick={() => setEditing(item)}><Pencil size={15} /></button>
@@ -187,6 +191,7 @@ export function CatalogManager({ kind }: { kind: Kind }) {
 
       {(creating || editing) && (
         <ItemEditor
+          inventoryOn={inventoryOn}
           kind={kind}
           targetId={id}
           item={editing}
@@ -246,11 +251,12 @@ export function CatalogManager({ kind }: { kind: Kind }) {
 }
 
 export function ItemEditor({
-  kind, targetId, item, businessDefaultCapacity, bizTheme, tradeCopy, onClose, onSaved,
+  kind, targetId, item, businessDefaultCapacity, bizTheme, tradeCopy, inventoryOn = true, onClose, onSaved,
 }: {
   kind: Kind;
   targetId: string;
   item: CatalogItem | null;
+  inventoryOn?: boolean;
   /** The business's fallback bookings-per-slot, shown in the placeholder so
    *  "blank" has a concrete meaning instead of a generic "business default".
    *  Undefined for providers — see the gating note below. */
@@ -404,7 +410,7 @@ export function ItemEditor({
         </div>
         {saleTooHigh && <div className="tiny" style={{ color: "var(--red-600)" }}>{t("cat_sale_too_high")}</div>}
 
-        {/* Inventory mode — countable stock vs an always-available service */}
+        {inventoryOn && (
         <div className="field">
           <label id="catalogmanager-availability-label">{t("cat_availability")}</label>
           <div className="row gap-8" role="radiogroup" aria-labelledby="catalogmanager-availability-label">
@@ -431,8 +437,9 @@ export function ItemEditor({
               : t(activeTradeCopy.availabilityInfiniteHelp)}
           </p>
         </div>
+        )}
 
-        {invType === "FINITE" && (
+        {inventoryOn && invType === "FINITE" && (
           <div className="field">
             <label htmlFor="catalogmanager-quantity-in-stock">{t("cat_quantity")}</label>
             <input id="catalogmanager-quantity-in-stock" className="input" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ""))} placeholder={t("cat_qty_placeholder")} />

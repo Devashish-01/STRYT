@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useApp } from "@/store";
 import { useI18n } from "@/lib/i18n";
 import { Loader, WifiOff } from "@/components/Icons";
@@ -8,6 +9,7 @@ export default function ProfileLoadError() {
   const { refreshUser, signOut } = useApp();
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
   async function retry() {
     setBusy(true);
     try { await refreshUser(); } finally { setBusy(false); }
@@ -22,7 +24,14 @@ export default function ProfileLoadError() {
         <button type="button" className="login-cta" disabled={busy} onClick={() => void retry()}>
           {busy ? <Loader className="spin" size={20} /> : t("ob_retry")}
         </button>
-        <button type="button" className="login-ghost" disabled={busy} onClick={signOut}>{t("sign_out")}</button>
+        <button type="button" className="login-ghost" disabled={busy} onClick={async () => {
+          setBusy(true);
+          try {
+            if (await signOut()) navigate("/", { replace: true });
+          } finally {
+            setBusy(false);
+          }
+        }}>{t("sign_out")}</button>
       </div>
     </main>
   );

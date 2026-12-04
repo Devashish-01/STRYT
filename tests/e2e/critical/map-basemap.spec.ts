@@ -5,6 +5,20 @@ import { test, expect } from "../fixtures/staging";
 // the build. Vector tiles are only ever fetched by that worker, so a tile download is proof the basemap is drawing.
 const VECTOR_TILE = /\.(pbf|mvt)(\?|$)/;
 
+test("Home location picker lets a guest set their location with a map pin", async ({ guest }) => {
+  await guest.goto("/home");
+  await guest.getByRole("button", { name: /^Set your area/ }).click();
+  const picker = guest.getByRole("dialog", { name: "Select Area" });
+  await expect(picker.getByRole("searchbox")).toBeVisible();
+  await picker.getByRole("button", { name: "Pick exact spot on map" }).click();
+  await expect(guest).toHaveURL(/\/map$/);
+  const confirm = guest.getByRole("button", { name: "Confirm this location" });
+  await expect(confirm).toBeVisible();
+  await confirm.click();
+  await expect(confirm).toHaveCount(0);
+  await expect(guest.getByText(/^Location set/)).toBeVisible();
+});
+
 test("map: the basemap's vector tiles load", async ({ guest }) => {
   const pageErrors: string[] = [];
   guest.on("pageerror", (e) => pageErrors.push(e.message));

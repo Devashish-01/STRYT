@@ -2,6 +2,24 @@ import { test, expect, uid, expectAfterReload } from "../fixtures/staging";
 import { pickDay } from "../fixtures/booking";
 import { BUSINESS, PROVIDER } from "../../../scripts/staging/personas.mjs";
 
+test("entering a seller console requires an explicit switch and Back stays in that hat", async ({ owner }) => {
+  const consolePath = `/business/${BUSINESS.id}/manage`;
+  await owner.goto("/home");
+  const locationPicker = owner.getByRole("button", { name: /^Set your area/ });
+  await expect(locationPicker).toBeVisible();
+
+  await owner.goto(consolePath);
+  const switcher = owner.getByRole("dialog", { name: /^Switch to / });
+  await expect(switcher).toBeVisible();
+  await switcher.getByRole("button", { name: "Switch", exact: true }).click();
+  await expect(switcher).toHaveCount(0);
+  await expect(owner).toHaveURL(new RegExp(`${consolePath}$`));
+
+  await owner.goBack({ waitUntil: "domcontentloaded" });
+  await expect(owner).toHaveURL(new RegExp(`${consolePath}$`));
+  await expect(locationPicker).toHaveCount(0);
+});
+
 // Flows 7.2 (catalog edit & delete), 7.3 (store hours update), and 7.7 (customer Q&A -> owner answer).
 test("seller console: Q&A customer question and owner verified answer flow", async ({ customer, owner }) => {
   const unique = uid();

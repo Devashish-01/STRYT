@@ -1,4 +1,5 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { configuredOperatingModel } from "@/lib/storefrontActions";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppBar } from "@/components/common";
 import { catalogService, businessService, uploadService } from "@/services";
@@ -12,14 +13,15 @@ import { DEFAULT_ONBOARD_DAYS_PATTERN, DEFAULT_START_TIME, DEFAULT_ONBOARD_END_T
 
 import { reverseGeocodeFull } from "@/lib/geocode";
 import { getBusinessTheme, BUSINESS_PACKAGES, type BusinessPackageKey } from "@/lib/businessPackages";
+import SellerFeaturePicker from "@/components/console/SellerFeaturePicker";
+import type { SellerFeature } from "@/lib/sellerFeatures";
 import { PackageConfirmCard } from "@/components/PackageConfirmCard";
-import { OnboardBookingsToggle } from "@/components/OnboardBookingsToggle";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { useI18n } from "@/lib/i18n";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 /** Keys, resolved in the header so the step name reads in the viewer's language. */
-const stepKeys = ["bon_step_basics", "bon_step_location", "bon_step_photos", "bon_step_contact"];
+const stepKeys = ["bon_step_basics", "bon_step_features", "bon_step_location", "bon_step_photos", "bon_step_contact"];
 
 /** Cap on a single shop photo. A modern phone camera writes 8–15 MB files and
  *  the upload used to fail with no message at all, so the owner just saw a
@@ -158,13 +160,15 @@ export default function BusinessOnboard() {
   // keep re-suggesting instead of sticking to a stale choice.
   const [packageOverride, setPackageOverride] = useState<BusinessPackageKey | null>(null);
   const effectivePackageKey = packageOverride ?? bizThemeKey;
-  // Bookings follows the resolved package until the owner says otherwise —
-  // same null-means-"still following the suggestion" pattern as
-  // packageOverride above. Hardcoding `false` here stored a Dining business as
-  // bookings-off while PackageConfirmCard on this very step advertised
-  // "Bookings on by default", and left its console without a reservations tab.
-  const [bookingsOverride, setBookingsOverride] = useState<boolean | null>(null);
-  const wantsBookings = bookingsOverride ?? BUSINESS_PACKAGES[effectivePackageKey].bookingsDefault;
+  const [featureSelection, setFeatureSelection] = useState<SellerFeature[] | null>(null);
+  const wantsCatalog = ["shop", "dining", "takeaway"].includes(effectivePackageKey);
+  const defaultFeatures: SellerFeature[] = [
+    ...(BUSINESS_PACKAGES[effectivePackageKey].bookingsDefault ? (["bookings"] as const) : []),
+    ...(wantsCatalog ? (["catalog"] as const) : []),
+  ];
+  const enabledFeatures = featureSelection ?? defaultFeatures;
+  const wantsBookings = enabledFeatures.includes("bookings");
+  const wantsPortfolio = enabledFeatures.includes("portfolio");
 
   // #3 — everything except the photos, which hold File objects that can't be
   // serialised (the restore banner says so rather than returning a form that
@@ -172,7 +176,7 @@ export default function BusinessOnboard() {
   const draftSnapshot = {
     step, name, cat, newCat, sub, description, broadcastRadius, address, city, pincode,
     hoursRaw, phone, whatsapp, whatsappSame, email, openDate, offer, lat, lng,
-    packageOverride, bookingsOverride,
+    packageOverride, featureSelection,
   };
   const { restored, acknowledge, discard: discardDraft, clear: clearDraft } = useFormDraft({
     // Namespaced per user for the same reason `ob_beat` had to be: a shared
@@ -181,7 +185,8 @@ export default function BusinessOnboard() {
     snapshot: draftSnapshot,
     isEmpty: (v) => !v.name?.trim() && !v.cat && !v.address?.trim() && !v.description?.trim() && !v.phone?.trim(),
     onRestore: (v) => {
-      setStep(typeof v.step === "number" ? Math.min(Math.max(v.step, 0), 3) : 0);
+      const legacyDraft = !Object.prototype.hasOwnProperty.call(v, "featureSelection");
+      setStep(typeof v.step === "number" ? Math.min(Math.max(legacyDraft && v.step > 0 ? 1 : v.step, 0), 4) : 0);
       setName(v.name ?? "");
       setCat(v.cat ?? null);
       setNewCat(v.newCat ?? "");
@@ -201,7 +206,7 @@ export default function BusinessOnboard() {
       setLat(v.lat ?? null);
       setLng(v.lng ?? null);
       setPackageOverride(v.packageOverride ?? null);
-      setBookingsOverride(v.bookingsOverride ?? null);
+      setFeatureSelection(Array.isArray(v.featureSelection) ? v.featureSelection : null);
       // A restored city/pincode is the owner's own typing, so the reverse
       // geocode must not treat it as free to overwrite (#9).
       if (v.city) cityTouched.current = true;
@@ -213,6 +218,7 @@ export default function BusinessOnboard() {
   const phoneDigits = phone.replace(/\D/g, "");
   const canNext = [
     name.trim().length > 1 && (!!cat || newCat.trim().length > 2),
+    true,
     // City is now required to leave the Location step. It drives discovery and
     // it's what an admin checks at review, so an empty or wrong one is worse
     // than an extra field to fill.
@@ -226,6 +232,7 @@ export default function BusinessOnboard() {
   // least guessable of these because the map already looks filled in.
   const blockedReason: string | null = canNext ? null : [
     name.trim().length > 1 ? "Pick a category, or propose one" : "Add your business name",
+    null,
     lat === null || lng === null
       ? "Drop a pin on the map so customers can find your shop"
       : address.trim().length <= 4
@@ -296,10 +303,13 @@ export default function BusinessOnboard() {
           openingDate: openDate || undefined,
           offerText: offer || undefined,
           bookingsEnabled: wantsBookings,
+          enabledFeatures,
+          featuresConfigured: true,
+          operatingModel: configuredOperatingModel(effectivePackageKey, enabledFeatures.includes("catalog")),
           hours: hoursValue,
           isOpenNow: openNow,
           coverImage: uploadedUrls[0] || undefined,
-          gallery: uploadedUrls.length > 0 ? uploadedUrls : undefined,
+          gallery: wantsPortfolio ? uploadedUrls : undefined,
           broadcastRadius,
           lat: lat!,
           lng: lng!,
@@ -367,7 +377,7 @@ export default function BusinessOnboard() {
         </div>
         <div className="page-pad col gap-10">
           <button className="btn btn-primary btn-block" onClick={() => nav("/manage")}>{t("bon_manage_businesses")}</button>
-          <button className="btn btn-ghost btn-block" onClick={() => nav("/home")}>{t("bon_back_home")}</button>
+          <button className="btn btn-ghost btn-block" onClick={() => nav("/home", { replace: true })}>{t("bon_back_home")}</button>
         </div>
       </div>
     );
@@ -399,7 +409,7 @@ export default function BusinessOnboard() {
           >
             Go to dashboard
           </button>
-          <button className="btn btn-ghost btn-block" onClick={() => nav("/home")}>{t("bon_back_home")}</button>
+          <button className="btn btn-ghost btn-block" onClick={() => nav("/home", { replace: true })}>{t("bon_back_home")}</button>
         </div>
       </div>
     );
@@ -407,7 +417,7 @@ export default function BusinessOnboard() {
 
   return (
     <div className="screen">
-      <AppBar title={t("bon_title")} subtitle={tf("bon_step_of", { n: step + 1, name: t(stepKeys[step]) })} onBack={() => (step === 0 ? nav(-1) : setStep(step - 1))} />
+      <AppBar title={t("bon_title")} subtitle={tf("bon_step_of", { n: step + 1, total: stepKeys.length, name: t(stepKeys[step]) })} onBack={() => (step === 0 ? nav(-1) : setStep(step - 1))} />
 
       {/* Progress */}
       <div
@@ -417,7 +427,7 @@ export default function BusinessOnboard() {
         aria-valuenow={step + 1}
         aria-valuemin={1}
         aria-valuemax={stepKeys.length}
-        aria-valuetext={tf("bon_step_of", { n: step + 1, name: t(stepKeys[step]) })}
+        aria-valuetext={tf("bon_step_of", { n: step + 1, total: stepKeys.length, name: t(stepKeys[step]) })}
       >
         {stepKeys.map((_, i) => (
           <div key={i} style={{ flex: 1, height: 5, borderRadius: 4, background: i <= step ? "var(--brand-600)" : "var(--ink-200)" }} />
@@ -455,7 +465,7 @@ export default function BusinessOnboard() {
             setStep(0); setName(""); setCat(null); setNewCat(""); setSub([]); setDescription("");
             setAddress(""); setCity(""); setPincode(""); setPhone(""); setWhatsapp(""); setEmail("");
             setOpenDate(""); setOffer(""); setLat(null); setLng(null);
-            setPackageOverride(null); setBookingsOverride(null);
+            setPackageOverride(null); setFeatureSelection(null);
             cityTouched.current = false; pincodeTouched.current = false;
           }}
           title="Discard saved draft?"
@@ -563,6 +573,13 @@ export default function BusinessOnboard() {
 
         {step === 1 && (
           <>
+            <PackageConfirmCard suggested={bizThemeKey} selected={effectivePackageKey} onChange={setPackageOverride} accentColor="var(--brand-600)" />
+            <SellerFeaturePicker kind="business" value={enabledFeatures} onChange={setFeatureSelection} />
+          </>
+        )}
+
+        {step === 2 && (
+          <>
             <LocationPicker
               lat={lat}
               lng={lng}
@@ -599,7 +616,7 @@ export default function BusinessOnboard() {
           </>
         )}
 
-        {step === 2 && (
+        {step === 3 && (
           <>
             <div className="field">
               <label>{t("bon_add_photos")}</label>
@@ -682,7 +699,7 @@ export default function BusinessOnboard() {
           </>
         )}
 
-        {step === 3 && (
+        {step === 4 && (
           <>
             <div className="field">
               <label>{t("bon_contact_number")}</label>
@@ -767,11 +784,6 @@ export default function BusinessOnboard() {
                 />
               </div>
             </div>
-            <OnboardBookingsToggle
-              on={wantsBookings}
-              onChange={setBookingsOverride}
-              accentColor="var(--brand-600)"
-            />
             {/* #11 — shown whether or not bookings are on. Opening hours are
                 what a customer checks before walking over; hiding the editor
                 behind the bookings toggle filed every non-booking shop with
@@ -792,19 +804,6 @@ export default function BusinessOnboard() {
               </div>
             </div>
 
-            {/* The suggested package becomes a real, visible choice right
-                before submit — not silently applied.
-                #16 — this used to be hidden entirely when the detected package
-                was "generic", which is exactly backwards: an owner whose
-                category matched nothing was the ONE person who couldn't pick a
-                page type, and got stuck with the generic console forever. The
-                card is always shown; only its wording changes. */}
-            <PackageConfirmCard
-              suggested={bizThemeKey}
-              selected={effectivePackageKey}
-              onChange={setPackageOverride}
-              accentColor="var(--brand-600)"
-            />
           </>
         )}
 
@@ -817,9 +816,9 @@ export default function BusinessOnboard() {
         <button
           className="btn btn-primary btn-block"
           disabled={!canNext || submitting}
-          onClick={() => (step < 3 ? setStep(step + 1) : submit())}
+          onClick={() => (step < 4 ? setStep(step + 1) : submit())}
         >
-          {step < 3 ? "Continue" : submitting ? "Submitting…" : createdId ? "Retry" : "Submit for review"}
+          {step < 4 ? "Continue" : submitting ? "Submitting…" : createdId ? "Retry" : "Submit for review"}
         </button>
       </div>
     </div>

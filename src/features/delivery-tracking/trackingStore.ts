@@ -64,6 +64,12 @@ export function lastKnownFix(maxAgeMs = 60_000): { lat: number; lng: number; hea
 /** Set by the runner so a banner anywhere can ask it to try again (re-prompt for location). */
 export const trackingControl: { retry: () => void } = { retry: () => {} };
 
+export function clearDeliveryTracking(): void {
+  lastFix = null;
+  trackingControl.retry = () => {};
+  setTrackingState({ status: "idle", lastFixAt: null, consoleOpen: false });
+}
+
 /** Test helper. */
 export function resetTrackingForTests(): void {
   state = { status: "idle", lastFixAt: null, consoleOpen: false };

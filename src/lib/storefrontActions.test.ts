@@ -67,3 +67,23 @@ describe("Dynamic Storefront Action Engine", () => {
     expect(res.canBookSlot).toBe(false);
   });
 });
+
+describe("configured shop features", () => {
+  it("removes pickup, delivery, bookings, and queue even when old flags are enabled", () => {
+    const listing = {
+      id: "shop-1", packageKey: "shop", featuresConfigured: true, enabledFeatures: [],
+      bookingsEnabled: true, deliveryEnabled: true,
+      fulfillmentCapabilities: { delivery: true, pickup: true, queue: true },
+    } as unknown as Business;
+    const actions = resolveStorefrontActions(listing, (key) => key);
+    expect(actions).toMatchObject({ canPickup: false, canDeliver: false, canBookSlot: false, canJoinQueue: false });
+  });
+
+  it("allows selected bookings and pickup for a configured shop", () => {
+    const listing = {
+      id: "shop-2", packageKey: "shop", featuresConfigured: true, enabledFeatures: ["bookings", "catalog"],
+    } as unknown as Business;
+    const actions = resolveStorefrontActions(listing, (key) => key);
+    expect(actions).toMatchObject({ canPickup: true, canDeliver: false, canBookSlot: true, canJoinQueue: false });
+  });
+});

@@ -44,7 +44,7 @@ const PROVIDER_COLUMNS = new Set([
   "ratingAvg","ratingCount","jobsDone","responseTime","isNew","skills","phone",
   "verificationStatus","verificationDocumentUrl","paymentTiming","depositPercent",
   "email","upiId","upiQrUrl","showPhonePublicly","showEmailPublicly","locationPublic",
-  "isOpenNow","isAvailableNow","availableUntil","packageKey","bookingsEnabled",
+  "isOpenNow","isAvailableNow","availableUntil","packageKey","bookingsEnabled","enabledFeatures","featuresConfigured",
 ]);
 
 function pickColumns<T extends Record<string, unknown>>(obj: T, allowed: Set<string>) {
@@ -85,7 +85,11 @@ export interface EarningEntry {
 const inFlightProviderGet = new Map<string, Promise<Provider | undefined>>();
 
 /** Drop coalesced in-flight GETs after a mutation so refetch can't reuse pre-write data. */
-export function bustProviderGetCache(id: string) {
+export function bustProviderGetCache(id?: string) {
+  if (id === undefined) {
+    inFlightProviderGet.clear();
+    return;
+  }
   for (const key of [...inFlightProviderGet.keys()]) {
     if (key.startsWith(`${id}:`)) inFlightProviderGet.delete(key);
   }
@@ -111,7 +115,9 @@ export const providerService = {
     const key = `${id}:${lat ?? ""}:${lng ?? ""}`;
     const inFlight = inFlightProviderGet.get(key);
     if (inFlight) return inFlight;
-    const promise = providerService._getUncoalesced(id, lat, lng).finally(() => inFlightProviderGet.delete(key));
+    const promise = providerService._getUncoalesced(id, lat, lng).finally(() => {
+      if (inFlightProviderGet.get(key) === promise) inFlightProviderGet.delete(key);
+    });
     inFlightProviderGet.set(key, promise);
     return promise;
   },

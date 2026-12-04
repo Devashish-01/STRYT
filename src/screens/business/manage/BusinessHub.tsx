@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { useNavigate, useParams } from "react-router-dom";
 import { AppBar } from "@/components/common";
 import { inr } from "@/lib/format";
@@ -73,9 +74,13 @@ export default function BusinessHub() {
   // mirroring the RLS/RequireScope boundaries exactly so the UI never offers
   // a link the server would reject.
   const communication: HubLink[] = [
-    ...(hasScope("leads") ? [
+    ...(hasScope("leads") && hasSellerFeature(business, "leads") ? [
       { icon: <Inbox size={19} color="var(--blue-500)" />, title: "Customer reachouts", text: "Calls, directions and lead activity", onClick: () => nav(`${base}/inbox`) },
+    ] : []),
+    ...(hasScope("leads") ? [
       { icon: <MessageSquareText size={19} color="var(--brand-600)" />, title: "Messages", text: "Business-scoped customer chats", onClick: () => nav(`/chats?scope=BUSINESS&id=${id}`) },
+    ] : []),
+    ...(hasScope("leads") && hasSellerFeature(business, "qna") ? [
       { icon: <HelpCircle size={19} color="var(--blue-500)" />, title: "Questions & answers", text: "Answer storefront questions", badge: unanswered, onClick: () => nav(`${base}/qna`) },
     ] : []),
     ...(isOwner ? [
@@ -83,7 +88,7 @@ export default function BusinessHub() {
     ] : []),
   ];
   const operations: HubLink[] = [
-    ...(DELIVERY_AGENT_ENABLED && hasScope("appointments") ? [
+    ...(hasSellerFeature(business, "delivery") && hasScope("appointments") ? [
       { icon: <Package size={19} color="var(--delivery-600)" />, title: "Live deliveries", text: "Track agents and orders in progress", onClick: () => nav(`${base}/deliveries`) },
     ] : []),
     ...(DELIVERY_AGENT_ENABLED && hasActiveDeliveries ? [
@@ -93,15 +98,15 @@ export default function BusinessHub() {
     // queues once (a queue_settings row exists) — this is the discovery path
     // for a business that hasn't yet, so the feature isn't hidden behind its
     // own precondition. Disappears the moment they've saved queue settings once.
-    ...(isOwner && !queue?.hasEverUsedQueue ? [
+    ...(isOwner && hasSellerFeature(business, "queue") && !queue?.hasEverUsedQueue ? [
       { icon: <Users size={19} color="var(--brand-600)" />, title: "Set up walk-in queue", text: "Let customers join a line without an appointment", onClick: () => nav(`${base}/queue`) },
     ] : []),
   ];
   const grow: HubLink[] = [
-    ...(hasScope("leads") ? [
+    ...(hasScope("leads") && hasSellerFeature(business, "leads") ? [
       { icon: <Search size={19} color="var(--orange-500)" />, title: "Find requests", text: t(tradeCopy.hubRequestsHint), onClick: () => nav(`${base}/requests`) },
     ] : []),
-    ...(isOwner ? [
+    ...(isOwner && hasSellerFeature(business, "posts") ? [
       { icon: <Megaphone size={19} color="var(--brand-600)" />, title: "My Community", text: "Post updates and manage your activity", onClick: () => nav(`${base}/community`) },
     ] : []),
   ];
@@ -110,7 +115,7 @@ export default function BusinessHub() {
       <AppBar title="Business" subtitle="Money, customers, and growth" />
       <div className="screen-scroll">
         <div className="page-pad col gap-18">
-          {isOwner && (
+          {isOwner && hasSellerFeature(business, "payments") && (
             <section>
               <div className="small semi muted" style={{ marginBottom: 8 }}>Money</div>
               <div className="card" style={{ padding: 16 }}>
@@ -127,7 +132,7 @@ export default function BusinessHub() {
             type="button"
             className="btn btn-block row center gap-8"
             style={{ color: "var(--red-600)", background: "var(--red-50)", border: "1px solid var(--red-100)" }}
-            onClick={async () => { if (await signOut()) nav("/"); }}
+            onClick={async () => { if (await signOut()) nav("/", { replace: true }); }}
           >
             <LogOut size={18} /> Log out
           </button>

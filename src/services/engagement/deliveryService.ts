@@ -1,5 +1,4 @@
 import { getSupabase, currentUserId } from "@/lib/supabaseClient";
-import { businessAccessService } from "@/services/marketplace/businessAccessService";
 import { aliasName } from "@/lib/publicName";
 // Delivery lifecycle events (assigned, picked up, en route, arrived, delivered, failed, packed, cash) are emitted by
 // triggers in 20261009_analytics_v1.sql. Only a rider's decline — which leaves no clean row change — is sent from here.
@@ -699,38 +698,17 @@ export const deliveryService = {
 
   // ── Owner side ────────────────────────────────────────────────────────────
 
-  /** The business's ACTIVE team members — any grantee may be assigned a delivery. */
+  /** Riders eligible for new assignments, with the owner included for self-delivery. */
   async deliveryTeam(businessId: string): Promise<DeliveryTeamMember[]> {
-    const sessions = await businessAccessService.ownerSessions(businessId);
-    const members: { userId: string; name: string; avatar?: string; isSelf?: boolean }[] = sessions
-      .filter((s) => s.status === "ACTIVE" && s.granteeUserId)
-      .map((s) => ({ userId: s.granteeUserId as string, name: s.granteeName, avatar: s.granteeAvatar }));
-
-    // A one-person shop delivers its own orders. assign_delivery already accepts the owner as the agent
-    // (has_business_access includes the owner); the list just never offered them.
-    try {
-      const me = await currentUserId();
-      const { data: biz } = await getSupabase().from("businesses").select("owner_user_id").eq("id", businessId).maybeSingle();
-      if (me && biz?.owner_user_id === me && !members.some((m) => m.userId === me)) {
-        members.unshift({ userId: me, name: "Me", isSelf: true });
-      }
-    } catch { /* offer the team as before */ }
-    if (members.length === 0) return [];
-
-    // Duty is informational only here (no auto-dispatch to gate) — best-effort,
-    // defaults every member to on-duty if the lookup fails rather than hiding
-    // the assign option behind a transient error.
-    const sb = getSupabase();
-    try {
-      const { data } = await (sb as any)
-        .from("delivery_agent_duty")
-        .select("user_id, on_duty")
-        .in("user_id", members.map((m) => m.userId));
-      const duty = new Map<string, boolean>((data ?? []).map((r: any) => [r.user_id, r.on_duty !== false]));
-      return members.map((m) => ({ ...m, onDuty: duty.get(m.userId) ?? true }));
-    } catch {
-      return members.map((m) => ({ ...m, onDuty: true }));
-    }
+    const { data, error } = await getSupabase().rpc("business_delivery_team", { p_business_id: businessId });
+    if (error) throw toApiError(error);
+    return (data ?? []).map((row) => ({
+      userId: row.user_id,
+      name: row.name,
+      avatar: row.avatar ?? undefined,
+      isSelf: row.is_self,
+      onDuty: row.on_duty,
+    }));
   },
 
   /** Rider turns down a single (non-run) assignment that hasn't started; the order returns to the dispatch list.

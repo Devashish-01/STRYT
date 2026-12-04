@@ -43,7 +43,7 @@ export default function PinGateSheet() {
       entityPasswordService.markSessionUnlocked(ctx.id);
     }
     const dest = confirmPendingSwitch();
-    if (dest) nav(dest);
+    if (dest) nav(dest, { replace: true });
   }
 
   if (recovering) {

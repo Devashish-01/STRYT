@@ -8,8 +8,8 @@
  */
 
 import type { Business } from "@/types/marketplace";
-import { resolvePackage, BUSINESS_PACKAGES } from "@/lib/businessPackages";
-import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
+import { resolvePackage, BUSINESS_PACKAGES, type BusinessPackageKey } from "@/lib/businessPackages";
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 
 export type StorefrontFulfillmentKind =
   | "RETAIL_COMMERCE"
@@ -35,6 +35,21 @@ export interface ResolvedStorefrontActions {
   ctaIcon: "cart" | "clock" | "package";
 }
 
+export function configuredOperatingModel(
+  key: BusinessPackageKey,
+  hasCatalog: boolean,
+): StorefrontFulfillmentKind {
+  switch (key) {
+    case "shop": return "RETAIL_COMMERCE";
+    case "takeaway": case "dining": return "FOOD_DINING_TAKEAWAY";
+    case "salon": case "fitness": return "SERVICE_APPOINTMENT";
+    case "homeservice": return "FIELD_SERVICE_DISPATCH";
+    case "learning": return "BATCH_OR_SESSION";
+    case "professional": return "PROFESSIONAL_QUOTE";
+    default: return hasCatalog ? "RETAIL_COMMERCE" : "SERVICE_APPOINTMENT";
+  }
+}
+
 export function resolveStorefrontActions(
   b: Business,
   t: (key: string) => string
@@ -42,33 +57,14 @@ export function resolveStorefrontActions(
   const pkgKey = resolvePackage(b);
   const pkg = BUSINESS_PACKAGES[pkgKey];
 
-  // 1. Determine operating model
-  let model: StorefrontFulfillmentKind = b.operatingModel || "RETAIL_COMMERCE";
-
-  if (!b.operatingModel) {
-    if (pkgKey === "shop") {
-      model = "RETAIL_COMMERCE";
-    } else if (pkgKey === "takeaway" || pkgKey === "dining") {
-      model = "FOOD_DINING_TAKEAWAY";
-    } else if (pkgKey === "salon" || pkgKey === "fitness") {
-      model = "SERVICE_APPOINTMENT";
-    } else if (pkgKey === "homeservice") {
-      model = "FIELD_SERVICE_DISPATCH";
-    } else if (pkgKey === "learning") {
-      model = "BATCH_OR_SESSION";
-    } else if (pkgKey === "professional") {
-      model = "PROFESSIONAL_QUOTE";
-    } else {
-      model = (b.catalog && b.catalog.length > 0 && !pkg.bookingsDefault) ? "RETAIL_COMMERCE" : "SERVICE_APPOINTMENT";
-    }
-  }
+  const model = b.operatingModel ?? configuredOperatingModel(pkgKey, Boolean(b.catalog?.length && !pkg.bookingsDefault));
 
   const isCommerce = model === "RETAIL_COMMERCE" || model === "FOOD_DINING_TAKEAWAY" || model === "RETAIL_SHOWROOM";
 
-  const canDeliver = DELIVERY_AGENT_ENABLED && (b.deliveryEnabled === true || Boolean(b.fulfillmentCapabilities?.delivery));
-  const canPickup = b.fulfillmentCapabilities?.pickup !== false;
-  const canBookSlot = !isCommerce && (b.bookingsEnabled ?? pkg.bookingsDefault);
-  const canJoinQueue = b.fulfillmentCapabilities?.queue !== false;
+  const canDeliver = hasSellerFeature(b, "delivery", b.deliveryEnabled === true || Boolean(b.fulfillmentCapabilities?.delivery));
+  const canPickup = hasSellerFeature(b, "catalog", b.fulfillmentCapabilities?.pickup !== false) && b.fulfillmentCapabilities?.pickup !== false;
+  const canBookSlot = hasSellerFeature(b, "bookings", !isCommerce && (b.bookingsEnabled ?? pkg.bookingsDefault));
+  const canJoinQueue = hasSellerFeature(b, "queue", b.fulfillmentCapabilities?.queue !== false);
 
   let primaryCtaLabel = pkg.primaryCtaLabel;
   let closedLabel = pkg.bookingClosedLabel;

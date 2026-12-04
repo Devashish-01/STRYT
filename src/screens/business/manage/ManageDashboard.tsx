@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { uploadService } from "@/services/core/uploadService";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -44,7 +45,6 @@ export default function ManageDashboard() {
   // visible to EVERY grantee unless explicitly gated on hasScope()/isOwner.
   const access = useBusinessAccess();
   const { isOwner, hasScope, consoleMode, scopeLabel } = access;
-  const tools = resolveBusinessToolVisibility(access, DELIVERY_AGENT_ENABLED);
   const base = `/business/${id}/manage`;
   const [share, setShare] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -54,6 +54,7 @@ export default function ManageDashboard() {
 
   const work = useBusinessConsoleData();
   const { shop: { data: business, loading: businessLoading }, status } = work;
+  const tools = resolveBusinessToolVisibility(access, DELIVERY_AGENT_ENABLED, business);
   const { data: queue, loading: queueLoading, error: queueError, refetch: refetchQueue } = work.queue;
   const { data: appointments, loading: appointmentsLoading, error: appointmentsError, refetch: refetchAppointments } = work.appointments;
   const deliveryOrderIds = (appointments ?? [])
@@ -305,7 +306,7 @@ export default function ManageDashboard() {
         id={id}
         business={business}
         isOwner={isOwner}
-        canOpenMessages={tools.leads}
+        canOpenMessages={tools.messages}
         consoleMode={consoleMode}
         ambient={ambient}
         subtitle={headerSubtitle}
@@ -324,7 +325,7 @@ export default function ManageDashboard() {
 
         {business && (
           <section className="page-pad">
-            <ConsoleStatusStrip available={status.available} booking={status.booking}
+            <ConsoleStatusStrip available={status.available} booking={status.booking} showBookings={hasSellerFeature(business, "bookings")}
               availabilityKey={status.available ? "bhome_open_now" : "bhome_closed_now"}
               editPath={isOwner ? base : undefined} />
           </section>

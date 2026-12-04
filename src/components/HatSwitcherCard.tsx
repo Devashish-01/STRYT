@@ -97,17 +97,17 @@ export default function HatSwitcherCard({ showManageLink = true }: { showManageL
                       { type: "business", id: manageBizId ?? null, name: myBiz?.name ?? "My Business" },
                       dest
                     );
-                    if (ready) nav(dest);
+                    if (ready) nav(dest, { replace: true });
                   } else if (r === "provider") {
                     const dest = ownedProviderId ? `/provider/${ownedProviderId}/manage` : "/manage";
                     const ready = attemptSwitchContext(
                       { type: "provider", id: ownedProviderId ?? null, name: myProv?.displayName ?? "My Provider Profile" },
                       dest
                     );
-                    if (ready) nav(dest);
+                    if (ready) nav(dest, { replace: true });
                   } else {
                     attemptSwitchContext({ type: "customer", id: null, name: user.name || "Personal" }, "/home");
-                    nav("/home");
+                    nav("/home", { replace: true });
                   }
                 }}
                 className={`pf-role${active ? " active" : ""}`}

@@ -56,7 +56,7 @@ export function PartSwitchSheet({ part, to, options, onClose }: {
     onClose();
     if (!ready) return; // the password sheet takes over and finishes the navigation
     showToast(tf("part_switched_toast", { name: targetLabel }));
-    nav(to, options);
+    nav(to, { ...options, replace: true });
   }
 
   return (

@@ -2344,7 +2344,8 @@ const strings: Record<string, string> = {
   bon_step_location: "ठिकाण",
   bon_step_photos: "फोटो",
   bon_step_contact: "संपर्क",
-  bon_step_of: "टप्पा {n} / ४ • {name}",
+  bon_step_features: "सुविधा",
+  bon_step_of: "टप्पा {n} / {total} • {name}",
 
   // Business appointments
   bapt_slot_taken: "यादरम्यान ही वेळ दुसऱ्या ग्राहकाने बुक केली. कृपया नकार द्या किंवा वेळ बदला.",

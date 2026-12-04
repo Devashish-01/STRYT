@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -79,6 +80,7 @@ export default function ProviderProfileHub({ preview = false }: { preview?: bool
 
       <ProviderCreateSheet
         isOpen={createOpen}
+        seller={provider}
         onClose={() => setSheet(null)}
         providerId={id}
         providerName={provider?.displayName ?? t("local_provider_fallback")}
@@ -94,16 +96,20 @@ export default function ProviderProfileHub({ preview = false }: { preview?: bool
               hint={t("pphub_hours_hint")}
               onClick={() => openSetting(`${base}/availability`)}
             />
+            {hasSellerFeature(provider, "catalog") && (
             <SettingsRow
               icon={<FileText size={19} />}
               label={t("pphub_services")}
               onClick={() => openSetting(`${base}/catalog`)}
             />
+            )}
+            {hasSellerFeature(provider, "inventory") && (
             <SettingsRow
               icon={<AlertTriangle size={19} />}
               label={t("pphub_inventory")}
               onClick={() => openSetting(`${base}/inventory`)}
             />
+            )}
             <SettingsRow
               icon={<Star size={19} />}
               label={t("provider_customer_reviews")}
@@ -118,12 +124,15 @@ export default function ProviderProfileHub({ preview = false }: { preview?: bool
           </SettingsSection>
 
           <SettingsSection title={t("bset_account")}>
+            <SettingsRow icon={<Settings size={19} />} label={t("bdial_features")} onClick={() => openSetting(`${base}/features`)} />
+            {hasSellerFeature(provider, "payments") && (
             <SettingsRow
               icon={<Wallet size={19} />}
               label={t("pmon_title")}
               hint={t("pphub_money_hint")}
               onClick={() => openSetting(`${base}/money`)}
             />
+            )}
             <SettingsRow
               icon={<Settings size={19} />}
               label={t("pset_title")}
@@ -142,7 +151,7 @@ export default function ProviderProfileHub({ preview = false }: { preview?: bool
             className="btn btn-outline"
             style={{ color: "var(--red-600)" }}
             onClick={async () => {
-              if (await signOut()) openSetting("/");
+              if (await signOut()) navigate("/", { replace: true });
             }}
           >
             <LogOut size={18} aria-hidden="true" />

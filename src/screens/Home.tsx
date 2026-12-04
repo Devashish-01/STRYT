@@ -16,6 +16,7 @@ import { buildParentMap, rankByInterests } from "@/lib/interestRank";
 import { getRecentlyViewed } from "@/lib/recentlyViewed";
 import { mostUrgentPledge, needsDeposit } from "@/lib/bulkFeed";
 import LocationPickerSheet from "@/components/LocationPickerSheet";
+import { getLocationPrecisionState, type PrecisionState } from "@/lib/mapLocate";
 import BrandHome from "@/components/BrandHome";
 import BrandLockup from "@/components/BrandLockup";
 import MyPeopleToggle from "@/features/live-share/MyPeopleToggle";
@@ -365,6 +366,14 @@ export default function Home() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [scanner, setScanner] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
+  const [locationPrecision, setLocationPrecision] = useState<PrecisionState>();
+  useEffect(() => {
+    let active = true;
+    const refresh = () => { void getLocationPrecisionState().then((value) => { if (active) setLocationPrecision(value); }); };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => { active = false; window.removeEventListener("focus", refresh); };
+  }, [locationOpen, user.lat, user.lng]);
   const [payingQueueToken, setPayingQueueToken] = useState<MyQueueEntry | null>(null);
   const [recentlyViewed] = useState(getRecentlyViewed);
 
@@ -607,13 +616,15 @@ export default function Home() {
             </div>
           </div>
 
-          <button className="col" style={{ alignItems: "flex-start", gap: 3, background: "none", border: "none", color: "var(--white)", textAlign: "left", cursor: "pointer", padding: 0 }} onClick={() => setLocationOpen(true)}>
+          <button type="button" aria-label={`${t("set_your_area")} · ${area}`} aria-expanded={locationOpen}
+            className="col" style={{ alignItems: "flex-start", gap: 3, background: "none", border: "none", color: "var(--white)", textAlign: "left", cursor: "pointer", padding: 0 }} onClick={() => setLocationOpen(true)}>
             <span className="tiny" style={{ color: "var(--white)", opacity: 0.9, letterSpacing: 0.4, fontWeight: 600 }}>
               {theme.greeting}{firstName ? `, ${firstName}` : ""}
             </span>
             <span className="row gap-6 center-v bold" style={{ fontSize: 16, color: "var(--white)", background: "rgba(255, 255, 255, 0.16)", backdropFilter: "blur(8px)", padding: "4px 12px", borderRadius: 20, border: "1px solid rgba(255, 255, 255, 0.2)", marginTop: 2 }}>
               <span>📍 {area}</span> <ChevronDown size={15} style={{ opacity: 0.9 }} />
             </span>
+            {locationPrecision === "coarse" && <span className="tiny">{t("map_precise_sheet_title")}</span>}
             {/* #8 — skipping location during onboarding leaves the feed
                 unranked. That's a fine choice to make, but it was made
                 invisible: nothing distinguished "nothing nearby" from "we
@@ -1089,7 +1100,12 @@ export default function Home() {
           <QrScannerSheet onClose={() => setScanner(false)} />
         </Suspense>
       )}
-      {locationOpen && <LocationPickerSheet onClose={() => setLocationOpen(false)} />}
+      {locationOpen && (
+        <LocationPickerSheet
+          onClose={() => setLocationOpen(false)}
+          onPickOnMap={() => nav("/map", { state: { pickLocation: true } })}
+        />
+      )}
       {payingQueueToken && (
         <QueuePaymentSheet
           tokenId={payingQueueToken.tokenId}

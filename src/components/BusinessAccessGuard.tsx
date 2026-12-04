@@ -119,8 +119,10 @@ function BusinessPermissions() {
 
   const { t } = useI18n();
   const value = useMemo((): BusinessAccessValue => {
-    if (isOwner) return FULL_ACCESS;
-    const hasScope = (s: Scope) => scope.accessLevel === "FULL" || scope.scopes.includes(s);
+    if (isOwner) {
+      return { ...FULL_ACCESS, hasActiveDeliveries: hasActiveDeliveries === true, checkingDeliveries: DELIVERY_AGENT_ENABLED && hasActiveDeliveries === null };
+    }
+    const hasScope = (s: Scope) => scope.scopes.includes(s) || (s !== "delivery" && scope.accessLevel === "FULL");
     return {
       isOwner: false,
       accessLevel: scope.accessLevel,

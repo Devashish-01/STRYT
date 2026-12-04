@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { useId, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, BadgeCheck, Clock, Heart, MapPin, Phone } from "@/components/Icons";
@@ -222,7 +223,7 @@ export function ProviderCardSmall({ p, style, entranceClass = "fade-up" }: { p: 
         <div className="tiny muted ellipsis" style={{ maxWidth: "100%", fontSize: 11 }}>{p.categoryName}</div>
         <Rating value={p.ratingAvg} size={11} />
         <div className="row gap-4 center-v" style={{ marginTop: 1 }}>
-          <span className="tiny tabular-nums" style={{ color: "var(--green-700)", fontWeight: 700 }}>from {inr(p.startingPrice)}</span>
+          {hasSellerFeature(p, "catalog") && <span className="tiny tabular-nums" style={{ color: "var(--green-700)", fontWeight: 700 }}>from {inr(p.startingPrice)}</span>}
           <span className={`badge ${evalRes.isOpenNow ? "badge-green" : "badge-gray"}`} style={{ fontSize: 11, padding: "2px 6px" }}>
             {evalRes.isOpenNow ? "Available" : "Offline"}
           </span>

@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeftRight, BadgeCheck, Globe, LogOut, Plus, Settings, Star, Users, Wallet } from "@/components/Icons";
@@ -62,6 +63,7 @@ export default function BusinessProfileHub({ preview = false }: { preview?: bool
       />
       <BusinessCreateSheet
         isOpen={createOpen}
+        seller={business}
         onClose={() => setSheet(null)}
         businessId={id}
         businessName={business?.name ?? t("nav_business")}
@@ -70,12 +72,14 @@ export default function BusinessProfileHub({ preview = false }: { preview?: bool
       <AccessibleSheet isOpen={settingsOpen} onClose={() => setSheet(null)} title={settingsLabel}>
         <div className="col gap-16">
           <SettingsSection title={t("business_profile_identity")}>
+            {hasSellerFeature(business, "posts") && (
             <SettingsRow
               icon={<Globe size={19} />}
               label={t("bset_service_radius")}
               hint={t("bset_service_radius_hint")}
               onClick={() => openSetting(`${base}/broadcast`)}
             />
+            )}
             <SettingsRow
               icon={<Star size={19} />}
               label={t("bset_customer_reviews")}
@@ -91,17 +95,21 @@ export default function BusinessProfileHub({ preview = false }: { preview?: bool
             />
           </SettingsSection>
           <SettingsSection title={t("bset_account")}>
+            {hasSellerFeature(business, "team") && (
             <SettingsRow
               icon={<Users size={19} />}
               label={t("bset_team_access")}
               hint={t("bset_team_access_hint")}
               onClick={() => openSetting("/account/business-access")}
             />
+            )}
+            {hasSellerFeature(business, "payments") && (
             <SettingsRow
               icon={<Wallet size={19} />}
               label={t("bdial_payments")}
               onClick={() => openSetting(`${base}/payments`)}
             />
+            )}
             <SettingsRow
               icon={<Settings size={19} />}
               label={t("bset_business_settings")}
@@ -118,7 +126,7 @@ export default function BusinessProfileHub({ preview = false }: { preview?: bool
             className="btn btn-outline"
             style={{ color: "var(--red-600)" }}
             onClick={async () => {
-              if (await signOut()) openSetting("/");
+              if (await signOut()) navigate("/", { replace: true });
             }}
           >
             <LogOut size={18} aria-hidden="true" />

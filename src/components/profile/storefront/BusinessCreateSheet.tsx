@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { hasSellerFeature, type SellerFeature } from "@/lib/sellerFeatures";
 import { useNavigate } from "react-router-dom";
 import { Camera, ChevronRight, ImageIcon, Package, Tag, Users } from "@/components/Icons";
 import { ActionIconBadge } from "@/components/ActionIconBadge";
@@ -6,6 +8,7 @@ import { useI18n } from "@/lib/i18n";
 
 export interface BusinessCreateSheetProps {
   isOpen: boolean;
+  seller?: import("@/types").Business | null;
   onClose: () => void;
   businessId: string;
   businessName: string;
@@ -15,6 +18,7 @@ export interface BusinessCreateSheetProps {
 /** Quick-create sheet scoped cleanly to a Business storefront owner view. */
 export default function BusinessCreateSheet({
   isOpen,
+  seller,
   onClose,
   businessId,
   businessName,
@@ -32,6 +36,7 @@ export default function BusinessCreateSheet({
   const actions = [
     {
       id: "catalog",
+      feature: "catalog" as SellerFeature,
       variant: "emerald" as const,
       icon: Package,
       title: t("biz_create_catalog"),
@@ -41,6 +46,7 @@ export default function BusinessCreateSheet({
     },
     {
       id: "story",
+      feature: "posts" as SellerFeature,
       variant: "sunset" as const,
       icon: Camera,
       title: t("create_story_title"),
@@ -50,6 +56,7 @@ export default function BusinessCreateSheet({
     },
     {
       id: "post",
+      feature: "posts" as SellerFeature,
       variant: "indigo" as const,
       icon: Users,
       title: t("create_post_title"),
@@ -59,6 +66,7 @@ export default function BusinessCreateSheet({
     },
     {
       id: "photos",
+      feature: "portfolio" as SellerFeature,
       variant: "violet" as const,
       icon: ImageIcon,
       title: t("biz_create_photos"),
@@ -68,6 +76,7 @@ export default function BusinessCreateSheet({
     },
     {
       id: "deal",
+      feature: "bulk_deals" as SellerFeature,
       variant: "amber" as const,
       icon: Tag,
       title: t("biz_create_bulk_deal"),
@@ -75,11 +84,12 @@ export default function BusinessCreateSheet({
       to: `${base}/bulk-deals`,
       state: undefined,
     },
-  ];
+  ].filter(({ feature }) => hasSellerFeature(seller, feature));
 
   return (
     <AccessibleSheet isOpen={isOpen} onClose={onClose} title={t("biz_create_title")}>
       <div className="col gap-10" style={{ paddingBottom: 8 }}>
+        {actions.length === 0 && <Link to={`${base}/features`} className="btn btn-primary" onClick={onClose}>Manage features</Link>}
         {actions.map((item) => (
           <button
             key={item.id}

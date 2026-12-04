@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
@@ -158,7 +159,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
       ),
     [storiesData, view]
   );
-  const { liveStories, highlights } = useMemo(
+  const { liveStories: rawLiveStories, highlights: rawHighlights } = useMemo(
     () => splitLiveAndHighlightedStories(visibleStories),
     [visibleStories]
   );
@@ -276,7 +277,12 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
   }
 
   const saved = isBookmarked("PROVIDER", p.id);
-  const portfolio = Array.isArray(p.portfolio) ? p.portfolio : [];
+  const postsOn = hasSellerFeature(p, "posts");
+  const catalogOn = hasSellerFeature(p, "catalog");
+  const portfolioOn = hasSellerFeature(p, "portfolio");
+  const portfolio = portfolioOn && Array.isArray(p.portfolio) ? p.portfolio : [];
+  const liveStories = postsOn ? rawLiveStories : [];
+  const highlights = postsOn ? rawHighlights : [];
   const following = isFollowing("PROVIDER", p.id);
   const isOwner = view !== "public" || (Boolean(user.id) && p.userId === user.id);
   const showVisitorActions = !isOwner || preview;
@@ -320,7 +326,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
   const bizTheme = BUSINESS_PACKAGES[bizThemeKey];
   const accent = bizThemeKey === "generic" ? "var(--green-600)" : "var(--biz-accent-strong)";
   const accentSoft = bizThemeKey === "generic" ? "var(--green-100)" : "var(--biz-accent-soft)";
-  const bookingsOn = p.bookingsEnabled ?? bizTheme.bookingsDefault;
+  const bookingsOn = hasSellerFeature(p, "bookings", p.bookingsEnabled ?? bizTheme.bookingsDefault);
 
   async function handleStartChat() {
     if (!p?.userId) {
@@ -508,7 +514,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
       : undefined;
 
   const ownerConversionCta =
-    isOwner && !preview
+    isOwner && !preview && bookingsOn
       ? {
           label: t("view_jobs_appointments"),
           icon: <Briefcase size={15} />,
@@ -519,11 +525,12 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
   const stats = buildProviderStats(p, t);
   const tabItems: ProfileTabItem<ProviderTabKey>[] = [
     { key: "about", label: t("tab_about"), icon: <Info size={16} /> },
-    { key: "posts", label: t("prof_ig_posts"), icon: <MessageCircle size={16} />, count: visibleProvPosts.length },
-    { key: "portfolio", label: t("pon_step_portfolio"), icon: <Camera size={16} />, count: portfolio.length },
+    ...(postsOn ? [{ key: "posts" as const, label: t("prof_ig_posts"), icon: <MessageCircle size={16} />, count: visibleProvPosts.length }] : []),
+    ...(portfolioOn ? [{ key: "portfolio" as const, label: t("pon_step_portfolio"), icon: <Camera size={16} />, count: portfolio.length }] : []),
     { key: "reviews", label: t("tab_reviews"), icon: <Award size={16} />, count: visibleReviews.length },
   ];
 
+  const activeTab = tabItems.some((item) => item.key === tab) ? tab : "about";
   const headerProps = {
     title: displayName,
     category: [p.categoryName, p.subCategory].filter(Boolean).join(" • "),
@@ -532,7 +539,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
     isNew: p.isNew,
     isOnline,
     statusPill,
-    startingPriceLabel: p.startingPrice > 0 ? tf("prov_starting_from", { price: inr(p.startingPrice) }) : undefined,
+    startingPriceLabel: catalogOn && p.startingPrice > 0 ? tf("prov_starting_from", { price: inr(p.startingPrice) }) : undefined,
     responseTime: p.responseTime,
     locationLine,
     hoursLine,
@@ -579,7 +586,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
   };
 
   const renderTabBody = () => {
-    if (tab === "posts") {
+    if (activeTab === "posts") {
       const hasPostsOrStories = visibleProvPosts.length + liveStories.length + highlights.length > 0;
       return (
         <>
@@ -622,7 +629,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
       );
     }
 
-    if (tab === "portfolio") {
+    if (activeTab === "portfolio") {
       return (
         <div id="prov-panel-portfolio" role="tabpanel" aria-labelledby="prov-tab-portfolio" className="pf-tab-panel page-pad" style={{ paddingTop: 14 }}>
           {isOwner && !preview && (
@@ -659,7 +666,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
       );
     }
 
-    if (tab === "reviews") {
+    if (activeTab === "reviews") {
       return (
         <div id="prov-panel-reviews" role="tabpanel" aria-labelledby="prov-tab-reviews" className="pf-tab-panel page-pad col gap-14" style={{ paddingTop: 14 }}>
           {!isGuest && !isOwner && (
@@ -747,7 +754,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
           ) : null;
         })()}
 
-        {(p.catalog ?? []).length > 0 && (
+        {catalogOn && (p.catalog ?? []).length > 0 && (
           <div>
             <div className="semi small" style={{ marginBottom: 8 }}>{bizThemeKey === "generic" ? "Catalog" : bizTheme.catalogNoun}</div>
             {bizTheme.catalogRenderMode === "grid" ? (
@@ -883,7 +890,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
         >
           <ProviderHeaderCard {...headerProps} />
 
-          <ProfileHighlights
+          {postsOn && <ProfileHighlights
             highlights={highlights}
             canCreate={isOwner && !preview}
             onCreate={openProviderStoryComposer}
@@ -898,11 +905,11 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
                 setStoryViewer({ stories: highlights, index: idx });
               }
             }}
-          />
+          />}
 
           <div data-sf-scroll="provider-sections">
             <ProfileTabs
-              activeTab={tab}
+              activeTab={activeTab}
               onChange={setTab}
               tabs={tabItems}
               panelPrefix="prov"
@@ -931,7 +938,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
           </div>
 
           <div className="pf-desktop-right">
-            <ProfileHighlights
+            {postsOn && <ProfileHighlights
               isDesktop
               highlights={highlights}
               canCreate={isOwner && !preview}
@@ -947,13 +954,13 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
                   setStoryViewer({ stories: highlights, index: idx });
                 }
               }}
-            />
+            />}
 
             <div className="card pf-desktop-showcase">
               <div data-sf-scroll="provider-sections">
                 <ProfileTabs
                   isDesktop
-                  activeTab={tab}
+                  activeTab={activeTab}
                   onChange={setTab}
                   tabs={tabItems}
                   panelPrefix="prov"
@@ -977,7 +984,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
       {!ownerView && (
         <div className="action-bar">
           <div className="row gap-10 center-v">
-            {p.startingPrice > 0 && (
+            {catalogOn && p.startingPrice > 0 && (
               <div className="col" style={{ gap: 0, flexShrink: 0 }}>
                 <span className="tiny muted">{t("starting_label")}</span>
                 <span className="bold tabular-nums" style={{ fontSize: 18, color: "var(--green-600)" }}>{inr(p.startingPrice)}</span>
@@ -1060,7 +1067,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
             id: p.id,
             viewerManages: ownedProviderId === p.id,
             title: displayName,
-            subtitle: `${p.categoryName}${p.startingPrice > 0 ? ` • from ${inr(p.startingPrice)}` : ""}`,
+            subtitle: `${p.categoryName}${catalogOn && p.startingPrice > 0 ? ` • from ${inr(p.startingPrice)}` : ""}`,
             image: portfolio[0]?.url ?? p.avatar,
             meta: [p.ratingCount > 0 ? `⭐ ${p.ratingAvg}` : "", p.jobsDone > 0 ? `${p.jobsDone} jobs` : ""].filter(Boolean).join(" • ") || t("new_provider_badge"),
           }}
@@ -1092,8 +1099,8 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
           packages={(p.catalog ?? [])
             .filter((item) => item.stockStatus !== "OUT_OF_STOCK")
             .map((item) => ({ id: item.id, name: item.name, price: item.salePrice ?? item.price }))}
-          paymentTiming={p.paymentTiming}
-          payeeUpiId={p.upiId}
+          paymentTiming={hasSellerFeature(p, "payments") ? p.paymentTiming : undefined}
+          payeeUpiId={hasSellerFeature(p, "payments") ? p.upiId : undefined}
           depositPercent={(p as any).depositPercent}
           outOfRange={outOfRange}
           vocabulary={bizTheme.vocabulary}

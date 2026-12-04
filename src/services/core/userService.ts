@@ -262,9 +262,10 @@ export const userService = {
    * provider profile, since providers are people who move) — but NEVER a
    * business, whose premises don't follow the owner's phone.
    */
-  async autoSyncLocation(lat: number, lng: number, area?: string) {
+  async autoSyncLocation(lat: number, lng: number, area?: string, expectedUserId?: string) {
     const sb = getSupabase();
     const uid = await currentUserId();
+    if (expectedUserId && uid !== expectedUserId) return;
     if (!uid) return;
     const patch: TablesUpdate<"users"> = { lat, lng };
     // `undefined` = caller doesn't know the name yet, leave the stored one alone.
@@ -279,10 +280,12 @@ export const userService = {
     if (provErr) console.warn("autoSyncLocation (provider sync):", provErr.message);
   },
 
-  async setLocation(lat: number, lng: number, area?: string) {
+  async setLocation(lat: number, lng: number, area?: string, expectedUserId?: string) {
     const sb = getSupabase();
     const uid = await currentUserId();
-    if (!uid) throw toApiError({ code: "UNAUTHENTICATED", message: "Not signed in" }, 401);
+    if (!uid || (expectedUserId && uid !== expectedUserId)) {
+      throw toApiError({ code: "UNAUTHENTICATED", message: "Session changed" }, 401);
+    }
 
     // 1. Update users profile — only touch `area` when the caller supplies one.
     const patch: TablesUpdate<"users"> = { lat, lng };

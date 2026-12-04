@@ -22,8 +22,8 @@ vi.mock("@capacitor/geolocation", () => ({
   },
 }));
 
-vi.mock("@/lib/backgroundLocation", () => ({
-  backgroundLocation: { openSettings: mocks.openSettings },
+vi.mock("@/lib/nativeAppSettings", () => ({
+  openAppSettings: mocks.openSettings,
 }));
 
 vi.mock("@/lib/nativeGeolocation", () => ({
@@ -122,6 +122,11 @@ describe("requestPreciseLocation (2-tap)", () => {
 });
 
 describe("locateWithCalibration (direct 1-tap precise & calibrate)", () => {
+  it("distinguishes disabled Android location services from denied permission", async () => {
+    mocks.checkPermissions.mockRejectedValue({ code: "OS-PLUG-GLOC-0007" });
+    mocks.requestPermissions.mockRejectedValue({ code: "OS-PLUG-GLOC-0007" });
+    await expect(locateWithCalibration()).resolves.toMatchObject({ status: "gps_off", fix: null });
+  });
   it("requests precise permission directly when prompt/coarse and runs calibration once granted", async () => {
     mocks.checkPermissions.mockResolvedValue({ location: "prompt", coarseLocation: "prompt" });
     mocks.requestPermissions.mockResolvedValue({ location: "granted", coarseLocation: "granted" });

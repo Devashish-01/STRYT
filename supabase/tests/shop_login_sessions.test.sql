@@ -30,11 +30,13 @@ begin
 end $f$;
 
 -- Signs p_uid in with the shop login; returns the status the function answered.
-create or replace function pg_temp.login_as(p_uid text, p_login text, p_password text) returns text language plpgsql as $f$
+create or replace function pg_temp.login_as(p_uid text, p_login text, p_password text, p_session uuid) returns text language plpgsql as $f$
 declare v_status text;
 begin
   execute 'set local role authenticated';
   perform pg_temp.as_user(p_uid);
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', p_uid, 'role', 'authenticated', 'session_id', p_session)::text, true);
   select status into v_status from public.business_login_attempt(p_login, p_password);
   execute 'reset role';
   return v_status;
@@ -47,6 +49,8 @@ declare
   v_save text;
   v_e text;
   v_status text;
+  v_terminal_one uuid := gen_random_uuid();
+  v_terminal_two uuid := gen_random_uuid();
 begin
   select id::text into v_owner  from auth.users where phone = '919111111111';
   select id::text into v_staff  from auth.users where phone = '919222222222';
@@ -60,6 +64,9 @@ begin
 
   delete from public.business_access_sessions where business_id = v_biz and grantee_user_id in (v_staff, v_member);
   delete from public.business_login_credentials where business_id = v_biz;
+  insert into auth.sessions (id, user_id, created_at, updated_at)
+  values (v_terminal_one, v_staff::uuid, now(), now()),
+         (v_terminal_two, v_staff::uuid, now(), now());
 
   -- the login id is checked
   v_save := 'select public.set_business_login(%L, %L, ''TestOnly-123'', false, 8, true, ''SCOPED'', array[''queue''])';
@@ -77,7 +84,7 @@ begin
                       'the login id is stored trimmed and lower-case');
 
   -- a shop-password sign-in is tagged SHARED_LOGIN; a named grant is GRANT (the column default)
-  v_status := pg_temp.login_as(v_staff, 'COUNTER-TEST.1', 'TestOnly-123');
+  v_status := pg_temp.login_as(v_staff, 'COUNTER-TEST.1', 'TestOnly-123', v_terminal_one);
   perform pg_temp.chk(v_status = 'ACTIVE', 'the staff member signs in with the shop password: ' || coalesce(v_status, 'null'));
   perform pg_temp.chk((select source from public.business_access_sessions
                         where business_id = v_biz and grantee_user_id = v_staff and status = 'ACTIVE') = 'SHARED_LOGIN',
@@ -87,6 +94,18 @@ begin
   perform pg_temp.chk((select source from public.business_access_sessions
                         where business_id = v_biz and grantee_user_id = v_member and status = 'ACTIVE') = 'GRANT',
                       'a named grant is GRANT');
+
+  v_status := pg_temp.login_as(v_staff, 'COUNTER-TEST.1', 'TestOnly-123', v_terminal_two);
+  perform pg_temp.chk(v_status = 'ACTIVE', 'a second terminal can sign in independently');
+  perform pg_temp.chk((select count(*) from public.business_access_sessions
+    where business_id = v_biz and grantee_user_id = v_staff and status = 'ACTIVE') = 2,
+    'both terminals are active');
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_staff, 'role', 'authenticated', 'session_id', v_terminal_one)::text, true);
+  perform set_config('request.jwt.claim.sub', v_staff, true);
+  perform pg_temp.chk(public.revoke_my_shared_login_sessions() = 1, 'logout revokes only its terminal');
+  perform pg_temp.chk((select status from public.business_access_sessions
+    where terminal_auth_session_id = v_terminal_two) = 'ACTIVE', 'the other terminal remains active');
 
   -- turning the shop login off signs out the shop-password session, tells them why, and leaves the named grant alone
   v_e := pg_temp.err_as(v_owner, format(
@@ -105,7 +124,7 @@ begin
                       'the named team member keeps their access');
 
   -- with the login off, the password no longer gets anyone in; the empty password didn't wipe the saved one
-  v_status := pg_temp.login_as(v_staff, 'counter-test.1', 'TestOnly-123');
+  v_status := pg_temp.login_as(v_staff, 'counter-test.1', 'TestOnly-123', v_terminal_one);
   perform pg_temp.chk(v_status = 'INVALID_CREDENTIALS', 'a turned-off login lets nobody in: ' || coalesce(v_status, 'null'));
   perform pg_temp.chk((select password_hash from public.business_login_credentials where business_id = v_biz) <> '',
                       'saving with an empty password keeps the old one');

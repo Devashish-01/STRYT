@@ -62,10 +62,6 @@ describe("isPersonalOnlyRoute", () => {
       "/home",
       "/profile",
       "/profile/edit",
-      "/account",
-      "/account/business-access",
-      "/settings",
-      "/settings/security",
       "/appointments",
       "/orders",
       "/queues",
@@ -83,6 +79,8 @@ describe("isPersonalOnlyRoute", () => {
   });
 
   it("preserves shared cross-hat and seller-scoped routes", () => {
+    expect(isPersonalOnlyRoute("/account/business-access")).toBe(false);
+    expect(isPersonalOnlyRoute("/settings/security")).toBe(false);
     expect(isPersonalOnlyRoute("/community-hub")).toBe(false);
     expect(isPersonalOnlyRoute("/community/new")).toBe(false);
     expect(isPersonalOnlyRoute("/explore")).toBe(false);
@@ -101,8 +99,8 @@ describe("effectivePartForLocation", () => {
   it("resolves customer on /home and /profile even when activeContext is stale business/provider/delivery", () => {
     expect(effectivePartForLocation(shopA, "/home")).toEqual({ type: "customer" });
     expect(effectivePartForLocation(prov1, "/profile")).toEqual({ type: "customer" });
-    expect(effectivePartForLocation({ type: "delivery", id: null }, "/settings/security")).toEqual({ type: "customer" });
-    expect(effectivePartForLocation(shopA, "/chats", "?scope=CUSTOMER")).toEqual({ type: "customer" });
+    expect(effectivePartForLocation({ type: "delivery", id: null }, "/settings/security")).toEqual({ type: "delivery" });
+    expect(effectivePartForLocation(shopA, "/chats", "?scope=CUSTOMER")).toEqual({ type: "business", id: "b_a" });
   });
 
   it("overrides stale customer context with console part on console routes", () => {
@@ -116,4 +114,11 @@ describe("effectivePartForLocation", () => {
     expect(effectivePartForLocation(prov1, "/request/r1/propose")).toEqual({ type: "provider", id: "p_1" });
     expect(effectivePartForLocation(shopA, "/chats", "?scope=BUSINESS&id=b_a")).toEqual({ type: "business", id: "b_a" });
   });
+});
+
+it("keeps shared links in the current hat unless the link specifies another scope", () => {
+  expect(switchTarget(shopA, "/chat/c_1")).toBeNull();
+  expect(switchTarget(shopA, "/request/r_1/propose")).toBeNull();
+  expect(switchTarget(shopA, "/notifications?scope=CUSTOMER")).toEqual({ type: "customer" });
+  expect(switchTarget(shopA, "/notifications?scope=BUSINESS&id=b_b")).toEqual({ type: "business", id: "b_b" });
 });

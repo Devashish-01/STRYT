@@ -9,6 +9,7 @@ import { NoMessagesIllustration, NoResultsIllustration } from "@/components/illu
 import { useApp } from "@/store";
 import { useI18n } from "@/lib/i18n";
 import { useAccountOptions } from "@/hooks/useAccountOptions";
+import { useSmartBack } from "@/hooks/useSmartBack";
 
 // Wraps the html5-qrcode camera library (~340kB) — deferred so it's only
 // fetched when the user actually opens the scanner, not on every visit.
@@ -16,6 +17,7 @@ const QrScannerSheet = lazy(() => import("@/components/QrScannerSheet"));
 
 export default function ConversationList() {
   const nav = useNavigate();
+  const goBack = useSmartBack();
   const { user, activeContext, delegatedBusinessIds } = useApp();
   const { options } = useAccountOptions();
   const { t, tf } = useI18n();
@@ -98,7 +100,7 @@ export default function ConversationList() {
         {!searching && (
           <button
             className="icon-btn"
-            onClick={() => nav(-1)}
+            onClick={goBack}
             style={{ marginRight: 4 }}
             aria-label={t("go_back")}
           >
@@ -157,9 +159,9 @@ export default function ConversationList() {
                 type="button"
                 onClick={() => {
                   if (chip.scope === "CUSTOMER") {
-                    setParams({ scope: "CUSTOMER" });
+                    setParams({ scope: "CUSTOMER" }, { replace: true });
                   } else {
-                    setParams({ scope: chip.scope, id: chip.id ?? "" });
+                    setParams({ scope: chip.scope, id: chip.id ?? "" }, { replace: true });
                   }
                 }}
                 style={{

@@ -1,5 +1,6 @@
 import { MapPin, Navigation, RefreshCw, Settings, X } from "@/components/Icons";
-import { backgroundLocation } from "@/lib/backgroundLocation";
+import { Capacitor } from "@capacitor/core";
+import { openAppSettings } from "@/lib/nativeAppSettings";
 import { useI18n } from "@/lib/i18n";
 
 export type PreciseIssueMode = "approximate_locked" | "denied" | "gps_off";
@@ -36,7 +37,7 @@ export default function PreciseLocationSheet({
       : t("map_precise_sheet_body");
 
   return (
-    <div className="overlay" style={{ zIndex: 1150 }} onClick={onClose}>
+    <div className="overlay" style={{ zIndex: 1150 }} onClick={(event) => { event.stopPropagation(); onClose(); }}>
       <div
         className="sheet col gap-14"
         role="dialog"
@@ -73,11 +74,11 @@ export default function PreciseLocationSheet({
         </p>
 
         <div className="col gap-8" style={{ marginTop: 4 }}>
-          {!isOff && (
+          {!isOff && Capacitor.isNativePlatform() && (
             <button
               type="button"
               className="btn btn-primary btn-block row center gap-8"
-              onClick={() => backgroundLocation.openSettings()}
+              onClick={openAppSettings}
             >
               <Settings size={16} />
               <span>{t("map_open_settings_cta")}</span>

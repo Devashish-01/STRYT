@@ -76,6 +76,12 @@ export function classifyNotificationScope(row: {
   if (entityType === "PROVIDER" && entityId) {
     return { scope: "PROVIDER", id: entityId };
   }
+  if (!entityType) {
+    const consolePath = /^\/(business|provider)\/([^/?#]+)\/manage(?:[/?#]|$)/.exec(deepLink);
+    if (consolePath) {
+      return { scope: consolePath[1] === "business" ? "BUSINESS" : "PROVIDER", id: consolePath[2] };
+    }
+  }
   const metaBizId = (row.metadata as Record<string, unknown> | null | undefined)?.businessId;
   if (entityType === "bulk_deal" && typeof metaBizId === "string" && metaBizId) {
     return { scope: "BUSINESS", id: metaBizId };
@@ -85,6 +91,12 @@ export function classifyNotificationScope(row: {
 
 /** How many notifications one page holds (NOTIF-5: the list used to stop at this many, with no way to see older). */
 export const NOTIFICATION_PAGE_SIZE = 50;
+
+export interface RecentNotificationGroup {
+  hat: ClassifiedNotifScope;
+  items: AppNotification[];
+  unread: number;
+}
 
 function applyScope(q: any, scope?: NotifScope) {
   if (!scope) return q;
@@ -164,6 +176,43 @@ export async function reconcileBookingActions(sb: ReturnType<typeof getSupabase>
 }
 
 export const notificationService = {
+  /** Keep a preview per hat, including hats with activity below the first page. */
+  async listRecentAcrossHats(): Promise<RecentNotificationGroup[]> {
+    const sb = getSupabase();
+    const uid = await currentUserId();
+    if (!uid) return [];
+    const since = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+    const groups = new Map<string, RecentNotificationGroup>();
+    let cursor: { id: string; createdAt: string } | undefined;
+    const pageSize = 100;
+
+    for (;;) {
+      let query = sb.from("notifications").select("*").eq("user_id", uid).gte("created_at", since);
+      if (cursor) {
+        const time = JSON.stringify(cursor.createdAt);
+        const id = JSON.stringify(cursor.id);
+        query = query.or(`created_at.lt.${time},and(created_at.eq.${time},id.lt.${id})`);
+      }
+      const { data, error } = await query.order("created_at", { ascending: false }).order("id", { ascending: false }).limit(pageSize);
+      if (error) throw error;
+      for (const row of data ?? []) {
+        const hat = classifyNotificationScope(row as Record<string, unknown>);
+        const key = "id" in hat ? `${hat.scope}:${hat.id}` : hat.scope;
+        let group = groups.get(key);
+        if (!group) {
+          group = { hat, items: [], unread: 0 };
+          groups.set(key, group);
+        }
+        if (!row.is_read) group.unread += 1;
+        if (group.items.length < 5) group.items.push(toNotif(row));
+      }
+      const last = data?.[data.length - 1];
+      if (!last?.created_at || (data?.length ?? 0) < pageSize) break;
+      cursor = { id: last.id, createdAt: last.created_at };
+    }
+    return [...groups.values()];
+  },
+
   /** Newest first, with a stable tie-breaker for equal timestamps. */
   async list(scope?: NotifScope, before?: Pick<AppNotification, "createdAt" | "id">): Promise<AppNotification[]> {
     const sb = getSupabase();
@@ -263,6 +312,19 @@ export const notificationService = {
     const { error } = await q;
     if (error) throw error;
     return { ok: true };
+  },
+
+  async markRecentRead() {
+    const sb = getSupabase();
+    const uid = await currentUserId();
+    if (!uid) return;
+    const since = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+    const { error } = await sb.from("notifications")
+      .update({ is_read: true })
+      .eq("user_id", uid)
+      .eq("is_read", false)
+      .gte("created_at", since);
+    if (error) throw error;
   },
 
   // Client-side dismissal (swipe-to-delete). RLS's delete_own_notifications

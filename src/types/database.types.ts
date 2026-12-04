@@ -1348,6 +1348,8 @@ export type Database = {
           address_line1: string | null
           available_until: string | null
           bookings_enabled: boolean | null
+          enabled_features: string[] | null
+          features_configured: boolean
           boost_reminder_sent: boolean
           boosted_until: string | null
           broadcast_radius: number
@@ -1436,6 +1438,8 @@ export type Database = {
           address_line1?: string | null
           available_until?: string | null
           bookings_enabled?: boolean | null
+          enabled_features?: string[] | null
+          features_configured?: boolean
           boost_reminder_sent?: boolean
           boosted_until?: string | null
           broadcast_radius?: number
@@ -1523,6 +1527,8 @@ export type Database = {
           address_line1?: string | null
           available_until?: string | null
           bookings_enabled?: boolean | null
+          enabled_features?: string[] | null
+          features_configured?: boolean
           boost_reminder_sent?: boolean
           boosted_until?: string | null
           broadcast_radius?: number
@@ -3799,6 +3805,8 @@ export type Database = {
           avatar: string | null
           bio: string | null
           bookings_enabled: boolean | null
+          enabled_features: string[] | null
+          features_configured: boolean
           boost_reminder_sent: boolean
           category_id: string | null
           category_name: string | null
@@ -3852,6 +3860,8 @@ export type Database = {
           avatar?: string | null
           bio?: string | null
           bookings_enabled?: boolean | null
+          enabled_features?: string[] | null
+          features_configured?: boolean
           boost_reminder_sent?: boolean
           category_id?: string | null
           category_name?: string | null
@@ -3904,6 +3914,8 @@ export type Database = {
           avatar?: string | null
           bio?: string | null
           bookings_enabled?: boolean | null
+          enabled_features?: string[] | null
+          features_configured?: boolean
           boost_reminder_sent?: boolean
           category_id?: string | null
           category_name?: string | null
@@ -7038,6 +7050,16 @@ export type Database = {
         Args: { p_business_id: string; p_days?: number }
         Returns: Json
       }
+      business_delivery_team: {
+        Args: { p_business_id: string }
+        Returns: {
+          user_id: string
+          name: string
+          avatar: string | null
+          is_self: boolean
+          on_duty: boolean
+        }[]
+      }
       business_login_attempt: {
         Args: { p_login_id: string; p_password: string }
         Returns: {
@@ -9004,6 +9026,7 @@ export type Database = {
         Args: { p_requester: string }
         Returns: undefined
       }
+      revoke_my_shared_login_sessions: { Args: never; Returns: number }
       search_businesses_nearby: {
         Args: {
           in_lat?: number

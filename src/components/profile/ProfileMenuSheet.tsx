@@ -64,6 +64,7 @@ export default function ProfileMenuSheet({
   const { t } = useI18n();
   const { user, ownedBusinessIds, ownedProviderId, manageableBusinessIds, signOut } = useApp();
   const [query, setQuery] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
 
   const hasSellerProfile =
     ownedBusinessIds.length > 0 || Boolean(ownedProviderId) || manageableBusinessIds.length > 0;
@@ -290,15 +291,22 @@ export default function ProfileMenuSheet({
           label: t("prof_ig_row_logout"),
           tone: "danger" as const,
           keywords: "logout sign out exit",
-          onClick: () => {
-            onClose();
-            signOut();
-            nav("/");
+          onClick: async () => {
+            if (signingOut) return;
+            setSigningOut(true);
+            try {
+              if (await signOut()) {
+                onClose();
+                nav("/", { replace: true });
+              }
+            } finally {
+              setSigningOut(false);
+            }
           },
         },
       ],
     },
-  ], [t, bookmarksCount, listsCount, badgesSummary, hasSellerProfile, isAdmin, signOut, nav, go, onClose]);
+  ], [t, bookmarksCount, listsCount, badgesSummary, hasSellerProfile, isAdmin, signOut, signingOut, nav, go, onClose]);
 
   const filteredGroups = useMemo(() => filterProfileMenuGroups(groups, query), [groups, query]);
 
@@ -372,6 +380,7 @@ export default function ProfileMenuSheet({
                     type="button"
                     className={`pf-menu-row ${row.tone === "danger" ? "pf-menu-row--danger" : ""}`}
                     onClick={row.onClick}
+                    disabled={row.id === "logout" && signingOut}
                   >
                     <span className="pf-menu-icon">{row.iconNode}</span>
                     <span className="col grow" style={{ minWidth: 0, textAlign: "left" }}>

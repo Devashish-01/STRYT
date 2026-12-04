@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import DeliveryLiveMap from "@/components/delivery/DeliveryLiveMap";
 import { MapContainer, TileLayer, Marker, Polyline } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
@@ -249,7 +249,16 @@ export default function DeliveryConsole() {
   const soloAssigned = soloItems.filter((d) => d.status === "ASSIGNED" && !d.pickedUpAt);
   const soloHistory = soloItems.filter((d) => d.status === "DELIVERED" || d.status === "CANCELLED");
 
-  const [tab, setTab] = useState<Tab>("ACTIVE");
+  const [search, setSearch] = useSearchParams();
+  const requestedTab = search.get("tab");
+  const tab: Tab = requestedTab === "history" ? "HISTORY" : requestedTab === "assigned" ? "ASSIGNED" : "ACTIVE";
+  function setTab(next: Tab) {
+    setSearch((previous) => {
+      const params = new URLSearchParams(previous);
+      params.set("tab", next.toLowerCase());
+      return params;
+    }, { replace: true });
+  }
 
   async function toggleDuty() {
     const next = !onDuty;

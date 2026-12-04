@@ -41,8 +41,8 @@ export const isNativePlatform = (): boolean => Capacitor.isNativePlatform();
  *
  * Uses @capacitor-firebase/authentication to obtain a Google ID token from
  * the native credential store, then bridges it to a Supabase session.
- * `skipNativeAuth: true` in capacitor.config.ts ensures this plugin does NOT
- * also create a Firebase Auth session — Supabase is the one real backend.
+ * The native Firebase session also supports phone verification. STRYT's
+ * authenticated application session is issued by Supabase.
  */
 export async function nativeGoogleSignInViaFirebase(): Promise<void> {
   const { FirebaseAuthentication } = await import("@capacitor-firebase/authentication");
@@ -237,13 +237,13 @@ export async function nativeFinishPhoneSignIn(): Promise<void> {
  * phone alike); firebaseSignOut() only knows about the web SDK, so without this the picker would silently
  * reuse the previous Google account after logout.
  */
-export async function nativeSignOut(): Promise<void> {
+export async function nativeSignOut(signal?: AbortSignal): Promise<void> {
   if (!isNativePlatform()) return;
   clearNativeVerification();
   await dropCompletedListener();
   try {
     const { FirebaseAuthentication } = await import("@capacitor-firebase/authentication");
-    await FirebaseAuthentication.signOut();
+    if (!signal?.aborted) await FirebaseAuthentication.signOut();
   } catch {
     // Best-effort; the Supabase session is already gone.
   }

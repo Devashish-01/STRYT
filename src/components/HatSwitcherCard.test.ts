@@ -83,6 +83,6 @@ describe("HatSwitcherCard", () => {
       { type: "customer", id: null, name: "Rajesh Sharma" },
       "/home",
     );
-    expect(mockNav).toHaveBeenCalledWith("/home");
+    expect(mockNav).toHaveBeenCalledWith("/home", { replace: true });
   });
 });

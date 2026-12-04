@@ -78,7 +78,7 @@ export function AdminAccount() {
       <button
         className="btn btn-outline btn-block row gap-8 center"
         style={{ color: "var(--red-600)", borderColor: "var(--red-100)" }}
-        onClick={async () => { if (await signOut()) nav("/admin/login"); }}
+        onClick={async () => { if (await signOut()) nav("/admin/login", { replace: true }); }}
       >
         <LogOut size={16} /> Sign out of admin
       </button>

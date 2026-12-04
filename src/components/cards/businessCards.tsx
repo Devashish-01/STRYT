@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { useId, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, BadgeCheck, Clock, Flame, Heart, MapPin, Phone } from "@/components/Icons";
@@ -18,7 +19,7 @@ function buildDeliverySummary(
   tf: (key: string, params: Record<string, string | number>) => string
 ): string[] {
   const parts: string[] = [];
-  if (b.deliveryEnabled || b.fulfillmentCapabilities?.delivery) {
+  if (hasSellerFeature(b, "delivery", b.deliveryEnabled || b.fulfillmentCapabilities?.delivery)) {
     if (b.freeDeliveryAbove && b.freeDeliveryAbove > 0) {
       parts.push(tf("card_free_delivery_above", { amount: inr(b.freeDeliveryAbove) }));
     } else if (b.deliveryFee === 0) {
@@ -32,7 +33,7 @@ function buildDeliverySummary(
       parts.push(tf("card_min_order", { amount: inr(b.minOrderAmount) }));
     }
   }
-  if (b.priceForTwo) {
+  if (hasSellerFeature(b, "catalog") && b.priceForTwo) {
     parts.push(`${inr(b.priceForTwo)} for two`);
   }
   return parts;
@@ -118,7 +119,7 @@ export function BusinessCardWide({
 
           <div className="row gap-8 tiny muted center-v" style={{ marginTop: 6 }}>
             <span className="row gap-4 center-v"><MapPin size={12} /> {distanceLabel(b.distanceKm)}</span>
-            {b.deliveryTime && <span className="row gap-4 center-v"><Clock size={12} /> {b.deliveryTime}</span>}
+            {hasSellerFeature(b, "delivery", Boolean(b.deliveryTime)) && b.deliveryTime && <span className="row gap-4 center-v"><Clock size={12} /> {b.deliveryTime}</span>}
             <span className={`badge ${evalRes.isOpenNow ? "badge-green" : "badge-gray"}`} style={{ fontSize: 11, padding: "2px 7px", marginLeft: "auto" }}>
               {evalRes.isOpenNow ? "Open" : "Closed"}
             </span>

@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
-import { backgroundLocation } from "@/lib/backgroundLocation";
+import { openAppSettings } from "@/lib/nativeAppSettings";
 import { nativeGeolocation } from "@/lib/nativeGeolocation";
 
 export type PrecisionState = "precise" | "coarse" | "prompt" | "denied";
@@ -76,15 +76,18 @@ export async function locateWithCalibration(options?: {
         state = "precise";
       } else {
         state = next.coarseLocation === "granted" ? "coarse" : "denied";
-        if (options?.openSettingsIfLocked) backgroundLocation.openSettings();
+        if (options?.openSettingsIfLocked) openAppSettings();
         return {
           status: state === "coarse" ? "approximate_locked" : "denied",
           fix: null,
           state,
         };
       }
-    } catch {
-      if (options?.openSettingsIfLocked) backgroundLocation.openSettings();
+    } catch (error) {
+      if ((error as { code?: string } | undefined)?.code === "OS-PLUG-GLOC-0007") {
+        return { status: "gps_off", fix: null, state };
+      }
+      if (options?.openSettingsIfLocked) openAppSettings();
       return {
         status: state === "coarse" ? "approximate_locked" : "denied",
         fix: null,
@@ -194,11 +197,11 @@ export async function requestPreciseLocation(): Promise<{
         state = "precise";
       } else {
         state = next.coarseLocation === "granted" ? "coarse" : "denied";
-        backgroundLocation.openSettings();
+        openAppSettings();
         openedSettings = true;
       }
     } catch {
-      backgroundLocation.openSettings();
+      openAppSettings();
       openedSettings = true;
     }
   }

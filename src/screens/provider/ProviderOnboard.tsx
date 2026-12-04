@@ -12,14 +12,15 @@ import HoursSelector from "@/components/HoursSelector";
 import { parseAvailability } from "@/utils/availability";
 import { DEFAULT_ONBOARD_WORKING_HOURS, expandPatternToWeekly, serializeHoursValue } from "@/utils/availability";
 import { getBusinessTheme, BUSINESS_PACKAGES, type BusinessPackageKey } from "@/lib/businessPackages";
+import SellerFeaturePicker from "@/components/console/SellerFeaturePicker";
+import type { SellerFeature } from "@/lib/sellerFeatures";
 import { PackageConfirmCard } from "@/components/PackageConfirmCard";
-import { OnboardBookingsToggle } from "@/components/OnboardBookingsToggle";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { useI18n } from "@/lib/i18n";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 /** Keys, resolved in the header so the step name reads in the viewer's language. */
-const stepKeys = ["pon_step_skill", "pon_step_area_price", "pon_step_portfolio", "pon_step_photo"];
+const stepKeys = ["pon_step_skill", "bon_step_features", "pon_step_area_price", "pon_step_portfolio", "pon_step_photo"];
 
 export default function ProviderOnboard() {
   const nav = useNavigate();
@@ -91,17 +92,24 @@ export default function ProviderOnboard() {
   const bizThemeKey = getBusinessTheme(selectedCat?.name);
   const [packageOverride, setPackageOverride] = useState<BusinessPackageKey | null>(null);
   const effectivePackageKey = packageOverride ?? bizThemeKey;
-  // Same null-means-"follow the package" pattern as BusinessOnboard — see the
-  // comment there for why a hardcoded false was wrong.
-  const [bookingsOverride, setBookingsOverride] = useState<boolean | null>(null);
-  const wantsBookings = bookingsOverride ?? BUSINESS_PACKAGES[effectivePackageKey].bookingsDefault;
+  const [featureSelection, setFeatureSelection] = useState<SellerFeature[] | null>(null);
+  const wantsCatalog = true;
+  const defaultFeatures: SellerFeature[] = [
+    ...(BUSINESS_PACKAGES[effectivePackageKey].bookingsDefault ? (["bookings"] as const) : []),
+    ...(wantsCatalog ? (["catalog"] as const) : []),
+  ];
+  const enabledFeatures = featureSelection ?? defaultFeatures;
+  const wantsBookings = enabledFeatures.includes("bookings");
+  const wantsPortfolio = enabledFeatures.includes("portfolio");
+  const progressSteps = wantsPortfolio ? stepKeys : stepKeys.filter((_, index) => index !== 3);
+  const progressStep = step === 4 && !wantsPortfolio ? 3 : step;
 
   // #12 — everything except the two photo fields, which hold File objects that
   // can't be serialised. The restore banner says so rather than handing back a
   // form that looks finished but would fail its own photo requirement.
   const draftSnapshot = {
     step, displayName, cat, newCat, radius, price, bio, phone, availability,
-    lat, lng, packageOverride, bookingsOverride,
+    lat, lng, packageOverride, featureSelection,
   };
   const { restored, acknowledge, discard: discardDraft, clear: clearDraft } = useFormDraft({
     // Per user, for the same reason `ob_beat` had to be: a shared phone must
@@ -110,7 +118,8 @@ export default function ProviderOnboard() {
     snapshot: draftSnapshot,
     isEmpty: (v) => !v.displayName?.trim() && !v.cat && !v.newCat?.trim() && !v.bio?.trim() && !v.price?.trim(),
     onRestore: (v) => {
-      setStep(typeof v.step === "number" ? Math.min(Math.max(v.step, 0), 3) : 0);
+      const legacyDraft = !Object.prototype.hasOwnProperty.call(v, "featureSelection");
+      setStep(typeof v.step === "number" ? Math.min(Math.max(legacyDraft && v.step > 0 ? 1 : v.step, 0), 4) : 0);
       setDisplayName(v.displayName ?? "");
       setCat(v.cat ?? null);
       setNewCat(v.newCat ?? "");
@@ -122,7 +131,7 @@ export default function ProviderOnboard() {
       setLat(v.lat ?? null);
       setLng(v.lng ?? null);
       setPackageOverride(v.packageOverride ?? null);
-      setBookingsOverride(v.bookingsOverride ?? null);
+      setFeatureSelection(Array.isArray(v.featureSelection) ? v.featureSelection : null);
     },
   });
 
@@ -132,7 +141,8 @@ export default function ProviderOnboard() {
   const digits = phone.replace(/\D/g, "");
   const canNext = [
     (!!cat || newCat.trim().length > 2) && displayName.trim().length > 1,
-    digits.length === 10 && price.replace(/\D/g, "").length > 1 && bio.trim().length > 5 && lat !== null && lng !== null,
+    true,
+    digits.length === 10 && (!enabledFeatures.includes("catalog") || price.replace(/\D/g, "").length > 1) && bio.trim().length > 5 && lat !== null && lng !== null,
     true,
     verifyValid,
   ][step];
@@ -144,6 +154,7 @@ export default function ProviderOnboard() {
     !displayName.trim() || displayName.trim().length <= 1
       ? "Add your professional name"
       : "Pick a service, or propose a new one",
+    null,
     lat === null || lng === null
       ? "Drop a pin on the map so customers can find you"
       : digits.length !== 10
@@ -211,9 +222,11 @@ export default function ProviderOnboard() {
           categoryName,
           bio,
           phone: digits,
-          startingPrice: Number(price),
+          startingPrice: enabledFeatures.includes("catalog") ? Number(price) : 0,
           serviceRadiusKm: radius,
           bookingsEnabled: wantsBookings,
+          enabledFeatures,
+          featuresConfigured: true,
           availabilityNote: availabilityValue,
           avatar: photoUrl,
           lat: lat!,
@@ -242,7 +255,7 @@ export default function ProviderOnboard() {
       // Upload each portfolio photo and persist it. Failures here are no longer
       // fatal to the whole submission — the profile exists and is live, and a
       // photo can be added from the console.
-      if (providerId && photos.length > 0) {
+      if (providerId && wantsPortfolio && photos.length > 0) {
         const target = providerId;
         const outcomes = await Promise.allSettled(photos
           .filter(({ file }) => !savedPortfolioFiles.current.has(file))
@@ -306,7 +319,7 @@ export default function ProviderOnboard() {
           >
             Go to my dashboard
           </button>
-          <button className="btn btn-ghost btn-block" onClick={() => nav("/home")}>{t("bon_back_home")}</button>
+          <button className="btn btn-ghost btn-block" onClick={() => nav("/home", { replace: true })}>{t("bon_back_home")}</button>
         </div>
       </div>
     );
@@ -314,19 +327,19 @@ export default function ProviderOnboard() {
 
   return (
     <div className="screen">
-      <AppBar title={t("pon_title")} subtitle={tf("bon_step_of", { n: step + 1, name: t(stepKeys[step]) })} onBack={() => (step === 0 ? nav(-1) : setStep(step - 1))} />
+      <AppBar title={t("pon_title")} subtitle={tf("bon_step_of", { n: progressStep + 1, total: progressSteps.length, name: t(stepKeys[step]) })} onBack={() => (step === 0 ? nav(-1) : setStep(step === 4 && !wantsPortfolio ? 2 : step - 1))} />
 
       <div
         className="row gap-4 page-pad"
         style={{ paddingTop: 12, paddingBottom: 4 }}
         role="progressbar"
-        aria-valuenow={step + 1}
+        aria-valuenow={progressStep + 1}
         aria-valuemin={1}
-        aria-valuemax={stepKeys.length}
-        aria-valuetext={tf("bon_step_of", { n: step + 1, name: t(stepKeys[step]) })}
+        aria-valuemax={progressSteps.length}
+        aria-valuetext={tf("bon_step_of", { n: progressStep + 1, total: progressSteps.length, name: t(stepKeys[step]) })}
       >
-        {stepKeys.map((_, i) => (
-          <div key={i} style={{ flex: 1, height: 5, borderRadius: 4, background: i <= step ? "var(--green-500)" : "var(--ink-200)" }} />
+        {progressSteps.map((_, i) => (
+          <div key={i} style={{ flex: 1, height: 5, borderRadius: 4, background: i <= progressStep ? "var(--green-500)" : "var(--ink-200)" }} />
         ))}
       </div>
 
@@ -360,7 +373,7 @@ export default function ProviderOnboard() {
             discardDraft();
             setStep(0); setDisplayName(""); setCat(null); setNewCat(""); setPrice("");
             setBio(""); setPhone(user.phone ?? ""); setLat(null); setLng(null);
-            setPackageOverride(null); setBookingsOverride(null);
+            setPackageOverride(null); setFeatureSelection(null);
           }}
           title="Discard saved draft?"
           description="This will clear all details you entered and start a fresh onboarding form. This cannot be undone."
@@ -404,6 +417,13 @@ export default function ProviderOnboard() {
 
         {step === 1 && (
           <>
+            <PackageConfirmCard suggested={bizThemeKey} selected={effectivePackageKey} onChange={setPackageOverride} accentColor="var(--green-500)" />
+            <SellerFeaturePicker kind="provider" value={enabledFeatures} onChange={setFeatureSelection} />
+          </>
+        )}
+
+        {step === 2 && (
+          <>
             <LocationPicker
               lat={lat}
               lng={lng}
@@ -433,13 +453,13 @@ export default function ProviderOnboard() {
               </div>
               <span className="tiny muted">{t("pon_contact_hint")}</span>
             </div>
-            <div className="field">
+            {enabledFeatures.includes("catalog") && <div className="field">
               <label htmlFor="provideronboard-starting-price">{t("pon_starting_price")}</label>
               <div className="row" style={{ border: "1.5px solid var(--ink-200)", borderRadius: 10, padding: "0 12px", background: "#fff" }}>
                 <IndianRupee size={16} color="var(--ink-400)" />
                 <input id="provideronboard-starting-price" className="input" style={{ border: "none" }} inputMode="numeric" placeholder={t("pon_price_placeholder")} value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} />
               </div>
-            </div>
+            </div>}
             <div className="field">
               <RadiusSelector
                 value={radius}
@@ -449,11 +469,6 @@ export default function ProviderOnboard() {
                 description={t("pon_radius_hint")}
               />
             </div>
-            <OnboardBookingsToggle
-              on={wantsBookings}
-              onChange={setBookingsOverride}
-              accentColor="var(--green-500)"
-            />
             {/* #7 — shown whether or not bookings are on. When you work is
                 public information; only `bookingsEnabled` decides whether those
                 hours can be reserved. Hiding this behind the toggle meant a
@@ -473,7 +488,7 @@ export default function ProviderOnboard() {
           </>
         )}
 
-        {step === 2 && (
+        {step === 3 && (
           <div className="field">
             <label>{t("pon_show_past_work")}</label>
             <span className="tiny muted">{t("pon_portfolio_hint")}</span>
@@ -518,7 +533,7 @@ export default function ProviderOnboard() {
           </div>
         )}
 
-        {step === 3 && (
+        {step === 4 && (
           <>
             <div className="card row gap-10" style={{ padding: 12, background: "var(--green-100)", border: "1px solid var(--green-500)" }}>
               <Briefcase size={20} color="var(--green-500)" />
@@ -542,17 +557,6 @@ export default function ProviderOnboard() {
               </label>
             </div>
 
-            {/* The suggested package becomes a real, visible choice right
-                before submit — not silently applied. Skipped for "generic"
-                (including a proposed, not-yet-approved category). */}
-            {bizThemeKey !== "generic" && (
-              <PackageConfirmCard
-                suggested={bizThemeKey}
-                selected={effectivePackageKey}
-                onChange={setPackageOverride}
-                accentColor="var(--green-500)"
-              />
-            )}
           </>
         )}
       </div>
@@ -565,9 +569,9 @@ export default function ProviderOnboard() {
           className="btn btn-block"
           style={{ background: canNext ? "var(--green-500)" : "var(--ink-200)", color: "#fff" }}
           disabled={!canNext || submitting}
-          onClick={() => (step < 3 ? setStep(step + 1) : submit())}
+          onClick={() => (step < 4 ? setStep(step === 2 && !wantsPortfolio ? 4 : step + 1) : submit())}
         >
-          {step < 3 ? "Continue" : submitting ? "Submitting…" : createdId ? "Retry" : "Submit profile"}
+          {step < 4 ? "Continue" : submitting ? "Submitting…" : createdId ? "Retry" : "Submit profile"}
         </button>
       </div>
     </div>

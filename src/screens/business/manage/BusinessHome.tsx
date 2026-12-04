@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { uploadService } from "@/services/core/uploadService";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -48,7 +49,6 @@ export default function BusinessHome() {
   // gated on hasScope()/isOwner explicitly.
   const access = useBusinessAccess();
   const { isOwner, consoleMode, scopeLabel } = access;
-  const tools = resolveBusinessToolVisibility(access, DELIVERY_AGENT_ENABLED);
   const base = `/business/${id}/manage`;
   const [share, setShare] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -56,6 +56,7 @@ export default function BusinessHome() {
 
   const work = useBusinessConsoleData();
   const { shop: { data: business, loading }, status, actionCount, hasCurrentWork } = work;
+  const tools = resolveBusinessToolVisibility(access, DELIVERY_AGENT_ENABLED, business);
   const queue = work.queue.data;
   const { data: posts } = useQuery(
     () => isOwner ? communityService.byAuthorRef("business", id) : Promise.resolve(undefined),
@@ -148,7 +149,7 @@ export default function BusinessHome() {
         notificationUnread={notificationUnread ?? 0}
         totalNotificationUnread={notifUnread}
         chatUnread={chatUnread ?? 0}
-        canOpenMessages={tools.leads}
+        canOpenMessages={tools.messages}
         onShare={() => setShare(true)}
       />
 
@@ -165,7 +166,7 @@ export default function BusinessHome() {
 
         {business && (
           <section className="page-pad" style={{ paddingTop: 12 }}>
-            <ConsoleStatusStrip available={status.available} booking={status.booking}
+            <ConsoleStatusStrip available={status.available} booking={status.booking} showBookings={hasSellerFeature(business, "bookings")}
               availabilityKey={status.available ? "bhome_open_now" : "bhome_closed_now"}
               saving={status.saving}
               onAvailability={isOwner ? status.toggleAvailability : undefined}
@@ -286,7 +287,7 @@ export default function BusinessHome() {
       <ManageNav bizId={id} />
       <ConsoleToolsSheet open={toolsOpen} onClose={() => setToolsOpen(false)}
         items={businessToolLinks(id, tools, !!queue?.hasEverUsedQueue)}
-        onSignOut={async () => { if (await signOut()) nav("/"); }} />
+        onSignOut={async () => { if (await signOut()) nav("/", { replace: true }); }} />
       {switcherOpen && <AccountSwitcher onClose={() => setSwitcherOpen(false)} />}
       {share && (
         <ShareCard

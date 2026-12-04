@@ -235,7 +235,7 @@ export const notificationActions: Record<string, NotificationAction> = {
     if (n.deepLink) {
       nav(n.deepLink);
     } else if (meta?.targetId) {
-      nav(`/business/${meta.targetId}/manage/deliveries`);
+      nav(`/business/${meta.targetId}/manage/appointments?tab=deliveries`);
     } else {
       nav("/appointments");
     }

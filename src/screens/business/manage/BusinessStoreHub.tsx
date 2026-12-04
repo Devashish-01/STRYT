@@ -1,3 +1,4 @@
+import { hasSellerFeature, sellerToolFeature } from "@/lib/sellerFeatures";
 import { useNavigate, useParams } from "react-router-dom";
 import { AppBar, SafeImg } from "@/components/common";
 import { businessService } from "@/services";
@@ -30,7 +31,7 @@ export default function BusinessStoreHub() {
   // wholesale UNITS of a countable product; clinic/salon/homeservice/etc.
   // sell encounters, not units, so the tile offered a feature with nothing
   // sensible to configure for 8 of 13 packages.
-  const showBulkDeals = business ? BUSINESS_PACKAGES[resolvePackage(business)].showCartStepper : true;
+  const showBulkDeals = hasSellerFeature(business, "bulk_deals", business ? BUSINESS_PACKAGES[resolvePackage(business)].showCartStepper : true);
   const tradeCopy = resolveTradeCopy(business ?? {});
 
   const sections = [
@@ -40,7 +41,10 @@ export default function BusinessStoreHub() {
     { icon: <Image size={20} color="var(--pink-500)" />, title: "Portfolio", text: "Show customers your best work", to: `${base}/portfolio` },
     { icon: <Clock size={20} color="var(--blue-500)" />, title: t("bdial_hours"), text: t(tradeCopy.hoursHint), to: `${base}/hours` },
     ...(isOwner ? [{ icon: <Store size={20} color="var(--orange-500)" />, title: t("pdash_edit_profile"), text: "Name, cover, contact and location", to: `${base}/edit-profile` }] : []),
-  ];
+  ].filter(({ to }) => {
+    const feature = sellerToolFeature(to.split("/").pop() ?? "", "business");
+    return !feature || hasSellerFeature(business, feature);
+  });
 
   return (
     <div className="screen with-nav">

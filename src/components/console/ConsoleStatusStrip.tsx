@@ -9,6 +9,7 @@ type Props = {
   availabilityKey: string;
   labelKey?: string;
   booking: BookingStatus;
+  showBookings?: boolean;
   saving?: boolean;
   onAvailability?: () => void;
   onBookings?: () => void;
@@ -17,7 +18,7 @@ type Props = {
 };
 
 export default function ConsoleStatusStrip({
-  available, availabilityKey, labelKey = "console_status_title", booking, saving, onAvailability, onBookings, settingsPath, editPath,
+  available, availabilityKey, labelKey = "console_status_title", booking, showBookings = true, saving, onAvailability, onBookings, settingsPath, editPath,
 }: Props) {
   const { t } = useI18n();
   const availability = t(availabilityKey);
@@ -38,7 +39,7 @@ export default function ConsoleStatusStrip({
             <Zap size={18} aria-hidden="true" /><span>{availability}</span>
           </div>
         )}
-        {onBookings && booking !== "off" ? (
+        {showBookings && (onBookings && booking !== "off" ? (
           <button type="button" className="console-status-item" role="switch" aria-checked={accepting}
             aria-label={t("bset_accepting")} onClick={onBookings} disabled={saving}>
             <Calendar size={18} aria-hidden="true" />
@@ -49,10 +50,10 @@ export default function ConsoleStatusStrip({
           <div className="console-status-item" data-active={accepting}>
             <Calendar size={18} aria-hidden="true" /><span>{bookingLabel}</span>
           </div>
-        )}
+        ))}
       </div>
       {editPath && <Link className="small semi" to={editPath}>{t("console_change_status")}</Link>}
-      {booking === "off" && settingsPath && <Link className="small semi" to={settingsPath}>{t("console_booking_settings")}</Link>}
+      {showBookings && booking === "off" && settingsPath && <Link className="small semi" to={settingsPath}>{t("console_booking_settings")}</Link>}
     </div>
   );
 }

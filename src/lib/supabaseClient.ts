@@ -46,6 +46,16 @@ export function getSupabase(): SupabaseClient<Database> {
 export const hasSupabaseEnv = Boolean(url && anonKey);
 
 /**
+ * The installed Auth SDK's signOut("local") still contacts GoTrue before
+ * dropping the browser session. Use its storage-only teardown, which also
+ * invalidates an in-flight refresh and notifies this tab and other tabs.
+ * Keep this adapter and its test in sync when upgrading the SDK.
+ */
+export function clearSupabaseSession(sb: SupabaseClient<Database>): Promise<void> {
+  return (sb.auth as unknown as { _removeSession(): Promise<void> })._removeSession();
+}
+
+/**
  * The logged-in user's id (auth uid as text, matching our text PKs).
  * Returns null if not authenticated. Used to stamp owner_user_id on writes
  * and to scope "mine"/"owned" queries.

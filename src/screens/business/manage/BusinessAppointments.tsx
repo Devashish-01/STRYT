@@ -36,7 +36,7 @@ import { isOrderActivity } from "@/lib/orderLists";
 import { RecordPaymentModal } from "@/components/appointments/RecordPaymentModal";
 import { appointmentStatusBadge } from "@/lib/statusBadges";
 import { haptics } from "@/lib/haptics";
-import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { isLiveOrder } from "@/lib/orderLists";
 import { visitOutcomeActions } from "@/lib/machines/appointment";
 import DeliveryAssignControl from "@/components/delivery/DeliveryAssignControl";
@@ -57,6 +57,8 @@ export default function BusinessAppointments() {
   const canSeeMoney = isOwner || hasScope("money");
   const messageUser = useMessageUser();
   const { data: b } = useQuery(() => businessService.get(id), [id], `business:${id}`);
+  const bookingsOn = Boolean(b && hasSellerFeature(b, "bookings", b.bookingsEnabled !== false));
+  const deliveryOn = Boolean(b && hasSellerFeature(b, "delivery", b.deliveryEnabled === true));
   const { data, loading, error, refetch } = useQueryWithRealtime<AppointmentRecord[]>(
     () => appointmentService.listForTarget(id),
     "appointments",
@@ -76,8 +78,8 @@ export default function BusinessAppointments() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
   const { data: blockedData, refetch: refetchBlocked } = useQuery<BlockedSlot[]>(
-    () => slotBlockService.list(id),
-    [id]
+    () => bookingsOn ? slotBlockService.list(id) : Promise.resolve([]),
+    [id, bookingsOn]
   );
   const { containerRef, pullDistance, refreshing, threshold } = usePullToRefresh<HTMLDivElement>(async () => {
     refetch();
@@ -86,22 +88,30 @@ export default function BusinessAppointments() {
 
   // ?tab=deliveries lands straight on the dispatch list (the dashboard's Delivery tile uses it);
   // ?view=live|dispatch|finished selects the sub-view inside Deliveries.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
   const viewParam = searchParams.get("view");
-  const [tab, setTab] = useState<ConsoleTab>(DELIVERY_AGENT_ENABLED && tabParam === "deliveries" ? "DELIVERIES" : "UPCOMING");
+  const [chosenTab, setTab] = useState<ConsoleTab>("UPCOMING");
+  const tab = deliveryOn && tabParam === "deliveries" ? "DELIVERIES"
+    : chosenTab === "TODAY" && !bookingsOn ? "UPCOMING" : chosenTab;
+  function selectTab(next: ConsoleTab) {
+    if (next !== "DELIVERIES") setTab(next);
+    if (next === "DELIVERIES" || tabParam === "deliveries") {
+      const params = new URLSearchParams(searchParams);
+      if (next === "DELIVERIES") params.set("tab", "deliveries");
+      else { params.delete("tab"); params.delete("view"); }
+      setSearchParams(params, { replace: true });
+    }
+  }
   const [deliveryView, setDeliveryView] = useState<"dispatch" | "live" | "finished">(
     viewParam === "live" ? "live" : viewParam === "finished" ? "finished" : "dispatch"
   );
   const [liveCount, setLiveCount] = useState(0);
   useEffect(() => {
-    if (DELIVERY_AGENT_ENABLED && tabParam === "deliveries") {
-      setTab("DELIVERIES");
-    }
     if (viewParam === "live" || viewParam === "dispatch" || viewParam === "finished") {
       setDeliveryView(viewParam);
     }
-  }, [tabParam, viewParam]);
+  }, [viewParam]);
   const [selectedDate, setSelectedDate] = useState(new Date());
 
   const [activeApt, setActiveApt] = useState<AppointmentRecord | null>(null);
@@ -128,16 +138,16 @@ export default function BusinessAppointments() {
   const [batchAgentPicking, setBatchAgentPicking] = useState(false);
   const [batchAssigning, setBatchAssigning] = useState(false);
   const { data: deliveryTeam } = useQuery(
-    () => (DELIVERY_AGENT_ENABLED ? deliveryService.deliveryTeam(id) : Promise.resolve([])),
-    [id],
+    () => (deliveryOn ? deliveryService.deliveryTeam(id) : Promise.resolve([])),
+    [id, deliveryOn],
     `delivery:team:${id}`
   );
 
   // Orders accepted for delivery that no rider has yet — the dispatch board's "needs you" list. Degrades to empty on a
   // database without migration 20261001 so the existing list is unaffected.
   const { data: awaiting, refetch: refetchAwaiting } = useQuery(
-    () => (DELIVERY_AGENT_ENABLED ? deliveryService.awaitingDriver(id).catch(() => []) : Promise.resolve([])),
-    [id],
+    () => (deliveryOn ? deliveryService.awaitingDriver(id).catch(() => []) : Promise.resolve([])),
+    [id, deliveryOn],
     `delivery:awaiting:${id}`
   );
   const awaitingIds = useMemo(() => new Set((awaiting ?? []).map((o) => o.appointmentId)), [awaiting]);
@@ -178,10 +188,10 @@ export default function BusinessAppointments() {
   );
   const { data: deliveryMap, refetch: refetchDeliveryMap } = useQuery(
     () =>
-      DELIVERY_AGENT_ENABLED && deliveryOrderIds.length > 0
+      deliveryOn && deliveryOrderIds.length > 0
         ? deliveryService.forAppointments(deliveryOrderIds)
         : Promise.resolve({} as Record<string, import("@/services/engagement/deliveryService").AppointmentDelivery>),
-    [deliveryOrderIds.join(",")],
+    [deliveryOrderIds.join(","), deliveryOn],
     `delivery:for-appointments:${id}`,
   );
   // Precomputed once per data change rather than re-filtering the full
@@ -473,7 +483,7 @@ export default function BusinessAppointments() {
     const requiresPaymentFirst = b?.paymentTiming === "AT_BOOKING" && apt.paymentStatus !== "PAID";
     // A home-delivery order the customer will pay the rider for: payment is the rider's job, so the shop is not shown a "Payment outstanding"
     // box with Nudge. The shop still has a quiet "Record payment" for the day money changes hands another way.
-    const isDeliveryOrder = DELIVERY_AGENT_ENABLED && apt.fulfillmentType === "DELIVERY";
+    const isDeliveryOrder = deliveryOn && apt.fulfillmentType === "DELIVERY";
     const outcome = visitOutcomeActions(apt);
     const cod = isDeliveryOrder && apt.paymentStatus === "UNPAID" && !requiresPaymentFirst && (apt.status === "PENDING" || apt.status === "ACCEPTED");
     const orderDelivery = deliveryMap ? ((deliveryMap as Record<string, import("@/services/engagement/deliveryService").AppointmentDelivery>)[apt.id] ?? null) : undefined;
@@ -747,7 +757,7 @@ export default function BusinessAppointments() {
 
         {/* Delivery dispatch — assign a delivery-scoped team member. Feature-gated, and
             only for bookings the customer actually asked to have delivered. */}
-        {DELIVERY_AGENT_ENABLED && apt.fulfillmentType === "DELIVERY" && (apt.status === "ACCEPTED" || apt.status === "COMPLETED") && (
+         {deliveryOn && apt.fulfillmentType === "DELIVERY" && (apt.status === "ACCEPTED" || apt.status === "COMPLETED") && (
           <DeliveryAssignControl
             appointmentId={apt.id}
             businessId={id}
@@ -837,15 +847,15 @@ export default function BusinessAppointments() {
           {(
             [
               { key: "UPCOMING" as const, label: `⏭️ Upcoming (${upcomingList.length})` },
-              { key: "TODAY" as const, label: "📅 Day view" },
-              ...(DELIVERY_AGENT_ENABLED
+              ...(bookingsOn ? [{ key: "TODAY" as const, label: "📅 Day view" }] : []),
+              ...(deliveryOn
                 ? [{ key: "DELIVERIES" as const, label: `🛵 Deliveries (${dispatchDeliveries.length})` }]
                 : []),
               { key: "HISTORY" as const, label: "🕘 History" },
               { key: "CANCELLED" as const, label: `🚫 Cancelled (${cancelledList.length})` },
             ]
           ).map(({ key: tk, label }) => (
-            <button key={tk} type="button" className={`chip ${tab === tk ? "active" : ""}`} onClick={() => setTab(tk)}>{label}</button>
+            <button key={tk} type="button" className={`chip ${tab === tk ? "active" : ""}`} onClick={() => selectTab(tk)}>{label}</button>
           ))}
         </div>
       </div>
@@ -1236,7 +1246,7 @@ export default function BusinessAppointments() {
       </AccessibleSheet>
 
       {/* Block slot / whole day modal */}
-      {blockModal && (
+      {bookingsOn && blockModal && (
         <BlockSlotModal
           date={blockModal.date}
           timeLabel={blockModal.timeLabel}
@@ -1251,7 +1261,7 @@ export default function BusinessAppointments() {
       )}
 
       {/* Walk-in booking modal */}
-      {walkInModal && (
+      {bookingsOn && walkInModal && (
         <WalkInModal
           date={walkInModal.date}
           timeLabel={walkInModal.timeLabel}
@@ -1309,11 +1319,14 @@ export default function BusinessAppointments() {
         <div className="col gap-12">
           <div className="tiny muted">{t("bapt_whole_run")}</div>
           <div className="col gap-8">
-            <button
+            {deliveryTeam?.some((member) => member.isSelf) && <button
               type="button"
               className="row gap-10 center-v"
               disabled={batchAssigning}
-              onClick={() => assignBatchToAgent((deliveryTeam ?? []).find((m) => m.isSelf)?.userId ?? user.id ?? "self")}
+              onClick={() => {
+                const self = deliveryTeam?.find((member) => member.isSelf);
+                if (self) void assignBatchToAgent(self.userId);
+              }}
               style={{
                 padding: "10px 12px",
                 borderRadius: 12,
@@ -1327,7 +1340,7 @@ export default function BusinessAppointments() {
                 {t("dlv_deliver_myself") || "Deliver Myself"}
               </span>
               {batchAssigning && <span className="tiny muted">…</span>}
-            </button>
+            </button>}
             {(deliveryTeam ?? []).filter((m) => !m.isSelf).map((m) => (
               <button
                 key={m.userId}

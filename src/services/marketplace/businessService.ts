@@ -79,7 +79,11 @@ const inFlightQueueOwnerState = new Map<string, Promise<QueueOwnerState>>();
 const inFlightBusinessGet = new Map<string, Promise<Business | undefined>>();
 
 /** Drop coalesced in-flight GETs after a mutation so refetch can't reuse pre-write data. */
-export function bustBusinessGetCache(id: string) {
+export function bustBusinessGetCache(id?: string) {
+  if (id === undefined) {
+    inFlightBusinessGet.clear();
+    return;
+  }
   for (const key of [...inFlightBusinessGet.keys()]) {
     if (key.startsWith(`${id}:`)) inFlightBusinessGet.delete(key);
   }
@@ -127,6 +131,7 @@ const BUSINESS_COLUMNS = new Set([
   "email","showPhonePublicly","showEmailPublicly","locationPublic","deliveryEnabled",
   "deliveryRadiusKm","deliveryFee","freeDeliveryAbove","minOrderAmount","deliveryPrepMin","deliveryProofAllowed",
   "defaultSlotCapacity","maxConcurrentBookings","packageKey","bookingsEnabled","packageMismatchDismissedCategory",
+  "enabledFeatures","featuresConfigured","operatingModel","fulfillmentCapabilities",
 ]);
 
 function pickColumns<T extends Record<string, unknown>>(obj: T, allowed: Set<string>) {
@@ -179,7 +184,9 @@ export const businessService = {
     const key = `${id}:${lat ?? ""}:${lng ?? ""}`;
     const inFlight = inFlightBusinessGet.get(key);
     if (inFlight) return inFlight;
-    const promise = businessService._getUncoalesced(id, lat, lng).finally(() => inFlightBusinessGet.delete(key));
+    const promise = businessService._getUncoalesced(id, lat, lng).finally(() => {
+      if (inFlightBusinessGet.get(key) === promise) inFlightBusinessGet.delete(key);
+    });
     inFlightBusinessGet.set(key, promise);
     return promise;
   },

@@ -43,18 +43,22 @@ export function buildBusinessCapabilities(i: CapabilityInputs): Partial<Record<C
         onClick: () => nav(`${base}/catalog`),
         value: listed > 0 ? `${listed} listed` : undefined,
       },
-      hours: { done: !isDefaultHours, onClick: () => nav(`${base}/hours`) },
     } : {}),
-    ...(tools.owner ? {
+    ...(tools.hours ? { hours: { done: !isDefaultHours, onClick: () => nav(`${base}/hours`) } } : {}),
+    ...(tools.owner && tools.portfolio ? {
       photos: {
         done: (business?.gallery?.length ?? 0) > 0,
         onClick: () => nav(`${base}/edit-profile`),
       },
-      verify: { done: !!business?.verificationStatus, onClick: () => nav(`${base}/verify`) },
+    } : {}),
+    ...(tools.owner ? { verify: { done: !!business?.verificationStatus, onClick: () => nav(`${base}/verify`) } } : {}),
+    ...(tools.posts ? {
       promote: {
         done: i.postsCount > 0,
         onClick: () => nav("/community/new", { state: i.composeState }),
       },
+    } : {}),
+    ...(tools.payments ? {
       payments: {
         onClick: () => nav(`${base}/payments`),
         value: i.paymentClaims > 0 ? `${i.paymentClaims} to confirm` : undefined,

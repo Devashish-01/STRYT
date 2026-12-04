@@ -56,13 +56,13 @@ export function useAccountOptions() {
   // Businesses granted to this user (not owned by them) with a currently ACTIVE
   // session — this is what actually drives the "can I switch into it" list,
   // so a revoke (status flips off ACTIVE) removes the option immediately.
-  const delegatedGrants = (mySessions ?? []).filter((s) => s.status === "ACTIVE" && !ownedIds.has(s.businessId));
+  const delegatedGrants = (mySessions ?? []).filter((s) => s.status === "ACTIVE" && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now()) && !ownedIds.has(s.businessId));
   const provider = (myProv ?? []).find((p) => !ownedProviderId || p.id === ownedProviderId) ?? null;
 
   // Delivery hat: delivery scope OR any active assigned delivery run.
   const hasDeliveryGrant =
     DELIVERY_AGENT_ENABLED && (
-      (mySessions ?? []).some((s) => s.status === "ACTIVE" && (s.scopes ?? []).includes("delivery" as any))
+      (mySessions ?? []).some((s) => s.status === "ACTIVE" && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now()) && (s.scopes ?? []).includes("delivery"))
       || (activeDeliveryCount ?? 0) > 0
     );
 
@@ -117,18 +117,18 @@ export function useAccountOptions() {
   // or feature turned off), don't leave the user stuck in Delivery mode.
   useEffect(() => {
     if (activeContext.type !== "delivery") return;
-    if (mySessions === undefined) return; // still loading
+    if (mySessions === undefined || activeDeliveryCount === undefined) return; // still loading
     if (hasDeliveryGrant) return;
     setContext({ type: "customer", id: null, name: user.name });
     nav("/home");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeContext.type, hasDeliveryGrant, mySessions]);
+  }, [activeContext.type, activeDeliveryCount, hasDeliveryGrant, mySessions]);
 
   function pick(opt: AccountOption) {
     const ready = attemptSwitchContext({ type: opt.type, id: opt.id, name: opt.name }, opt.dest);
     if (!ready) return; // PIN sheet takes over — it navigates on success
     showToast(`Switched to ${opt.name}`);
-    nav(opt.dest);
+    nav(opt.dest, { replace: true });
   }
 
   const current = options.find((o) => o.active) ?? options[0];

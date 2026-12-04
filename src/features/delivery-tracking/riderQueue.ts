@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { createActionQueue, type ActionQueue, type FlushResult, type QueuedAction } from "@/lib/actionQueue";
+import { createActionQueue, defaultVerdict, type ActionQueue, type FlushResult, type QueuedAction } from "@/lib/actionQueue";
 import { deliveryService, type DeliveryLiveStatus } from "@/services/engagement/deliveryService";
 
 /**
@@ -10,6 +10,12 @@ import { deliveryService, type DeliveryLiveStatus } from "@/services/engagement/
 export type RiderActionKind = "pickup" | "status" | "cash";
 
 const queues = new Map<string, ActionQueue>();
+const sessionEnded = new Error("RIDER_SESSION_ENDED");
+
+/** Stop replay for this session and retain its pending work for the same rider. */
+export function suspendRiderQueue(userId: string): void {
+  queues.delete(userId);
+}
 
 /** One queue per signed-in rider, shared by the console (which adds to it) and the app-level runner (which replays it). */
 export function riderQueue(userId: string): ActionQueue {
@@ -17,14 +23,18 @@ export function riderQueue(userId: string): ActionQueue {
   if (!q) {
     q = createActionQueue({
       key: `stryt_rider_queue_v1:${userId}`,
-      run: runRiderAction,
+      run: (action) => runRiderAction(action, () => {
+        if (queues.get(userId) !== q) throw sessionEnded;
+      }),
+      classify: (error) => error === sessionEnded ? "retry" : defaultVerdict(error),
     });
     queues.set(userId, q);
   }
   return q;
 }
 
-async function runRiderAction(a: QueuedAction): Promise<void> {
+async function runRiderAction(a: QueuedAction, assertCurrentSession: () => void): Promise<void> {
+  assertCurrentSession();
   switch (a.kind as RiderActionKind) {
     case "pickup":
       await deliveryService.markPickedUp(a.subject);
@@ -35,6 +45,7 @@ async function runRiderAction(a: QueuedAction): Promise<void> {
     case "cash":
       await deliveryService.collectCash(a.subject);
       if (a.args.handoffVerified === true) {
+        assertCurrentSession();
         await deliveryService.updateStatus(a.subject, "DONE");
       }
       return;

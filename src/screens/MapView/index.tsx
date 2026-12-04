@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Check, MapPin, X } from "@/components/Icons";
 import Map, { Marker, Source, Layer } from "react-map-gl/maplibre";
 import type { MapEvent, MapRef, ViewStateChangeEvent } from "react-map-gl/maplibre";
@@ -15,6 +16,7 @@ import { RADIUS_OPTIONS, WORLD_RADIUS_KM } from "@/utils/constants";
 import { useAmbientTheme } from "@/features/ambient/useAmbientTheme";
 import { haversineKm, reverseGeocode } from "@/lib/geocode";
 import PreciseLocationSheet, { type PreciseIssueMode } from "@/components/PreciseLocationSheet";
+import { noteManualLocationChoice } from "@/lib/startupLocation";
 
 import type { Layer as MapLayer } from "./mapIcons";
 import { meIconHtml } from "./mapIcons";
@@ -188,9 +190,26 @@ export default function MapView() {
   const [driftFix, setDriftFix] = useState<{ lat: number; lng: number; area: string; accuracy?: number } | null>(null);
   const [savingDrift, setSavingDrift] = useState(false);
   const { t, tf } = useI18n();
-  const pin = useLocationPinDrop(refreshUser, showToast, (lat, lng) =>
+  const location = useLocation();
+  const navigate = useNavigate();
+  const pin = useLocationPinDrop(async (lat, lng, label) => {
+    noteManualLocationChoice();
+    if (isGuest) {
+      setGuestLocation({ lat, lng });
+      setArea(label);
+      return;
+    }
+    await userService.setLocation(lat, lng, label, user.id);
+    await refreshUser();
+  }, showToast, (lat, lng) =>
     viewport.searchAt({ lat, lng, radiusKm: radiusOverride ?? viewport.searched.radiusKm })
   );
+  const { enterPickMode } = pin;
+  useEffect(() => {
+    if (location.state?.pickLocation !== true) return;
+    enterPickMode();
+    navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true });
+  }, [enterPickMode, location, navigate]);
   // No lat/lng passed in — the heat layer only needs lampGlow (pure time-of-
   // day), not weather-driven copy, and DesktopSidebar already sets the
   // precedent for calling this arg-less to skip the weather fetch entirely.

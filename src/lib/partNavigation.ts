@@ -26,7 +26,11 @@ const PERSONAL_EXACT_ROUTES = new Set([
   "/achievements",
 ]);
 
-const PERSONAL_PREFIX_ROUTES = ["/profile", "/account", "/settings", "/safety"];
+const PERSONAL_PREFIX_ROUTES = ["/profile", "/safety"];
+
+function decodeId(id: string): string {
+  try { return decodeURIComponent(id); } catch { return id; }
+}
 
 /** Keeps the legacy Role value in lock-step with activeContext.type. */
 export function roleForContextType(type: string): Role {
@@ -56,7 +60,8 @@ export function effectivePartForLocation(
 ): Part {
   const pathPart = partOfPath(pathname);
   if (pathPart.type !== "customer") return pathPart;
-  if (isPersonalOnlyRoute(pathname, search)) return { type: "customer" };
+  const isSharedInbox = pathname === "/chats" || pathname === "/notifications";
+  if (!isSharedInbox && isPersonalOnlyRoute(pathname, search)) return { type: "customer" };
   return partOfContext(ctx);
 }
 
@@ -64,9 +69,9 @@ export function effectivePartForLocation(
 export function partOfPath(to: string): Part {
   const path = to.split(/[?#]/)[0];
   const business = BUSINESS_CONSOLE.exec(path);
-  if (business) return { type: "business", id: decodeURIComponent(business[1]) };
+  if (business) return { type: "business", id: decodeId(business[1]) };
   const provider = PROVIDER_CONSOLE.exec(path);
-  if (provider) return { type: "provider", id: decodeURIComponent(provider[1]) };
+  if (provider) return { type: "provider", id: decodeId(provider[1]) };
   if (DELIVERY_CONSOLE.test(path)) return { type: "delivery" };
   return { type: "customer" };
 }
@@ -87,6 +92,16 @@ export function samePart(a: Part, b: Part): boolean {
 
 /** The part following `to` would move the user into, or null when it stays in the part they are already in. */
 export function switchTarget(active: { type: string; id: string | null }, to: string): Part | null {
-  const target = partOfPath(to);
+  const [path, search = ""] = to.split("?", 2);
+  const scope = new URLSearchParams(search.split("#")[0]);
+  let target = partOfPath(to);
+  if (target.type === "customer" && !isPersonalOnlyRoute(path, search)) {
+    if (path !== "/chats" && path !== "/notifications") return null;
+    const entityId = scope.get("entityId") ?? scope.get("id");
+    if (scope.get("scope") === "BUSINESS" && entityId) target = { type: "business", id: entityId };
+    else if (scope.get("scope") === "PROVIDER" && entityId) target = { type: "provider", id: entityId };
+    else if (scope.get("scope") === "DELIVERY") target = { type: "delivery" };
+    else return null;
+  }
   return samePart(partOfContext(active), target) ? null : target;
 }
