@@ -41,7 +41,7 @@ const USER_COLUMNS = new Set([
   // here, pickColumns silently drops them and the toggle appears to save but
   // never reaches the DB — which is how they ended up cosmetic in the first place.
   "notifNewBusiness", "notifNearbyRequests", "notifOffers", "notifNearbyAlerts",
-  "notifSilent", "notifQuietHours", "timezone",
+  "notifSilent", "notifQuietHours", "notifDigestPush", "timezone",
 ]);
 
 function pickColumns<T extends Record<string, unknown>>(obj: T, allowed: Set<string>) {

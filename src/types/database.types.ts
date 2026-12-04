@@ -2498,6 +2498,39 @@ export type Database = {
           },
         ]
       }
+      follow_requests: {
+        Row: {
+          created_at: string
+          requester_user_id: string
+          target_user_id: string
+        }
+        Insert: {
+          created_at?: string
+          requester_user_id: string
+          target_user_id: string
+        }
+        Update: {
+          created_at?: string
+          requester_user_id?: string
+          target_user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "follow_requests_requester_user_id_fkey"
+            columns: ["requester_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "follow_requests_target_user_id_fkey"
+            columns: ["target_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       follows: {
         Row: {
           created_at: string | null
@@ -2852,6 +2885,67 @@ export type Database = {
             columns: ["sharer_user_id"]
             isOneToOne: false
             referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      listing_category_change_requests: {
+        Row: {
+          id: string
+          business_id: string | null
+          provider_id: string | null
+          listing_name: string
+          current_category_name: string | null
+          requested_category_id: string
+          requested_category_name: string
+          status: string
+          requested_at: string
+          reviewed_at: string | null
+        }
+        Insert: {
+          id?: string
+          business_id?: string | null
+          provider_id?: string | null
+          listing_name: string
+          current_category_name?: string | null
+          requested_category_id: string
+          requested_category_name: string
+          status?: string
+          requested_at?: string
+          reviewed_at?: string | null
+        }
+        Update: {
+          id?: string
+          business_id?: string | null
+          provider_id?: string | null
+          listing_name?: string
+          current_category_name?: string | null
+          requested_category_id?: string
+          requested_category_name?: string
+          status?: string
+          requested_at?: string
+          reviewed_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "listing_category_change_requests_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "listing_category_change_requests_provider_id_fkey"
+            columns: ["provider_id"]
+            isOneToOne: false
+            referencedRelation: "providers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "listing_category_change_requests_requested_category_id_fkey"
+            columns: ["requested_category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
             referencedColumns: ["id"]
           },
         ]
@@ -5255,6 +5349,7 @@ export type Database = {
           notif_new_business: boolean
           notif_offers: boolean
           notif_quiet_hours: boolean
+          notif_digest_push: boolean
           notif_silent: boolean
           notification_radius_km: number | null
           onboarding_completed_at: string | null
@@ -5280,6 +5375,8 @@ export type Database = {
           terms_accepted_version: string | null
           timezone: string | null
           unit_number: string | null
+          whatsapp: string | null
+          show_whatsapp_publicly: boolean
         }
         ComputedFields: never
         Insert: {
@@ -5308,6 +5405,7 @@ export type Database = {
           notif_new_business?: boolean
           notif_offers?: boolean
           notif_quiet_hours?: boolean
+          notif_digest_push?: boolean
           notif_silent?: boolean
           notification_radius_km?: number | null
           onboarding_completed_at?: string | null
@@ -5333,6 +5431,8 @@ export type Database = {
           terms_accepted_version?: string | null
           timezone?: string | null
           unit_number?: string | null
+          whatsapp?: string | null
+          show_whatsapp_publicly?: boolean
         }
         Update: {
           admin_login_id?: string | null
@@ -5360,6 +5460,7 @@ export type Database = {
           notif_new_business?: boolean
           notif_offers?: boolean
           notif_quiet_hours?: boolean
+          notif_digest_push?: boolean
           notif_silent?: boolean
           notification_radius_km?: number | null
           onboarding_completed_at?: string | null
@@ -5385,6 +5486,8 @@ export type Database = {
           terms_accepted_version?: string | null
           timezone?: string | null
           unit_number?: string | null
+          whatsapp?: string | null
+          show_whatsapp_publicly?: boolean
         }
         Relationships: [
           {
@@ -8136,6 +8239,7 @@ export type Database = {
           lng: number
         }[]
       }
+      get_public_whatsapp: { Args: { p_user_id: string }; Returns: string }
       get_own_profile: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -8189,6 +8293,8 @@ export type Database = {
           terms_accepted_version: string | null
           timezone: string | null
           unit_number: string | null
+          whatsapp: string | null
+          show_whatsapp_publicly: boolean
         }[]
         SetofOptions: {
           from: "*"
@@ -8997,6 +9103,10 @@ export type Database = {
       }
       reserve_catalog_item: { Args: { p_item_id: string }; Returns: undefined }
       reserve_catalog_items: { Args: { p_items: Json }; Returns: undefined }
+      review_listing_category_change: {
+        Args: { p_request_id: string; p_approve: boolean }
+        Returns: undefined
+      }
       reset_entity_password_via_recovery: {
         Args: { p_answer: string; p_kind: string; p_new_password: string }
         Returns: undefined
@@ -9026,7 +9136,10 @@ export type Database = {
         Args: { p_requester: string }
         Returns: undefined
       }
+      claim_recent_notification_digest: { Args: never; Returns: Json }
       revoke_my_shared_login_sessions: { Args: never; Returns: number }
+      respond_to_follow_request: { Args: { p_accept: boolean; p_requester_user_id: string }; Returns: undefined }
+      set_personal_follow: { Args: { p_follow: boolean; p_target_user_id: string }; Returns: string }
       search_businesses_nearby: {
         Args: {
           in_lat?: number

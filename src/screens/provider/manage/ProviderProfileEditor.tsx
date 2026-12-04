@@ -1,3 +1,6 @@
+import ListingCategoryChangeStatus from "@/components/console/ListingCategoryChangeStatus";
+import { listingCategoryReviewService } from "@/services/marketplace/listingCategoryReviewService";
+import { useI18n } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { AppBar } from "@/components/common";
@@ -12,7 +15,7 @@ import { SelectableChip } from "@/components/ui/SelectableChip";
 
 export default function ProviderProfileEditor() {
   const { id = "" } = useParams();
-  const { data: p, loading } = useQuery(() => providerService.get(id), [id], `provider:${id}`);
+  const { data: p, loading, refetch } = useQuery(() => providerService.get(id), [id], `provider:${id}`);
   // Same top-level-only category source ProviderOnboard.tsx uses — a
   // provider was never given a way to change this after onboarding at all
   // (Business's own ProfileEditor.tsx at least had the chip picker, even
@@ -20,6 +23,10 @@ export default function ProviderProfileEditor() {
   const { data: categoriesData } = useQuery(() => catalogService.byKind("SERVICE"), [], "categories:SERVICE");
   const cats = categoriesData ?? [];
   const { showToast } = useApp();
+  const { t } = useI18n();
+  const { data: categoryChange, refetch: refetchCategoryChange } = useQuery(
+    () => listingCategoryReviewService.get("provider", id), [id], `provider:${id}:category-change`,
+  );
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
   const [price, setPrice] = useState("");
@@ -55,17 +62,15 @@ export default function ProviderProfileEditor() {
     }
     setSaving(true);
     try {
-      const newCat = cats.find((c) => c.id === cat);
-      await providerService.update(id, {
+      const categoryChanged = Boolean(p && cat && cat !== p.categoryId);
+      const updated = await providerService.update(id, {
         displayName: displayName.trim(),
         bio, startingPrice: Number(price), serviceRadiusKm: radius, skills,
-        categoryId: cat ?? undefined,
-        // Business Packages resolves from categoryName — without this, a
-        // provider could never correct a wrong package suggestion short of
-        // re-onboarding.
-        categoryName: newCat?.name ?? p?.categoryName,
+        ...(categoryChanged && cat ? { categoryId: cat } : {}),
       });
-      showToast("Profile saved");
+      if (categoryChanged) setCat(updated.categoryId);
+      await Promise.all([refetch(), refetchCategoryChange()]);
+      showToast(categoryChanged ? t("category_change_submitted") : "Profile saved");
     } catch {
       showToast("Couldn't save. Try again.");
     } finally {
@@ -113,6 +118,7 @@ export default function ProviderProfileEditor() {
 
         <div className="field">
           <label id="provider-category-label">Category</label>
+          <ListingCategoryChangeStatus change={categoryChange} selectionChanged={Boolean(p && cat && cat !== p.categoryId)} />
           <div className="row wrap gap-8" role="radiogroup" aria-labelledby="provider-category-label">
             {cats.map((c) => (
               <SelectableChip

@@ -67,6 +67,16 @@ export function useSocialSlice(showToast: (msg: string) => void) {
     (type: "BUSINESS" | "PROVIDER" | "USER", id: string, name?: string) => {
       const normType = type.toUpperCase() as "BUSINESS" | "PROVIDER" | "USER";
       const exists = follows.some((f) => f.type.toUpperCase() === normType && f.id === id);
+      if (normType === "USER") {
+        void socialService.setPersonalFollow(id, !exists).then((status) => {
+          setFollows((previous) => {
+            const unchanged = previous.filter((follow) => !(follow.type.toUpperCase() === "USER" && follow.id === id));
+            return status === "FOLLOWING" ? [...unchanged, { type: "USER", id }] : unchanged;
+          });
+          showToast(status === "REQUESTED" ? "Follow request sent" : status === "NONE" ? "Unfollowed" : "Following");
+        }).catch(() => showToast("Couldn't update — try again"));
+        return;
+      }
       const updated = exists
         ? follows.filter((f) => !(f.type.toUpperCase() === normType && f.id === id))
         : [...follows, { type: normType, id }];

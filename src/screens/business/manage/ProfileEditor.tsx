@@ -1,3 +1,6 @@
+import ListingCategoryChangeStatus from "@/components/console/ListingCategoryChangeStatus";
+import { listingCategoryReviewService } from "@/services/marketplace/listingCategoryReviewService";
+import { useI18n } from "@/lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { AppBar, SafeImg } from "@/components/common";
@@ -12,7 +15,6 @@ import { Camera, MapPin, X } from "@/components/Icons";
 import ManageNav from "./ManageNav";
 import { SelectableChip } from "@/components/ui/SelectableChip";
 import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
-import { getBusinessTheme } from "@/lib/businessPackages";
 import { invalidateQueryCache } from "@/hooks/useApi";
 import { bustBusinessGetCache } from "@/services";
 
@@ -22,6 +24,10 @@ export default function ProfileEditor() {
   const { data: b, loading, refetch } = useQuery(() => businessService.get(id), [id], `business:${id}`);
   const { data: categories } = useQuery(() => catalogService.getCategories(), [], "categories");
   const { showToast } = useApp();
+  const { t } = useI18n();
+  const { data: categoryChange, refetch: refetchCategoryChange } = useQuery(
+    () => listingCategoryReviewService.get("business", id), [id], `business:${id}:category-change`,
+  );
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
   const [cat, setCat] = useState("");
@@ -110,7 +116,9 @@ export default function ProfileEditor() {
   }, [b, id]);
 
 
-  const cats = categories ?? [];
+  const cats = (categories ?? [])
+    .filter((category) => category.kind !== "SERVICE")
+    .map((category) => ({ ...category, children: category.children?.filter((child) => child.kind !== "SERVICE") }));
   // A wrong phone or pincode is worse than a missing one: the shop looks reachable and isn't (PRF-6).
   const phoneDigits = phone.replace(/\D/g, "");
   const whatsappDigits = whatsapp.replace(/\D/g, "");
@@ -131,37 +139,15 @@ export default function ProfileEditor() {
     }
     setSaving(true);
     try {
-      // categoryId/categoryName were missing here — the chip picker below
-      // updated `cat` and looked selectable, but changing it never actually
-      // persisted anything. Business Packages resolves from categoryName, so
-      // a silently-ignored category change also meant a silently-stuck
-      // package suggestion.
-      const allCats = cats.flatMap((c) => [c, ...(c.children ?? [])]);
-      const newCat = allCats.find((c) => c.id === cat);
-      const prevSuggested = b
-        ? getBusinessTheme(b.categoryName, b.subCategory, b.categoryId, b.categorySlug)
-        : "generic";
       const categoryChanged = Boolean(b && cat && cat !== b.categoryId);
-      const nextSub = categoryChanged ? undefined : b?.subCategory;
-      const nextSuggested = getBusinessTheme(
-        newCat?.name ?? b?.categoryName,
-        nextSub,
-        newCat?.id ?? cat ?? b?.categoryId,
-        newCat?.slug ?? b?.categorySlug
-      );
-      const shouldSyncPackage =
-        categoryChanged && (!b?.packageKey || b.packageKey === prevSuggested) && nextSuggested !== "generic";
-
-      await businessService.update(id, {
+      const updated = await businessService.update(id, {
         name, description: desc, addressLine1: address, city, pincode, phone, whatsapp, broadcastRadius,
-        categoryId: cat ?? undefined,
-        categoryName: newCat?.name ?? b?.categoryName,
-        ...(categoryChanged ? { subCategory: "" } : {}),
-        ...(shouldSyncPackage ? { packageKey: nextSuggested, packageMismatchDismissedCategory: null } : {}),
-      } as any);
+        ...(categoryChanged ? { categoryId: cat } : {}),
+      });
+      if (categoryChanged) setCat(updated.categoryId);
       invalidateQueryCache(`business:${id}`, () => bustBusinessGetCache(id));
-      refetch();
-      showToast("Profile saved");
+      await Promise.all([refetch(), refetchCategoryChange()]);
+      showToast(categoryChanged ? t("category_change_submitted") : "Profile saved");
     } catch (err) {
       // Without this the button stayed stuck on "Saving…" and still claimed
       // success — a failed save was indistinguishable from a successful one.
@@ -249,6 +235,7 @@ export default function ProfileEditor() {
         </div>
         <div className="field">
           <label id="biz-profile-category-label">Category</label>
+          <ListingCategoryChangeStatus change={categoryChange} selectionChanged={Boolean(b && cat && cat !== b.categoryId)} />
           <div className="row wrap gap-8" role="radiogroup" aria-labelledby="biz-profile-category-label">
             {cats.map((c) => (
               <SelectableChip

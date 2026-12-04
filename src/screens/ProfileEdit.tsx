@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Camera, MapPin, Navigation, Loader, Search, X, User, Phone, Lock, CheckCircle } from "@/components/Icons";
+import { Camera, MapPin, Navigation, Loader, Search, X, User, Phone, Lock } from "@/components/Icons";
 import { useApp } from "@/store";
 import { userService, uploadService } from "@/services";
 import { AppBar, SafeImg } from "@/components/common";
@@ -10,11 +10,12 @@ import { reverseGeocode, forwardGeocode, type GeoPlace } from "@/lib/geocode";
 import { nativeGeolocation } from "@/lib/nativeGeolocation";
 import { useI18n } from "@/lib/i18n";
 import { errorCode, errorMessage } from "@/lib/errorMessage";
+import { formatPhone, normalizePhone } from "@/lib/phone";
 
 type PrivacyKey =
   | "showNamePublicly"
   | "showPostsPublicly" | "showAsksPublicly" | "showBadgesPublicly"
-  | "showPhonePublicly" | "showEmailPublicly" | "showCityPublicly"
+  | "showEmailPublicly" | "showCityPublicly"
   | "showRatingPublicly" | "locationPublic";
 
 const PRIVACY_FIELDS: { key: PrivacyKey; label: string; hint: string }[] = [
@@ -22,7 +23,6 @@ const PRIVACY_FIELDS: { key: PrivacyKey; label: string; hint: string }[] = [
   { key: "showPostsPublicly", label: "Community posts", hint: "Your posts on your public profile" },
   { key: "showAsksPublicly", label: "Service requests", hint: "Your asks/requests on your public profile" },
   { key: "showBadgesPublicly", label: "Trust badges", hint: "Earned badges & verifications" },
-  { key: "showPhonePublicly", label: "Phone number", hint: "Lets others call you from your public profile" },
   { key: "showEmailPublicly", label: "Email address", hint: "Shows your email on your public profile" },
   { key: "showCityPublicly", label: "Neighborhood", hint: "Your area/city on your public profile" },
   { key: "showRatingPublicly", label: "Rating", hint: "Your star rating on your public profile" },
@@ -40,6 +40,9 @@ export default function ProfileEdit() {
   const [alias, setAlias]     = useState(user.alias || "");
   const [avatar, setAvatar]   = useState(user.avatar || "");
   const phone = user.phone || "";
+  const [whatsapp, setWhatsapp] = useState(user.whatsapp ?? "");
+  const [whatsappPublic, setWhatsappPublic] = useState(user.showWhatsappPublicly === true);
+  const touchedContact = useRef(false);
   const [areaInput, setAreaInput] = useState(user.area || "");
   const [lat, setLat]         = useState(user.lat || 0);
   const [lng, setLng]         = useState(user.lng || 0);
@@ -49,7 +52,6 @@ export default function ProfileEdit() {
     showPostsPublicly: user.showPostsPublicly !== false,
     showAsksPublicly: user.showAsksPublicly !== false,
     showBadgesPublicly: user.showBadgesPublicly !== false,
-    showPhonePublicly: user.showPhonePublicly !== false,
     showEmailPublicly: user.showEmailPublicly === true,   // email defaults private
     showCityPublicly: user.showCityPublicly !== false,
     showRatingPublicly: user.showRatingPublicly !== false,
@@ -142,6 +144,12 @@ export default function ProfileEdit() {
       showToast(t("pedit_alias_rules"));
       return;
     }
+    const rawWhatsapp = whatsapp.trim();
+    const cleanWhatsapp = rawWhatsapp.startsWith("+") ? "+" + rawWhatsapp.replace(/\D/g, "") : normalizePhone(rawWhatsapp);
+    if (touchedContact.current && cleanWhatsapp && !/^\+[1-9]\d{7,14}$/.test(cleanWhatsapp)) {
+      showToast(t("profile_whatsapp_invalid"));
+      return;
+    }
     let resolvedLat = lat;
     let resolvedLng = lng;
     if (areaInput.trim() && areaInput.trim() !== user.area && (lat === 0 || lat === user.lat)) {
@@ -163,6 +171,10 @@ export default function ProfileEdit() {
         // Phone changes need a separate same-account verification flow.
         area: areaInput.trim() || undefined, lat: resolvedLat, lng: resolvedLng,
         ...changedPrivacy,
+        ...(touchedContact.current ? {
+          whatsapp: cleanWhatsapp || null,
+          showWhatsappPublicly: Boolean(cleanWhatsapp && whatsappPublic),
+        } : {}),
       });
       if (areaInput.trim()) setArea(areaInput.trim());
       await refreshUser();
@@ -371,48 +383,29 @@ export default function ProfileEdit() {
         <div>
           <SectionHead icon={<Phone size={15} color="var(--brand-600)" />} title={t("bon_step_contact")} />
           <div className="field">
-            <div className="row justify-between" style={{ alignItems: "center", marginBottom: 6 }}>
-              <label style={{ margin: 0 }}>{t("pedit_primary_mobile")}</label>
-              {phone && phone.replace(/\D/g, "").length === 10 && (
-                <span className="tiny bold" style={{ color: "var(--green-700)", display: "flex", alignItems: "center", gap: 4 }}>
-                  <CheckCircle size={13} color="var(--green-600)" /> Contact number
-                </span>
-              )}
-            </div>
-            <div className="row gap-8" style={{ alignItems: "center" }}>
-              <div
-                style={{
-                  padding: "10px 14px",
-                  background: "var(--ink-50)",
-                  border: "1.5px solid var(--line)",
-                  borderRadius: "var(--radius-sm)",
-                  fontWeight: 700,
-                  fontSize: 14.5,
-                  color: "var(--ink-700)",
-                  flexShrink: 0,
-                }}
-              >
-                +91
-              </div>
-              <div
-                className="grow"
-                aria-label={t("pedit_primary_mobile_aria")}
-                style={{
-                  padding: "10px 14px",
-                  background: "var(--ink-50)",
-                  border: "1.5px solid var(--line)",
-                  borderRadius: "var(--radius-sm)",
-                  fontWeight: 700,
-                  fontSize: 14.5,
-                  color: "var(--ink-700)",
-                }}
-              >
-                {phone || "—"}
-              </div>
-            </div>
-            <p className="tiny muted" style={{ marginTop: 6, lineHeight: 1.4 }}>
-              {t("ob_phone_why")}
-            </p>
+            <label htmlFor="profileedit-sign-in-phone">{t("profile_sign_in_phone")}</label>
+            <input id="profileedit-sign-in-phone" className="input" readOnly value={formatPhone(phone)} />
+            <p className="tiny muted">{t("profile_sign_in_phone_hint")}</p>
+          </div>
+          <div className="field">
+            <label htmlFor="profileedit-whatsapp">{t("bon_whatsapp_placeholder")}</label>
+            <input
+              id="profileedit-whatsapp"
+              className="input"
+              type="tel"
+              value={whatsapp}
+              maxLength={32}
+              onChange={(event) => { touchedContact.current = true; setWhatsapp(event.target.value); }}
+            />
+            <label className="row gap-8">
+              <input
+                type="checkbox"
+                checked={Boolean(whatsapp.trim() && whatsappPublic)}
+                disabled={!whatsapp.trim()}
+                onChange={(event) => { touchedContact.current = true; setWhatsappPublic(event.target.checked); }}
+              />
+              {t("profile_whatsapp_public")}
+            </label>
           </div>
         </div>
 

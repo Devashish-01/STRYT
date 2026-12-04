@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => ({ range: vi.fn(), or: vi.fn(), order: vi.fn(), limit: vi.fn(), is: vi.fn(), lt: vi.fn() }));
+const db = vi.hoisted(() => ({
+  range: vi.fn(), or: vi.fn(), order: vi.fn(), limit: vi.fn(), is: vi.fn(), lt: vi.fn(),
+  session: vi.fn(), rpc: vi.fn(),
+}));
 vi.mock("@/lib/supabaseClient", () => ({
   currentUserId: vi.fn().mockResolvedValue("test-user"),
   getSupabase: () => {
@@ -15,7 +18,7 @@ vi.mock("@/lib/supabaseClient", () => ({
       range: db.range,
       limit: db.limit,
     };
-    return { from: () => query };
+    return { from: () => query, auth: { getSession: db.session }, rpc: db.rpc };
   },
 }));
 
@@ -90,5 +93,32 @@ describe("listRecentAcrossHats", () => {
     expect(personal?.unread).toBe(100);
     expect(business).toMatchObject({ hat: { scope: "BUSINESS", id: "shop" }, unread: 1 });
     expect(db.limit).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("claimRecentDigest", () => {
+  it("shares an account claim and pins its request to that account's session", async () => {
+    db.session.mockResolvedValueOnce({ data: { session: { user: { id: "account-a" }, access_token: "session-a" } } });
+    const setHeader = vi.fn().mockResolvedValueOnce({
+      data: {
+        from: "2026-12-04T00:00:00Z", through: "2026-12-04T12:00:00Z",
+        groups: [{ scope: "BUSINESS", entityId: "shop-1", items: [], unread: 6 }],
+      },
+      error: null,
+    });
+    db.rpc.mockReturnValueOnce({ setHeader });
+    const first = notificationService.claimRecentDigest("account-a");
+    const resumed = notificationService.claimRecentDigest("account-a");
+    expect(resumed).toBe(first);
+    expect(await first).toMatchObject({ groups: [{ hat: { scope: "BUSINESS", id: "shop-1" }, unread: 6 }] });
+    expect(db.rpc).toHaveBeenLastCalledWith("claim_recent_notification_digest");
+    expect(setHeader).toHaveBeenCalledWith("Authorization", "Bearer session-a");
+  });
+
+  it("does not claim another account's cooldown after the session has changed", async () => {
+    db.rpc.mockClear();
+    db.session.mockResolvedValueOnce({ data: { session: { user: { id: "account-b" }, access_token: "session-b" } } });
+    expect(await notificationService.claimRecentDigest("account-a")).toBeNull();
+    expect(db.rpc).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import CategoryChangeQueue from "./CategoryChangeQueue";
+import { useI18n } from "@/lib/i18n";
 import { EmptyState } from "@/components/common";
 import { adminService } from "@/services/core/adminService";
 import { useQueryWithRealtime } from "@/hooks/useApi";
@@ -9,15 +11,16 @@ import { useApp } from "@/store";
 import type { QueueType } from "../types";
 
 export function AdminQueue() {
-  const [type, setType] = useState<QueueType>("business");
+  const { t: translate } = useI18n();
+  const [type, setType] = useState<QueueType | "category-change">("business");
   const queueTable = type === "business" ? "businesses" : type === "provider" ? "providers" : type === "place" ? "places" : "categories";
-  const { data, loading, error, refetch } = useQueryWithRealtime<any[]>(() => adminService.queue(type) as any, queueTable, [type], "status=eq.PENDING");
+  const { data, loading, error, refetch } = useQueryWithRealtime<any[]>(() => type === "category-change" ? Promise.resolve([]) : adminService.queue(type), queueTable, [type], "status=eq.PENDING");
   const { showToast } = useApp();
   const [done, setDone] = useState<string[]>([]);
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [addingPlace, setAddingPlace] = useState(false);
 
-  const tabs: [QueueType, string][] = [["business", "Shops"], ["provider", "Providers"], ["place", "Places"], ["category", "Categories"]];
+  const tabs: [QueueType | "category-change", string][] = [["business", "Shops"], ["provider", "Providers"], ["place", "Places"], ["category", "Categories"], ["category-change", translate("category_change_queue")]];
 
   async function act(item: any, approve: boolean) {
     if (pendingIds.includes(item.id)) return;
@@ -66,6 +69,7 @@ export function AdminQueue() {
           />
         </div>
       )}
+      {type === "category-change" ? <CategoryChangeQueue /> : <>
       {loading && <ListSkeleton count={3} />}
       {!loading && error && (
         <div className="page-pad">
@@ -128,6 +132,7 @@ export function AdminQueue() {
           })}
         </div>
       )}
+      </>}
     </>
   );
 }

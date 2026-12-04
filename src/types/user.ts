@@ -314,6 +314,7 @@ export interface PublicUser {
   /** Unique public handle — the identity strangers should see. */
   alias?: string | null;
   phone?: string;
+  whatsapp?: string;
   avatar: string;
   area: string;
   /** Precomputed server-side from the viewer's own coords — never the
@@ -375,6 +376,8 @@ export interface CurrentUser {
   /** Unique public handle — the only identity strangers see; real `name` is private. */
   alias?: string | null;
   phone: string;
+  whatsapp?: string | null;
+  showWhatsappPublicly?: boolean;
   email?: string;
   avatar: string;
   roles: Role[];
@@ -412,6 +415,7 @@ export interface CurrentUser {
   notifSilent?: boolean;
   /** Silence sounds 22:00–07:00 in the user's own `timezone`. */
   notifQuietHours?: boolean;
+  notifDigestPush?: boolean;
   /** IANA zone, seeded from the device at sign-in. Quiet hours is meaningless
    *  without it, so send-push falls back to Asia/Kolkata when it's unset. */
   timezone?: string | null;

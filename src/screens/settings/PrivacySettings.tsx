@@ -13,7 +13,7 @@ import { useI18n } from "@/lib/i18n";
  * buried mid-way down the old /settings page, now behind a row that says
  * exactly this.
  *
- * The name/phone/email/location visibility switches deliberately stay in
+ * The name/WhatsApp/email/location visibility switches deliberately stay in
  * Edit profile — they sit next to the fields they govern, which is where you
  * are when you think about them. The row at the bottom links there rather than
  * cloning them, so there is exactly one home for each switch.
@@ -112,12 +112,12 @@ export default function PrivacySettings() {
         </SettingsSection>
 
         <SettingsSection title="Your details">
-          {/* Name / phone / email / area visibility live beside the fields
+          {/* Name / WhatsApp / email / area visibility live beside the fields
               themselves in Edit profile — linking rather than duplicating, so
               each switch has exactly one home. */}
           <SettingsRow
             icon={<Pencil size={19} color="var(--brand-600)" />}
-            label="Name, phone & location privacy"
+            label={t("profile_contact_privacy")}
             hint="Managed with the fields themselves, in Edit profile"
             onClick={() => nav("/profile/edit")}
           />

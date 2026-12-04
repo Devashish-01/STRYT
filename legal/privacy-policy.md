@@ -1,8 +1,8 @@
 # STRYT — Privacy Policy
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 13 November 2026
-**Version:** 1.2
+**Last Updated:** 4 December 2026
+**Version:** 1.3
 
 ---
 
@@ -30,8 +30,9 @@ We collect only what the features you use require. Grouped by purpose:
 
 ### 3.1 Account and profile
 - Your name (real name — **kept private by default**), your public handle (**alias**), profile photo or emoji avatar, phone number, email address, neighbourhood/area, city, preferred language, roles/"hats", and your notification/discovery radius.
-- Authentication identifiers. You can sign in in two ways. **Google Sign-In (via Firebase Authentication)** gives us your Google account email and basic profile. **Phone sign-in** uses your mobile number: Google (Firebase Authentication) sends you a one-time code by SMS and confirms it, and we keep the verified number to identify your Account. We require a mobile number to complete your profile, because people on STRYT have to be able to reach each other; it is shown to others only if you switch that on in your privacy settings. We do not use your number for marketing.
-- Your privacy settings (which of: real name, posts, asks, badges, phone, email, city, rating, exact location are public), onboarding status, and account state (enabled, deletion-scheduled timestamps).
+- Authentication identifiers. **Google Sign-In (via Firebase Authentication)** gives us your Google account email and basic profile. **Phone sign-in** uses your mobile number. Google (Firebase Authentication) verifies it by SMS, and we keep the verified number to identify your account. Your sign-in number is private on your profile. Section 3.12 explains the contact details shared during an active delivery.
+- If you choose to add a **WhatsApp contact number**, we store it separately. Your personal profile displays it only when you turn on the WhatsApp visibility setting. You can hide or remove it in your profile settings.
+- Your choices for sharing your name, posts, asks, badges, WhatsApp number, email, city, rating and location, as well as your onboarding and account status.
 
 ### 3.2 Location data
 - Your **exact device location (latitude/longitude)** when you grant permission, used to show what's nearby and to set your area; on the native app this may use native GPS.
@@ -54,7 +55,7 @@ We collect only what the features you use require. Grouped by purpose:
 - **Payment records as entered in the app**: method (UPI/cash), amount, an optional note/reference you type, and the claim/confirm/reject status — including **custom/freeform payments** you send a Business or Provider with no booking attached ("Pay any amount"). **We do not receive or store your bank details, UPI PIN, card numbers, or actual UPI transaction data — those stay with your bank and UPI app** (see Section 6). Records for the not-yet-live paid tiers (subscriptions, pro-payments, settlements) exist in the schema but are not activated for end-user charging.
 
 ### 3.6 Social, community, and reputation
-- Community posts, comments, likes, poll votes, stories and who viewed them, follows, bookmarks, saved lists, and saved searches/alerts.
+- Community posts, comments, likes, poll votes, stories and who viewed them, follows, personal follow requests, bookmarks, saved lists, and saved searches/alerts.
 - Ratings and reviews, vouches, skill endorsements, Q&A and upvotes, leaderboard points, and achievement badges.
 - **Places to Visit** you submit (name, category, description, location, and photos) and their review status (pending/approved/rejected). Until approved, a submission is visible only to you and STRYT Admins.
 
@@ -68,6 +69,7 @@ We collect only what the features you use require. Grouped by purpose:
 
 ### 3.9 Device, notifications, and technical data
 - Web-push subscriptions and Firebase Cloud Messaging device tokens (to deliver notifications), your in-app notifications, and technical data such as IP address, device/browser type, and app interactions collected to operate and secure the service.
+- For the recent activity summary, we record when you last opened the app and when we last showed or sent the summary. We use those timestamps to limit repeated reminders across devices. You can choose whether to receive this summary as an Android notification.
 - **Camera access** — used only when you actively take a photo (e.g. for a listing, profile, or Content) or scan a QR code; we do not access your camera at any other time.
 - **Client error logs and crash reports** — when something goes wrong in the app we record the error message and where it happened, the app version, and basic device/browser details, so we can fix it. These are stored by us and sent to our error-monitoring processor (**Sentry**, Section 8.2). Personal data — phone numbers, email addresses, identity-document references, payment handles, coordinates and access tokens — is removed before an error report leaves your device.
 - Listing **view counts** (business/provider view logs) for reliability and analytics.
@@ -115,7 +117,7 @@ We use personal data only for purposes compatible with those for which it was co
 
 ## 5. Privacy by default (what other Users see)
 
-5.1 **Your real name is private by default.** Strangers see your alias/handle. Your phone, email, city, exact location, posts, asks, badges, and rating are shown to others **only if you switch each on** in your privacy settings.
+5.1 **Your real name is private by default.** Strangers see your alias. Your profile privacy settings control whether other users see your name, WhatsApp contact, email, city, posts, asks, badges and rating. Personal follows require acceptance by the person you request to follow. Public Business and Provider listings can be followed directly.
 
 5.2 **Exact location is private by default — from other Users.** Distances shown to other Users are computed server-side from the viewer's own location; your raw coordinates are not exposed **to them**. Exact location reaches another User only when you globally opt in, approve a specific one-time location request, start a live share, or — as a delivery partner — go on duty and accept a delivery, in which case the Business you deliver for sees it until the delivery ends.
 

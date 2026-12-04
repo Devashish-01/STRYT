@@ -98,6 +98,15 @@ export interface RecentNotificationGroup {
   unread: number;
 }
 
+export interface RecentNotificationDigest {
+  groups: RecentNotificationGroup[];
+  from: string;
+  through: string;
+}
+
+type DigestClaim = RecentNotificationDigest | { retryAfterSeconds: number } | null;
+const digestClaims = new Map<string, Promise<DigestClaim>>();
+
 function applyScope(q: any, scope?: NotifScope) {
   if (!scope) return q;
   // The rider's work: accept explicit DELIVERY rows plus legacy/20261005 /delivery links stamped PROVIDER.
@@ -176,8 +185,42 @@ export async function reconcileBookingActions(sb: ReturnType<typeof getSupabase>
 }
 
 export const notificationService = {
+  claimRecentDigest(userId: string): Promise<DigestClaim> {
+    const activeClaim = digestClaims.get(userId);
+    if (activeClaim) return activeClaim;
+    const claim = (async () => {
+      const sb = getSupabase();
+      const { data: auth } = await sb.auth.getSession();
+      if (auth.session?.user.id !== userId) return null;
+      const { data, error } = await sb.rpc("claim_recent_notification_digest")
+        .setHeader("Authorization", `Bearer ${auth.session.access_token}`);
+      if (error) throw error;
+      if (!data) return null;
+      if (typeof data === "object" && !Array.isArray(data) && typeof data.retryAfterSeconds === "number") {
+        return { retryAfterSeconds: data.retryAfterSeconds };
+      }
+      const result = data as unknown as {
+        from: string;
+        through: string;
+        groups: { scope: ClassifiedNotifScope["scope"]; entityId: string | null; unread: number; items: Record<string, unknown>[] }[];
+      };
+      const groups = result.groups.map(({ scope, entityId, items, unread }) => ({
+        hat: classifyNotificationScope({ entity_type: scope, entity_id: entityId }),
+        items: items.map(toNotif),
+        unread,
+      }));
+      return { groups, from: result.from, through: result.through };
+    })();
+    digestClaims.set(userId, claim);
+    const clear = () => {
+      if (digestClaims.get(userId) === claim) digestClaims.delete(userId);
+    };
+    void claim.then(clear, clear);
+    return claim;
+  },
+
   /** Keep a preview per hat, including hats with activity below the first page. */
-  async listRecentAcrossHats(): Promise<RecentNotificationGroup[]> {
+  async listRecentAcrossHats(includeAll = false): Promise<RecentNotificationGroup[]> {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) return [];
@@ -204,7 +247,7 @@ export const notificationService = {
           groups.set(key, group);
         }
         if (!row.is_read) group.unread += 1;
-        if (group.items.length < 5) group.items.push(toNotif(row));
+        if (includeAll || group.items.length < 5) group.items.push(toNotif(row));
       }
       const last = data?.[data.length - 1];
       if (!last?.created_at || (data?.length ?? 0) < pageSize) break;
@@ -314,16 +357,18 @@ export const notificationService = {
     return { ok: true };
   },
 
-  async markRecentRead() {
+  async markRecentRead(window?: Pick<RecentNotificationDigest, "from" | "through">) {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) return;
-    const since = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
-    const { error } = await sb.from("notifications")
+    const since = window?.from ?? new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+    let query = sb.from("notifications")
       .update({ is_read: true })
       .eq("user_id", uid)
       .eq("is_read", false)
-      .gte("created_at", since);
+      .gt("created_at", since);
+    if (window) query = query.lte("created_at", window.through);
+    const { error } = await query;
     if (error) throw error;
   },
 

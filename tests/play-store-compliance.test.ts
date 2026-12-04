@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -15,14 +15,21 @@ function walkTsFiles(dir: string): string[] {
 }
 
 describe("Play Store compliance guardrails", () => {
+  let appSources: { rel: string; content: string }[];
+
+  beforeAll(async () => {
+    const files = walkTsFiles(path.join(ROOT, "src"));
+    appSources = await Promise.all(files.map(async (file) => ({
+      rel: path.relative(ROOT, file).replace(/\\/g, "/"),
+      content: await fs.promises.readFile(file, "utf8"),
+    })));
+  }, 60_000);
+
   it("gates every direct APK download reference in src/ behind !Capacitor.isNativePlatform()", () => {
-    const srcFiles = walkTsFiles(path.join(ROOT, "src"));
     const offenders: string[] = [];
 
-    for (const file of srcFiles) {
-      const rel = path.relative(ROOT, file).replace(/\\/g, "/");
+    for (const { rel, content } of appSources) {
       if (rel === "src/lib/apkDownload.ts") continue;
-      const content = fs.readFileSync(file, "utf8");
       if (!content.includes("APK_DOWNLOAD_URL")) continue;
       if (!content.includes("!Capacitor.isNativePlatform()")) {
         offenders.push(rel);
@@ -40,16 +47,14 @@ describe("Play Store compliance guardrails", () => {
   });
 
   it("removes client-side live delivery coordinate broadcast and subscription channels", () => {
-    const srcFiles = walkTsFiles(path.join(ROOT, "src"));
     const offenders: string[] = [];
-    for (const file of srcFiles) {
-      const content = fs.readFileSync(file, "utf8");
+    for (const { rel, content } of appSources) {
       if (
         content.includes("delivery_track:") ||
         content.includes("broadcastLivePosition") ||
         content.includes("subscribeLivePosition")
       ) {
-        offenders.push(path.relative(ROOT, file).replace(/\\/g, "/"));
+        offenders.push(rel);
       }
     }
     expect(offenders).toEqual([]);
@@ -79,5 +84,13 @@ describe("Play Store compliance guardrails", () => {
     const capConfig = fs.readFileSync(path.join(ROOT, "capacitor.config.ts"), "utf8");
     expect(capConfig).toContain("webContentsDebuggingEnabled: false");
     expect(capConfig).toContain("autoUpdate: isIosSync ? 'atBackground' : false");
+  });
+
+  it("builds signed candidate artifacts with production publishing limited to main", () => {
+    const workflow = fs.readFileSync(path.join(ROOT, ".github/workflows/android-release.yml"), "utf8");
+    expect(workflow).toContain("'codex/public-release-*'");
+    expect(workflow).toContain("name: stryt-candidate-apk");
+    expect(workflow).toMatch(/name: Upload APK to Supabase Storage\r?\n +if: github\.ref == 'refs\/heads\/main'/);
+    expect(workflow).toMatch(/name: Publish to GitHub Release\r?\n +if: github\.ref == 'refs\/heads\/main'/);
   });
 });

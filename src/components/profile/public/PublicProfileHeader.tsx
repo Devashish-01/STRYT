@@ -48,6 +48,9 @@ interface PublicProfileHeaderProps {
   followersCount: number;
   hasActiveStory: boolean;
   following: boolean;
+  followRequested?: boolean;
+  followBusy?: boolean;
+  blocked?: boolean;
   chatting: boolean;
   locStatus: LocationGrantStatus;
   setLocStatus: (status: LocationGrantStatus) => void;
@@ -70,6 +73,9 @@ export default function PublicProfileHeader({
   followersCount,
   hasActiveStory,
   following,
+  followRequested = false,
+  followBusy = false,
+  blocked = false,
   chatting,
   locStatus,
   setLocStatus,
@@ -214,14 +220,14 @@ export default function PublicProfileHeader({
         </div>
 
         {/* Public contact links + exact location consent pill */}
-        {((u.phone && (isSelf || u.showPhonePublicly !== false)) ||
+        {!blocked && ((u.whatsapp) ||
           (u.email && (isSelf || u.showEmailPublicly === true)) ||
           !isSelf) && (
             <div className="row wrap gap-6" style={{ marginTop: 4 }}>
-              {u.phone && (isSelf || u.showPhonePublicly !== false) && (
-                <a href={`tel:${u.phone}`} className="pf-loc-pill">
+              {u.whatsapp && (
+                <a href={`https://wa.me/${u.whatsapp.replace(/\D/g, "")}`} className="pf-loc-pill" target="_blank" rel="noopener noreferrer">
                   <Phone size={12} color="var(--brand-600)" />
-                  <span>{u.phone}</span>
+                  <span>WhatsApp</span>
                 </a>
               )}
               {u.email && (isSelf || u.showEmailPublicly === true) && (
@@ -306,7 +312,8 @@ export default function PublicProfileHeader({
           <>
             <button
               type="button"
-              className={following ? "btn btn-sm pf-ig-action-btn row center gap-6" : "btn btn-primary btn-sm pf-ig-action-primary row center gap-6"}
+              className={following || followRequested ? "btn btn-sm pf-ig-action-btn row center gap-6" : "btn btn-primary btn-sm pf-ig-action-primary row center gap-6"}
+              disabled={followBusy || blocked}
               onClick={onToggleFollow}
             >
               {following ? (
@@ -314,17 +321,19 @@ export default function PublicProfileHeader({
                   <UserCheck size={15} />
                   <span>{t("following")}</span>
                 </>
+              ) : followRequested ? (
+                <span>{t("personal_follow_pending")}</span>
               ) : (
                 <>
                   <UserPlus size={15} />
-                  <span>{t("follow_word")}</span>
+                  <span>{t("personal_follow_action")}</span>
                 </>
               )}
             </button>
             <button
               type="button"
               className="btn btn-sm pf-ig-action-btn row center gap-6"
-              disabled={chatting}
+              disabled={chatting || blocked}
               onClick={onStartChat}
             >
               <MessageSquareText size={15} />

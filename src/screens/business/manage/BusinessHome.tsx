@@ -1,4 +1,4 @@
-import { hasSellerFeature } from "@/lib/sellerFeatures";
+import { hasSellerFeature, SELLER_FEATURES, type SellerFeature } from "@/lib/sellerFeatures";
 import { uploadService } from "@/services/core/uploadService";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -23,21 +23,18 @@ import AccountSwitcher from "@/components/AccountSwitcher";
 import { businessToolLinks, resolveBusinessToolVisibility } from "@/lib/businessTools";
 import { ConsoleTile, ConsoleTileGrid } from "@/components/console/ConsoleTile";
 import { CAPABILITY_ICON, CAPABILITY_TONE } from "@/components/console/capabilities";
-import { featureIcon, featureTone } from "@/components/console/featureIcons";
-import { BUSINESS_PACKAGES, resolvePackage } from "@/lib/businessPackages";
+import { BUSINESS_PACKAGES, resolvePackage, type ConsoleCapability } from "@/lib/businessPackages";
 import { buildConsoleSteps, consoleFor } from "@/lib/consoleSteps";
-import { rankFeatures } from "@/lib/businessFeatures";
 import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
 import { useBusinessAccess } from "@/lib/businessAccess";
 import { useAmbientTheme } from "@/features/ambient/useAmbientTheme";
 import { buildBusinessCapabilities } from "@/features/business-home/capabilities";
 import { useBusinessConsoleData } from "@/features/business-home/businessConsoleData";
-import { featureContextFor } from "@/features/business-home/featureContext";
 
 /**
  * The console's front door: who you are, the services you run (named in your trade's own words), what needs a look right now,
- * and a few suggestions for what to switch on next. Deliberately light — the heavy lifting (action queue, money, every
- * appointment) lives on the Dashboard one tab over, and every other tool is a circle in the dial on the Home button.
+ * and where to add services. The action queue, money, and every
+ * appointment live on the Dashboard. The Home dial opens the other available tools.
  */
 export default function BusinessHome() {
   const { id = "" } = useParams();
@@ -109,6 +106,23 @@ export default function BusinessHome() {
   };
   const capabilities = buildBusinessCapabilities({ ...capabilityInputs, bookingsOn: bookingsOn || hasCurrentWork });
   const tiles = buildConsoleSteps(consoleCfg.actions, capabilities);
+  const packageActions = new Set(tiles.map(({ id }) => id));
+  const serviceChoices: Array<{ feature: SellerFeature; icon: ConsoleCapability; tool?: string; to?: string; allowed: boolean; representedBy?: ConsoleCapability }> = [
+    { feature: "catalog", icon: "catalog", tool: "catalog", allowed: tools.catalog, representedBy: "catalog" },
+    { feature: "inventory", icon: "catalog", tool: "inventory", allowed: tools.inventory },
+    { feature: "bookings", icon: "bookings", tool: "appointments", allowed: tools.appointments, representedBy: "bookings" },
+    { feature: "queue", icon: "queue", tool: "queue", allowed: tools.queue, representedBy: "queue" },
+    { feature: "delivery", icon: "delivery", tool: "deliveries", allowed: tools.liveDeliveries, representedBy: "delivery" },
+    { feature: "bulk_deals", icon: "catalog", tool: "bulk-deals", allowed: tools.bulkDeals },
+    { feature: "leads", icon: "inbox", tool: "requests", allowed: tools.leads },
+    { feature: "qna", icon: "inbox", tool: "qna", allowed: tools.qna },
+    { feature: "payments", icon: "payments", tool: "payments", allowed: tools.payments, representedBy: "payments" },
+    { feature: "portfolio", icon: "photos", tool: "portfolio", allowed: tools.portfolio, representedBy: "photos" },
+    { feature: "posts", icon: "promote", tool: "community", allowed: tools.posts, representedBy: "promote" },
+    { feature: "team", icon: "inbox", to: "/account/business-access", allowed: isOwner },
+  ];
+  const selectedServices = business?.featuresConfigured ? serviceChoices.filter(({ feature, allowed, representedBy }) =>
+      allowed && hasSellerFeature(business, feature) && (!representedBy || !packageActions.has(representedBy))) : [];
   const checklist = buildConsoleSteps(consoleCfg.setup, buildBusinessCapabilities({ ...capabilityInputs, bookingsOn }));
   // A tile's own count, where one means "something is waiting on you".
   const badgeFor = (cap: string): number | undefined => {
@@ -129,9 +143,6 @@ export default function BusinessHome() {
     tools.myDeliveries && { to: `${base}/my-deliveries`, label: t("console_my_deliveries"), count: 0 },
     actionCount > 0 && { to: dashboardPath(base), label: t("mdash_action_needed"), count: actionCount },
   ].filter((link): link is { to: string; label: string; count: number } => Boolean(link));
-
-  const featureCtx = featureContextFor({ business, queueUsed: !!queue?.hasEverUsedQueue, bookingsOn, deliveryFlag: DELIVERY_AGENT_ENABLED, isOwner });
-  const suggested = isOwner ? rankFeatures(pkg.key, consoleCfg.actions.map((a) => a.id), featureCtx).recommended.slice(0, 3) : [];
 
   const headerSubtitle = isOwner
     ? `${ambient.greeting} · ${business?.ratingAvg ?? 0}★`
@@ -155,6 +166,7 @@ export default function BusinessHome() {
 
       <div className="screen-scroll">
         <div className="row gap-8 page-pad" style={{ paddingTop: 12, flexWrap: "wrap" }}>
+          {isOwner && <Link className="btn btn-primary btn-sm row gap-6 center-v" to={`${base}/features`}><Plus size={16} aria-hidden="true" /> {t("bdial_features")}</Link>}
           <button type="button" className="btn btn-outline btn-sm" aria-haspopup="dialog" onClick={() => setToolsOpen(true)}>{t("console_all_tools")}</button>
           {!isOwner && <button type="button" className="btn btn-outline btn-sm" aria-haspopup="dialog" onClick={() => setSwitcherOpen(true)}>{t("console_switch_account")}</button>}
         </div>
@@ -194,9 +206,9 @@ export default function BusinessHome() {
           </section>
         )}
 
-        <section className="page-pad" style={{ paddingTop: 14 }}>
+        <section aria-labelledby="business-home-services-title" className="page-pad" style={{ paddingTop: 14 }}>
           <div style={{ marginBottom: 8 }}>
-            <div className="semi">{t("bhome_services")}</div>
+            <h2 id="business-home-services-title" className="semi">{t("bhome_services")}</h2>
             <div className="tiny muted">{t("bhome_services_hint")}</div>
           </div>
           <ConsoleTileGrid>
@@ -212,16 +224,16 @@ export default function BusinessHome() {
                 onClick={tile.onClick}
               />
             ))}
-            {isOwner && (
+            {selectedServices.map(({ feature, icon, tool, to }) => (
               <ConsoleTile
-                icon={<Plus size={20} />}
-                label={t("bdial_features")}
-                sub={t("bfeat_sub")}
-                tint="var(--brand-50)"
-                accent="var(--brand-600)"
-                onClick={() => nav(`${base}/features`)}
+                key={feature}
+                icon={CAPABILITY_ICON[icon]}
+                label={SELLER_FEATURES[feature]}
+                tint={CAPABILITY_TONE[icon].tint}
+                accent={CAPABILITY_TONE[icon].accent}
+                onClick={() => nav(to ?? `${base}/${tool}`)}
               />
-            )}
+            ))}
           </ConsoleTileGrid>
         </section>
 
@@ -234,37 +246,6 @@ export default function BusinessHome() {
                   <span className="tiny semi" style={{ color: g.tone }}>{g.label}</span>
                 </button>
               ))}
-            </div>
-          </section>
-        )}
-
-        {suggested.length > 0 && (
-          <section style={{ paddingTop: 4 }}>
-            <div className="row between center-v page-pad" style={{ paddingBottom: 8, paddingTop: 0 }}>
-              <div>
-                <div className="semi">{t("bhome_suggested")}</div>
-                <div className="tiny muted">{t("bhome_suggested_hint")}</div>
-              </div>
-              <button className="see-all" onClick={() => nav(`${base}/features`)}>{t("bhome_see_all")}</button>
-            </div>
-            <div className="row gap-10" style={{ overflowX: "auto", padding: "2px 16px 6px", scrollSnapType: "x proximity" }}>
-              {suggested.map((f) => {
-                const tone = featureTone(f);
-                return (
-                  <button
-                    key={f.id}
-                    className="card col gap-8"
-                    onClick={() => nav(`${base}/features`)}
-                    style={{ minWidth: 214, maxWidth: 214, padding: 14, textAlign: "left", scrollSnapAlign: "start", flexShrink: 0 }}
-                  >
-                    <span style={{ width: 40, height: 40, borderRadius: 12, display: "grid", placeItems: "center", background: tone.tint, color: tone.accent }}>
-                      {featureIcon(f)}
-                    </span>
-                    <span className="semi small">{t(f.titleKey)}</span>
-                    <span className="tiny muted clamp-2" style={{ lineHeight: 1.4 }}>{t(f.pitchKey)}</span>
-                  </button>
-                );
-              })}
             </div>
           </section>
         )}

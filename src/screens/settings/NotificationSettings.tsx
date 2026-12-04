@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AppBar } from "@/components/common";
 import { SettingsSection, SettingsToggleRow } from "@/components/settings";
-import { Moon, Volume2, Store, FileText, Tag, Megaphone } from "@/components/Icons";
+import { Moon, Volume2, Store, FileText, Tag, Megaphone, Bell } from "@/components/Icons";
 import { useApp } from "@/store";
 import { userService } from "@/services";
 import RadiusSelector from "@/components/RadiusSelector";
@@ -25,6 +25,7 @@ export default function NotificationSettings() {
   const [savingRadius, setSavingRadius] = useState(false);
   const [silent, setSilent] = useState(user.notifSilent === true);
   const [quiet, setQuiet] = useState(user.notifQuietHours === true);
+  const [digestPush, setDigestPush] = useState(user.notifDigestPush === true);
   const [newBiz, setNewBiz] = useState(user.notifNewBusiness !== false);
   const [reqs, setReqs] = useState(user.notifNearbyRequests !== false);
   const [offers, setOffers] = useState(user.notifOffers !== false);
@@ -35,11 +36,12 @@ export default function NotificationSettings() {
   useEffect(() => {
     setSilent(user.notifSilent === true);
     setQuiet(user.notifQuietHours === true);
+    setDigestPush(user.notifDigestPush === true);
     setNewBiz(user.notifNewBusiness !== false);
     setReqs(user.notifNearbyRequests !== false);
     setOffers(user.notifOffers !== false);
     setNearbyAlerts(user.notifNearbyAlerts !== false);
-  }, [user.notifSilent, user.notifQuietHours, user.notifNewBusiness, user.notifNearbyRequests, user.notifOffers, user.notifNearbyAlerts]);
+  }, [user.notifSilent, user.notifQuietHours, user.notifDigestPush, user.notifNewBusiness, user.notifNearbyRequests, user.notifOffers, user.notifNearbyAlerts]);
 
   useEffect(() => {
     localStorage.setItem("settings_radius", String(radius));
@@ -147,11 +149,17 @@ export default function NotificationSettings() {
             on={quiet}
             onChange={(v) => persist({ notifQuietHours: v }, setQuiet, v, "Quiet hours on", "Quiet hours off")}
           />
+          <SettingsToggleRow
+            icon={<Bell size={19} color="var(--ink-600)" />}
+            label="Recent activity reminders"
+            hint="Send an Android reminder for new unread updates outside quiet hours"
+            on={digestPush}
+            onChange={(v) => persist({ notifDigestPush: v }, setDigestPush, v, "Recent activity reminders on", "Recent activity reminders off")}
+          />
         </SettingsSection>
 
         <p className="tiny muted" style={{ padding: "0 2px", lineHeight: 1.5 }}>
-          Bookings, queue updates, messages and payments always come through —
-          these settings only cover discovery alerts.
+          Bookings, queue updates, messages and payments arrive separately from recent activity reminders.
         </p>
       </div>
     </div>

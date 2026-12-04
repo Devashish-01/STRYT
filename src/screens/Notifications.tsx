@@ -158,7 +158,8 @@ export default function Notifications() {
     : rawScope === "DELIVERY" ? "delivery"
     : "all";
   const [filter, setFilter] = useState<FilterKey>(urlFilter);
-  const [recentOpen, setRecentOpen] = useState(false);
+  const [recentRequested, setRecentRequested] = useState(false);
+  const recentOpen = recentRequested || params.get("recent") === "1";
   useEffect(() => { setFilter(urlFilter); }, [urlFilter]);
   const scope = scopeOfFilter(filter);
   const scopeKey = JSON.stringify([user.id, filter]);
@@ -439,7 +440,7 @@ export default function Notifications() {
       />
       {user.id && (
         <div className="hscroll" role="tablist" aria-label={t("notif_filter_label")} style={{ flexShrink: 0, gap: 8, padding: "8px 16px" }}>
-          <button type="button" className="chip" onClick={() => setRecentOpen(true)}>Last 12 hours</button>
+          <button type="button" className="chip" onClick={() => setRecentRequested(true)}>Last 12 hours</button>
           {chips.map((c) => {
             const chipUnread =
               c.key === "all"
@@ -477,7 +478,14 @@ export default function Notifications() {
         <RecentHatsNotifications
           userId={user.id}
           open
-          onClose={() => setRecentOpen(false)}
+          onClose={() => {
+            setRecentRequested(false);
+            if (params.has("recent")) {
+              const next = new URLSearchParams(params);
+              next.delete("recent");
+              setParams(next, { replace: true });
+            }
+          }}
           onOpen={(alert) => {
             void notificationService.markRead(alert.id).then(() => {
               invalidateBadges();

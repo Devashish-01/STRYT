@@ -1,11 +1,11 @@
 import { getSupabase } from "@/lib/supabaseClient";
 import { Capacitor } from "@capacitor/core";
-import { isIgnoringBatteryOptimizations } from "@/lib/batteryOptimization";
 import { track, EVENTS } from "@/lib/analytics";
 
-async function loadNativePush() {
-  const { PushNotifications } = await import("@capacitor/push-notifications");
-  return PushNotifications;
+function loadNativePush() {
+  // Capacitor's plugin proxy exposes callable properties for any method,
+  // including "then". Return the module so a Promise never adopts that proxy.
+  return import("@capacitor/push-notifications");
 }
 
 function urlBase64ToUint8Array(base64: string): Uint8Array {
@@ -54,7 +54,7 @@ export async function registerPush(userId: string, options: { requestPermission?
     try {
       await nativePushTeardown?.catch(() => {});
       if (generation !== registrationGeneration) return;
-      const PushNotifications = await loadNativePush();
+      const { PushNotifications } = await loadNativePush();
       let permStatus = await PushNotifications.checkPermissions();
       if (permStatus.receive !== "granted" && options.requestPermission === false) return;
       if (permStatus.receive === "prompt" || permStatus.receive === "prompt-with-rationale") {
@@ -71,76 +71,76 @@ export async function registerPush(userId: string, options: { requestPermission?
       await PushNotifications.removeAllListeners();
       if (generation !== registrationGeneration) return;
 
-      PushNotifications.addListener("registration", async (token) => {
-        if (generation !== registrationGeneration) return;
-        const sb = getSupabase();
-        const { data } = await sb.auth.getSession();
-        const session = data.session;
-        if (generation !== registrationGeneration || session?.user.id !== userId) return;
-        currentNativeToken = token.value;
-        localStorage.setItem(NATIVE_TOKEN_KEY, token.value);
-        await queueBindingWork(async () => {
-          if (generation !== registrationGeneration) return;
-          const { error } = await sb.rpc("bind_native_push_token", {
-            p_token: token.value,
-            p_platform: "android",
-          }).setHeader("Authorization", `Bearer ${session.access_token}`);
-          if (error) console.warn("Native push binding failed:", error.code);
-        });
+      await Promise.all([
+        PushNotifications.addListener("registration", async (token) => {
+            if (generation !== registrationGeneration) return;
+            const sb = getSupabase();
+            const { data } = await sb.auth.getSession();
+            const session = data.session;
+            if (generation !== registrationGeneration || session?.user.id !== userId) return;
+            currentNativeToken = token.value;
+            localStorage.setItem(NATIVE_TOKEN_KEY, token.value);
+            await queueBindingWork(async () => {
+              if (generation !== registrationGeneration) return;
+              const { error } = await sb.rpc("bind_native_push_token", {
+                p_token: token.value,
+                p_platform: "android",
+              }).setHeader("Authorization", `Bearer ${session.access_token}`);
+              if (error) console.warn("Native push binding failed:", error.code);
+            });
 
-        // NOTE: the battery-optimization prompt used to fire here, for every
-        // Android user, justified as "keeps notifications reliable". It has
-        // been moved to the delivery duty toggle
-        // (promptBatteryExemptionForDuty in lib/batteryOptimization.ts).
-        //
-        // Play restricts REQUEST_IGNORE_BATTERY_OPTIMIZATIONS to a narrow
-        // allowlist that does NOT include notification delivery, so asking
-        // every customer here was the app's largest review risk — and it
-        // wasn't buying customers much either: a high-priority FCM message
-        // already wakes the device from Doze. Riders are the ones who really
-        // need it, because a killed foreground service freezes their live
-        // position mid-run.
-      });
-
-      PushNotifications.addListener("registrationError", (error) => {
-        console.warn("FCM registration error:", error);
-      });
-
-      PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
-        if (generation !== registrationGeneration) return;
-        // Tapping one notification only dismisses that one; anything else this
-        // app queued stays in the tray. The user is now looking at the app, so
-        // clear the rest rather than leave a stale pile behind them.
-        void PushNotifications.removeAllDeliveredNotifications().catch(() => { /* best-effort */ });
-        const data = action.notification.data;
-        // send-push puts the notifications.type key in data.type; never the title or body.
-        track(EVENTS.NOTIFICATION_OPENED, { notification_type: String(data?.type ?? "unknown"), is_push: true });
-        if (data && data.url) {
-          // SPA navigation via App.tsx listener — window.location.href here
-          // forced a full reload (splash, lost state) on every notification tap.
-          window.dispatchEvent(new CustomEvent("push-nav", { detail: data.url }));
-        }
-      });
-
-      PushNotifications.addListener("pushNotificationReceived", (notification) => {
-        if (generation !== registrationGeneration) return;
-        // DEV only: the payload carries the notification title/body and deep
-        // link, which can name a customer or a booking. Not something to write
-        // to a production device log.
-        if (import.meta.env.DEV) console.log("FCM notification received:", notification);
-        const data = notification.data ?? {};
-        const payload = {
-          id: typeof data.id === "string" ? data.id : undefined,
-          title: notification.title ?? "",
-          body: notification.body ?? "",
-          url: typeof data.url === "string" ? data.url : typeof data.deepLink === "string" ? data.deepLink : "/notifications",
-          type: String(data.type ?? "SYSTEM"),
-          entity_type: typeof data.entity_type === "string" ? data.entity_type : undefined,
-          entity_id: typeof data.entity_id === "string" ? data.entity_id : undefined,
-        };
-        // Android FCM hides OS banners while the app is foregrounded, so surface it to the in-app realtime bus.
-        window.dispatchEvent(new CustomEvent("push-received", { detail: payload }));
-      });
+            // NOTE: the battery-optimization prompt used to fire here, for every
+            // Android user, justified as "keeps notifications reliable". It has
+            // been moved to the delivery duty toggle
+            // (promptBatteryExemptionForDuty in lib/batteryOptimization.ts).
+            //
+            // Play restricts REQUEST_IGNORE_BATTERY_OPTIMIZATIONS to a narrow
+            // allowlist that does NOT include notification delivery, so asking
+            // every customer here was the app's largest review risk — and it
+            // wasn't buying customers much either: a high-priority FCM message
+            // already wakes the device from Doze. Riders are the ones who really
+            // need it, because a killed foreground service freezes their live
+            // position mid-run.
+        }),
+        PushNotifications.addListener("registrationError", (error) => {
+            console.warn("FCM registration error:", error);
+        }),
+        PushNotifications.addListener("pushNotificationActionPerformed", (action) => {
+            if (generation !== registrationGeneration) return;
+            // Tapping one notification only dismisses that one; anything else this
+            // app queued stays in the tray. The user is now looking at the app, so
+            // clear the rest rather than leave a stale pile behind them.
+            void PushNotifications.removeAllDeliveredNotifications().catch(() => { /* best-effort */ });
+            const data = action.notification.data;
+            // send-push puts the notifications.type key in data.type; never the title or body.
+            track(EVENTS.NOTIFICATION_OPENED, { notification_type: String(data?.type ?? "unknown"), is_push: true });
+            if (data && data.url) {
+              // SPA navigation via App.tsx listener — window.location.href here
+              // forced a full reload (splash, lost state) on every notification tap.
+              window.dispatchEvent(new CustomEvent("push-nav", { detail: data.url }));
+            }
+        }),
+        PushNotifications.addListener("pushNotificationReceived", (notification) => {
+            if (generation !== registrationGeneration) return;
+            // DEV only: the payload carries the notification title/body and deep
+            // link, which can name a customer or a booking. Not something to write
+            // to a production device log.
+            if (import.meta.env.DEV) console.log("FCM notification received:", notification);
+            const data = notification.data ?? {};
+            const payload = {
+              id: typeof data.id === "string" ? data.id : undefined,
+              title: notification.title ?? "",
+              body: notification.body ?? "",
+              url: typeof data.url === "string" ? data.url : typeof data.deepLink === "string" ? data.deepLink : "/notifications",
+              type: String(data.type ?? "SYSTEM"),
+              entity_type: typeof data.entity_type === "string" ? data.entity_type : undefined,
+              entity_id: typeof data.entity_id === "string" ? data.entity_id : undefined,
+            };
+            // Android FCM hides OS banners while the app is foregrounded, so surface it to the in-app realtime bus.
+            window.dispatchEvent(new CustomEvent("push-received", { detail: payload }));
+        }),
+      ]);
+      if (generation !== registrationGeneration) return;
 
       // Attach listeners BEFORE register() — see the ordering comment above.
       await PushNotifications.register();
@@ -207,7 +207,7 @@ export async function registerPush(userId: string, options: { requestPermission?
 export async function clearDeliveredNotifications(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
-    const PushNotifications = await loadNativePush();
+    const { PushNotifications } = await loadNativePush();
     await PushNotifications.removeAllDeliveredNotifications();
   } catch { /* best-effort — never block app resume */ }
 }
@@ -218,7 +218,7 @@ export async function unregisterPush(userId: string, access: string | null): Pro
     const token = currentNativeToken ?? localStorage.getItem(NATIVE_TOKEN_KEY);
     currentNativeToken = null;
     const localCleanup = (async () => {
-      const PushNotifications = await loadNativePush();
+      const { PushNotifications } = await loadNativePush();
       // The Android plugin resolves unregister before token deletion finishes.
       // Keep the installation token stable and remove this account's binding.
       await Promise.allSettled([
@@ -271,7 +271,7 @@ export async function canOfferPushPermission(): Promise<boolean> {
   try {
     if (Capacitor.isNativePlatform()) {
       if (!FCM_READY) return false;
-      const PushNotifications = await loadNativePush();
+      const { PushNotifications } = await loadNativePush();
       const { receive } = await PushNotifications.checkPermissions();
       return receive === "prompt" || receive === "prompt-with-rationale";
     }

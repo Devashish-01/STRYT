@@ -43,7 +43,7 @@ export default function ProviderManageNav({ pid }: { pid: string }) {
               <Icon size={21} strokeWidth={active ? 2.6 : 2} />
               {it.badge > 0 && <span className="provider-nav-badge" aria-hidden="true">{it.badge > 9 ? "9+" : it.badge}</span>}
             </span>
-            <span>{it.label}</span>
+            <span className={it.id === "home" ? "provider-nav-home-label" : undefined}>{it.label}</span>
           </button>
         );
       })}

@@ -1799,14 +1799,17 @@ textarea.input {
   width: 100%;
   height: 100%;
   display: flex;
-  justify-content: center;
-  align-items: flex-start;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 6px;
   /* The swipe-up that opens the dial is a vertical drag; without this the browser claims it as a scroll and cancels it. */
   touch-action: none;
   -webkit-tap-highlight-color: transparent;
 }
 .manage-home-circle {
   position: relative;
+  flex-shrink: 0;
   margin-top: -26px;
   width: 62px;
   height: 62px;
@@ -1832,9 +1835,8 @@ textarea.input {
 .manage-home.is-open .manage-home-icon.is-home { opacity: 0; transform: scale(.6); }
 .manage-home.is-open .manage-home-icon.is-close { opacity: 1; transform: rotate(-90deg) scale(1); }
 .manage-home-label {
-  position: absolute;
-  bottom: calc(7px + var(--safe-area-bottom));
   font-size: 10.5px;
+  line-height: 1.2;
   font-weight: 600;
   color: var(--ink-400);
 }
@@ -1981,7 +1983,7 @@ textarea.input {
 /* Green pill active-state, larger tap targets, and a leads badge — the
    provider console's own footer identity, distinct from the customer nav. */
 .provider-nav { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.provider-nav .nav-item { gap: 4px; padding-inline: 3px; }
+.provider-nav .nav-item { gap: 6px; padding-inline: 3px; }
 /* The shared Profile tab (FooterProfileTab) has no 30px .provider-nav-icon wrapper, so its label sat ~4px higher
    than the other four. Pad its 22px icon to the same height. */
 .provider-nav .nav-item > svg { margin: 4px 0; }
@@ -1989,6 +1991,7 @@ textarea.input {
 .provider-nav .nav-item.active::before { display: none; } /* replace brand top-bar with the green pill */
 .provider-nav-icon {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: 46px;

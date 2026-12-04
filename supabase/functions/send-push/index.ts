@@ -219,8 +219,30 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const { userId, title, body, deepLink, type, notificationId, entityType, entityId } = await req.json();
+    const request = await req.json();
+    const { userId, type, notificationId, entityType, entityId } = request;
     if (!userId) return json({ error: "userId required" }, 400, cors);
+    const isDigest = type === "RECENT_DIGEST";
+    let digestToken: string | null = null;
+    let digestAuthorizedAt = 0;
+    if (isDigest) {
+      if (!FIREBASE_SA || typeof request.digestClaimId !== "string") {
+        return json({ ok: true, webSent: 0, fcmSent: 0, skipped: "digest-unavailable" }, 200, cors);
+      }
+      const { data, error } = await admin.rpc("consume_recent_notification_digest_push", {
+        p_user_id: userId,
+        p_claim_id: request.digestClaimId,
+      });
+      if (error) return json({ error: "Digest authorization failed" }, 500, cors);
+      if (typeof data !== "string" || !data) {
+        return json({ ok: true, webSent: 0, fcmSent: 0, skipped: "digest-ineligible" }, 200, cors);
+      }
+      digestToken = data;
+      digestAuthorizedAt = Date.now();
+    }
+    const title = isDigest ? "Recent STRYT activity" : request.title;
+    const body = isDigest ? "Open your inbox to catch up on unread updates." : request.body;
+    const deepLink = isDigest ? "/notifications?recent=1" : request.deepLink;
 
     // Load the recipient's push preferences once, up front. These columns were
     // added in 20260859 — before that the six toggles in the app's Settings
@@ -246,9 +268,10 @@ Deno.serve(async (req: Request) => {
 
     let webSent = 0;
     let fcmSent = 0;
+    let digestOutcome: boolean | null = false;
 
     // 1. Deliver Web Push if configured
-    if (VAPID_PUBLIC && VAPID_PRIVATE) {
+    if (!isDigest && VAPID_PUBLIC && VAPID_PRIVATE) {
       const { data: subs } = await admin
         .from("push_subscriptions")
         .select("endpoint, p256dh, auth")
@@ -283,11 +306,13 @@ Deno.serve(async (req: Request) => {
 
     // 2. Deliver Native FCM Push if configured
     if (FIREBASE_SA) {
-      const { data: fcmTokens } = await admin
+      let tokenQuery = admin
         .from("fcm_tokens")
         .select("token, platform")
         .eq("user_id", userId)
         .eq("platform", "android");
+      if (digestToken) tokenQuery = tokenQuery.eq("token", digestToken);
+      const { data: fcmTokens } = await tokenQuery;
 
       if (fcmTokens && fcmTokens.length > 0) {
         try {
@@ -298,10 +323,15 @@ Deno.serve(async (req: Request) => {
           await Promise.all(
             fcmTokens.map(async (t: { token: string; platform: string }) => {
               try {
+                if (isDigest && Date.now() - digestAuthorizedAt > 60_000) return;
+                const nativeTitle = isDigest ? title : type === "DELIVERY" ? "Delivery update"
+                  : type === "APPOINTMENT" ? "Booking or order update" : type === "CHAT" ? "New message" : "STRYT activity";
+                if (isDigest) digestOutcome = null;
                 const res = await fetch(
                   `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
                   {
                     method: "POST",
+                    ...(isDigest ? { signal: AbortSignal.timeout(15_000) } : {}),
                     headers: {
                       "Content-Type": "application/json",
                       "Authorization": `Bearer ${accessToken}`,
@@ -309,7 +339,10 @@ Deno.serve(async (req: Request) => {
                     body: JSON.stringify({
                       message: {
                         token: t.token,
-                        notification: { title, body },
+                        notification: {
+                          title: nativeTitle,
+                          body: isDigest ? body : "Open STRYT to view this update.",
+                        },
                         // Android: give the notification a channel with sound +
                         // heads-up priority so it behaves like a real app's push
                         // (banner + sound), not a silent tray entry.
@@ -322,10 +355,12 @@ Deno.serve(async (req: Request) => {
                         // default channel rather than dropping the message.
                         android: {
                           priority: silent ? "NORMAL" : "HIGH",
+                          ...(isDigest ? { ttl: "900s" } : {}),
                           notification: {
                             ...(silent ? {} : { sound: "default", default_sound: true }),
                             channel_id: silent ? "stryt_silent" : "stryt_default",
                             notification_priority: silent ? "PRIORITY_LOW" : "PRIORITY_HIGH",
+                            ...(isDigest ? { tag: "stryt_recent_digest" } : {}),
                           },
                         },
                         apns: {
@@ -344,7 +379,9 @@ Deno.serve(async (req: Request) => {
 
                 if (res.ok) {
                   fcmSent++;
+                  if (isDigest) digestOutcome = true;
                 } else {
+                  if (isDigest) digestOutcome = false;
                   const errorRes = await res.json();
                   const status = errorRes?.error?.status;
                   const fcmCode = errorRes?.error?.details?.[0]?.errorCode;
@@ -364,6 +401,14 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    if (isDigest && digestOutcome !== null) {
+      const { error } = await admin.rpc("finish_recent_notification_digest_push", {
+        p_user_id: userId,
+        p_claim_id: request.digestClaimId,
+        p_sent: digestOutcome,
+      });
+      if (error) return json({ error: "Digest completion failed" }, 500, cors);
+    }
     return json({ ok: true, webSent, fcmSent }, 200, cors);
   } catch (e) {
     return json({ error: String(e) }, 500, cors);

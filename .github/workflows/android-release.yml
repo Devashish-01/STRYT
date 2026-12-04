@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - 'codex/public-release-*'
   workflow_dispatch:
 
 jobs:
@@ -181,18 +182,29 @@ jobs:
           path: release-artifacts/stryt.aab
           retention-days: 30
 
+      - name: Upload signed candidate APK for device testing
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: stryt-candidate-apk
+          path: release-artifacts/stryt.apk
+          retention-days: 14
+
       - name: Upload APK to Supabase Storage
+        if: github.ref == 'refs/heads/main'
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node scripts/upload-apk.mjs
 
       - name: Get commit info
+        if: github.ref == 'refs/heads/main'
         id: info
         run: |
           echo "sha=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
           echo "date=$(date +%Y-%m-%d)" >> $GITHUB_OUTPUT
 
       - name: Publish to GitHub Release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest

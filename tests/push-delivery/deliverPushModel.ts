@@ -35,10 +35,15 @@ export interface DeliveryResult {
 
 // Repo root: vitest runs with cwd at the project root.
 const ROOT = process.cwd();
+const sourceFiles = new Map<string, string>();
 
 function readIfExists(rel: string): string {
+  const cached = sourceFiles.get(rel);
+  if (cached !== undefined) return cached;
   const p = path.join(ROOT, rel);
-  return fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
+  const content = fs.existsSync(p) ? fs.readFileSync(p, "utf8") : "";
+  sourceFiles.set(rel, content);
+  return content;
 }
 
 // --- Live repository probes ------------------------------------------------

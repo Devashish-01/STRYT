@@ -19,6 +19,7 @@ import PublicProfileTopBar from "@/components/profile/public/PublicProfileTopBar
 import PublicVisitorSheet from "@/components/profile/public/PublicVisitorSheet";
 import { useAmbientTheme } from "@/features/ambient/useAmbientTheme";
 import { useQuery } from "@/hooks/useApi";
+import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { errorMessage } from "@/lib/errorMessage";
 import { useI18n } from "@/lib/i18n";
 import { PLACEHOLDER_AVATAR } from "@/lib/placeholders";
@@ -38,7 +39,8 @@ export default function PublicProfile() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { showToast, user, isFollowing, toggleFollow } = useApp();
+  const { showToast, user, isFollowing, refreshSocial } = useApp();
+  const requireAuth = useRequireAuth();
   const { t } = useI18n();
   const ambient = useAmbientTheme(user.lat, user.lng, "customer");
 
@@ -56,9 +58,35 @@ export default function PublicProfile() {
   const [togglingPostId, setTogglingPostId] = useState<string | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [busyBlock, setBusyBlock] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
+  const [followOverride, setFollowOverride] = useState<{ id: string; status: "NONE" | "REQUESTED" | "FOLLOWING" }>();
 
   const isSelf = Boolean(user.id && user.id === id);
-  const following = isFollowing("USER", id);
+  const { data: remoteFollowStatus, refetch: refetchFollowStatus } = useQuery(
+    () => user.id && !isSelf ? socialService.personalFollowStatus(id) : Promise.resolve("NONE" as const),
+    [id, user.id, isSelf],
+  );
+  const followStatus = followOverride && followOverride.id === id
+    ? followOverride.status : remoteFollowStatus ?? (isFollowing("USER", id) ? "FOLLOWING" : "NONE");
+  const following = !blocked && followStatus === "FOLLOWING";
+  const followRequested = !blocked && followStatus === "REQUESTED";
+  useEffect(() => { setFollowOverride(undefined); }, [id]);
+
+  const togglePersonalFollow = requireAuth(async () => {
+    if (!id || !user.id || isSelf || blocked || followBusy) return;
+    setFollowBusy(true);
+    try {
+      const status = await socialService.setPersonalFollow(id, !following && !followRequested);
+      setFollowOverride({ id, status });
+      refetchFollowStatus();
+      void refreshSocial?.().catch(() => {});
+      if (status === "REQUESTED") showToast(t("personal_follow_sent"));
+    } catch (error) {
+      showToast(errorMessage(error, t("pedit_save_failed")));
+    } finally {
+      setFollowBusy(false);
+    }
+  });
 
   useEffect(() => {
     const fromUrl = publicProfileTabFromParam(searchParams.get("tab"));
@@ -217,10 +245,14 @@ export default function PublicProfile() {
       if (blocked) {
         await socialService.unblockUser(id);
         setBlocked(false);
+        refetch();
         showToast(t("pub_ig_unblocked_toast"));
       } else {
         await socialService.blockUser(id);
         setBlocked(true);
+        setFollowOverride({ id, status: "NONE" });
+        refetchFollowStatus();
+        void refreshSocial?.().catch(() => {});
         showToast(t("pub_ig_blocked_toast"));
       }
     } catch (err) {
@@ -353,11 +385,14 @@ export default function PublicProfile() {
             followersCount={followersCount}
             hasActiveStory={liveStories.length > 0}
             following={following}
+            followRequested={followRequested}
+            followBusy={followBusy}
+            blocked={blocked}
             chatting={chatting}
             locStatus={locStatus}
             setLocStatus={setLocStatus}
             improvements={improvements}
-            onToggleFollow={() => toggleFollow("USER", id, aliasName(u))}
+            onToggleFollow={togglePersonalFollow}
             onStartChat={handleStartChat}
             onOpenShare={() => setShareOpen(true)}
             onTapAvatar={handleTapAvatar}
@@ -409,11 +444,14 @@ export default function PublicProfile() {
               followersCount={followersCount}
               hasActiveStory={liveStories.length > 0}
               following={following}
+              followRequested={followRequested}
+              followBusy={followBusy}
+              blocked={blocked}
               chatting={chatting}
               locStatus={locStatus}
               setLocStatus={setLocStatus}
               improvements={improvements}
-              onToggleFollow={() => toggleFollow("USER", id, aliasName(u))}
+              onToggleFollow={togglePersonalFollow}
               onStartChat={handleStartChat}
               onOpenShare={() => setShareOpen(true)}
               onTapAvatar={handleTapAvatar}

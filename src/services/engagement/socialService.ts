@@ -1,4 +1,5 @@
 import { getSupabase, currentUserId } from "@/lib/supabaseClient";
+import { throwIfError } from "@/lib/supabasePage";
 import type { TablesInsert } from "@/lib/dbTypes";
 import { toCamel } from "@/lib/caseMap";
 import { haversineKm } from "@/lib/geocode";
@@ -506,6 +507,54 @@ export const socialService = {
       list = list.filter((p) => p.distanceKm <= radius);
     }
     return list;
+  },
+
+  async personalFollowStatus(targetId: string): Promise<"NONE" | "REQUESTED" | "FOLLOWING"> {
+    const uid = await currentUserId();
+    if (!uid || !targetId || uid === targetId) return "NONE";
+    const sb = getSupabase();
+    const [follow, request] = await Promise.all([
+      sb.from("follows").select("id").eq("follower_user_id", uid)
+        .eq("target_id", targetId).in("target_type", ["USER", "user"]).limit(1),
+      sb.from("follow_requests").select("target_user_id").eq("requester_user_id", uid)
+        .eq("target_user_id", targetId).maybeSingle(),
+    ]);
+    throwIfError(follow.error);
+    throwIfError(request.error);
+    if (follow.data?.length) return "FOLLOWING";
+    return request.data ? "REQUESTED" : "NONE";
+  },
+
+  async setPersonalFollow(targetId: string, follow: boolean) {
+    const { data, error } = await getSupabase().rpc("set_personal_follow", {
+      p_target_user_id: targetId,
+      p_follow: follow,
+    });
+    throwIfError(error);
+    return data as "NONE" | "REQUESTED" | "FOLLOWING";
+  },
+
+  async incomingFollowRequests(userId: string): Promise<{ id: string; name: string; avatar: string }[]> {
+    const sb = getSupabase();
+    const { data, error } = await sb.from("follow_requests")
+      .select("requester_user_id, users!follow_requests_requester_user_id_fkey(name, alias, avatar, show_name_publicly)")
+      .eq("target_user_id", userId).order("created_at", { ascending: false }).limit(100);
+    throwIfError(error);
+    return (data ?? []).map((request) => ({
+      id: request.requester_user_id,
+      name: aliasName({
+        alias: request.users?.alias, name: request.users?.name, showNamePublicly: request.users?.show_name_publicly,
+      }),
+      avatar: request.users?.avatar ?? "",
+    }));
+  },
+
+  async respondToFollowRequest(requesterId: string, accept: boolean): Promise<void> {
+    const { error } = await getSupabase().rpc("respond_to_follow_request", {
+      p_requester_user_id: requesterId,
+      p_accept: accept,
+    });
+    throwIfError(error);
   },
 
   // ── Mutual-follow check (both users follow each other, USER targets) ──

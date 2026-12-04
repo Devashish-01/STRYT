@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { App as CapApp } from "@capacitor/app";
+import { Capacitor } from "@capacitor/core";
 import { useAccountOptions } from "@/hooks/useAccountOptions";
+import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
+import { useApp } from "@/store";
 import type { LiveNotificationAlert } from "@/store/useNotificationBadges";
-import { notificationService, type RecentNotificationGroup } from "@/services/engagement/notificationService";
+import { notificationService, type RecentNotificationDigest, type RecentNotificationGroup } from "@/services/engagement/notificationService";
 
 interface Props {
   userId: string;
@@ -14,38 +18,84 @@ export default function RecentHatsNotifications({ userId, onOpen, open, onClose 
   const [groups, setGroups] = useState<RecentNotificationGroup[]>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [dismissed, setDismissed] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const showing = useRef(false);
+  const digestWindow = useRef<RecentNotificationDigest | undefined>(undefined);
   const { options } = useAccountOptions();
+  const { refreshNotifBadges, showToast } = useApp();
 
   useEffect(() => {
     if (!userId || open === false) return;
-    const key = `stryt_12h_digest_shown:${userId}`;
-    if (open === undefined && sessionStorage.getItem(key)) return;
     let current = true;
-    void notificationService.listRecentAcrossHats().then((result) => {
-      if (!current) return;
-      setGroups(result);
-      if (open === undefined) sessionStorage.setItem(key, "1");
-    }).catch(() => {
-      if (current) setFailed(true);
-    });
-    return () => { current = false; };
+    if (open === true) {
+      void notificationService.listRecentAcrossHats(true).then((result) => {
+        if (current) setGroups(result);
+      }).catch(() => {
+        if (current) setFailed(true);
+      });
+      return () => { current = false; };
+    }
+
+    let requesting = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    const onForeground = () => {
+      if (!current || requesting || retryTimer || showing.current || document.visibilityState === "hidden") return;
+      requesting = true;
+      void notificationService.claimRecentDigest(userId).then((result) => {
+        if (!current || !result) return;
+        if ("retryAfterSeconds" in result) {
+          retryTimer = setTimeout(() => {
+            retryTimer = undefined;
+            onForeground();
+          }, Math.min(30, Math.max(1, result.retryAfterSeconds)) * 1000);
+          return;
+        }
+        if (!result.groups.length) return;
+        digestWindow.current = result;
+        showing.current = true;
+        setGroups(result.groups);
+      }).catch(() => {
+        // Leave the permanent inbox available and retry on the next open.
+      }).finally(() => { requesting = false; });
+    };
+    onForeground();
+    document.addEventListener("visibilitychange", onForeground);
+    const handle = Capacitor.isNativePlatform()
+      ? CapApp.addListener("appStateChange", ({ isActive }) => { if (isActive) onForeground(); })
+      : null;
+    return () => {
+      current = false;
+      clearTimeout(retryTimer);
+      document.removeEventListener("visibilitychange", onForeground);
+      if (handle) void handle.then((listener) => listener.remove()).catch(() => {});
+    };
   }, [userId, open, retry]);
 
   function close() {
-    setDismissed(true);
+    showing.current = false;
+    digestWindow.current = undefined;
+    setGroups(undefined);
     onClose?.();
   }
 
-  if (open === false || dismissed || (open === undefined && !groups?.length)) return null;
+  async function markSeen() {
+    setMarking(true);
+    try {
+      await notificationService.markRecentRead(digestWindow.current);
+      refreshNotifBadges();
+      close();
+    } catch {
+      showToast("Couldn't mark notifications as read");
+    } finally {
+      setMarking(false);
+    }
+  }
+
+  if (open === false || (open === undefined && !groups?.length)) return null;
 
   return (
-    <div className="overlay" data-back-close onClick={close}>
-      <section className="sheet" role="dialog" aria-modal="true" aria-label="Last 12 hours" onClick={(event) => event.stopPropagation()}>
-        <div className="row between center-v gap-8">
-          <h2 className="h2">Last 12 hours across your hats</h2>
-          <button type="button" className="btn btn-outline btn-sm" onClick={close}>Close</button>
-        </div>
+    <AccessibleSheet isOpen onClose={close} variant="bottom-sheet" title="Last 12 hours across your hats">
+      <div className="col gap-12">
         {failed && (
           <button type="button" className="btn btn-outline btn-sm" onClick={() => { setFailed(false); setRetry((value) => value + 1); }}>
             Retry loading notifications
@@ -76,7 +126,10 @@ export default function RecentHatsNotifications({ userId, onOpen, open, onClose 
             </div>
           );
         })}
-      </section>
-    </div>
+        {groups?.some(({ unread }) => unread > 0) && (
+          <button type="button" className="btn btn-outline btn-sm" disabled={marking} onClick={() => void markSeen()}>Mark all seen</button>
+        )}
+      </div>
+    </AccessibleSheet>
   );
 }
