@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   range: vi.fn(), or: vi.fn(), order: vi.fn(), limit: vi.fn(), is: vi.fn(), lt: vi.fn(),
-  session: vi.fn(), rpc: vi.fn(),
+  session: vi.fn(), rpc: vi.fn(), cacheRead: vi.fn(),
 }));
 vi.mock("@/lib/supabaseClient", () => ({
   currentUserId: vi.fn().mockResolvedValue("test-user"),
@@ -11,6 +11,8 @@ vi.mock("@/lib/supabaseClient", () => ({
       select: () => query,
       eq: () => query,
       gte: () => query,
+      in: () => query,
+      setHeader: db.cacheRead,
       order: (...args: unknown[]) => { db.order(...args); return query; },
       or: (...args: unknown[]) => { db.or(...args); return query; },
       is: (...args: unknown[]) => { db.is(...args); return query; },
@@ -98,7 +100,9 @@ describe("listRecentAcrossHats", () => {
 
 describe("claimRecentDigest", () => {
   it("shares an account claim and pins its request to that account's session", async () => {
-    db.session.mockResolvedValueOnce({ data: { session: { user: { id: "account-a" }, access_token: "session-a" } } });
+    db.rpc.mockClear();
+    const session = { data: { session: { user: { id: "account-a" }, access_token: "session-a" } } };
+    db.session.mockResolvedValueOnce(session).mockResolvedValueOnce(session);
     const setHeader = vi.fn().mockResolvedValueOnce({
       data: {
         from: "2026-12-04T00:00:00Z", through: "2026-12-04T12:00:00Z",
@@ -109,8 +113,10 @@ describe("claimRecentDigest", () => {
     db.rpc.mockReturnValueOnce({ setHeader });
     const first = notificationService.claimRecentDigest("account-a");
     const resumed = notificationService.claimRecentDigest("account-a");
-    expect(resumed).toBe(first);
-    expect(await first).toMatchObject({ groups: [{ hat: { scope: "BUSINESS", id: "shop-1" }, unread: 6 }] });
+    const result = await first;
+    expect(await resumed).toBe(result);
+    expect(result).toMatchObject({ groups: [{ hat: { scope: "BUSINESS", id: "shop-1" }, unread: 6 }] });
+    expect(db.rpc).toHaveBeenCalledOnce();
     expect(db.rpc).toHaveBeenLastCalledWith("claim_recent_notification_digest");
     expect(setHeader).toHaveBeenCalledWith("Authorization", "Bearer session-a");
   });
@@ -120,5 +126,47 @@ describe("claimRecentDigest", () => {
     db.session.mockResolvedValueOnce({ data: { session: { user: { id: "account-b" }, access_token: "session-b" } } });
     expect(await notificationService.claimRecentDigest("account-a")).toBeNull();
     expect(db.rpc).not.toHaveBeenCalled();
+  });
+
+  it("retains an undelivered digest across a startup gate and releases it after presentation", async () => {
+    db.rpc.mockClear();
+    const session = { data: { session: { user: { id: "account-c" }, access_token: "session-c" } } };
+    db.session.mockResolvedValueOnce(session).mockResolvedValueOnce(session).mockResolvedValueOnce(session);
+    db.rpc.mockReturnValueOnce({ setHeader: vi.fn().mockResolvedValueOnce({
+      data: {
+        from: "2026-12-04T00:00:00Z", through: "2026-12-04T12:00:00Z",
+        groups: [{ scope: "CUSTOMER", entityId: null, items: [], unread: 1 }],
+      },
+      error: null,
+    }) }).mockReturnValueOnce({ setHeader: vi.fn().mockResolvedValueOnce({ data: null, error: null }) });
+
+    const interrupted = await notificationService.claimRecentDigest("account-c");
+    const reopened = await notificationService.claimRecentDigest("account-c");
+    expect(reopened).toBe(interrupted);
+    expect(db.rpc).toHaveBeenCalledOnce();
+
+    if (!reopened || "retryAfterSeconds" in reopened) throw new Error("Expected a digest");
+    notificationService.confirmRecentDigestDisplayed(reopened);
+    expect(await notificationService.claimRecentDigest("account-c")).toBeNull();
+    expect(db.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks authorization again before presenting a pending digest", async () => {
+    db.rpc.mockClear();
+    const session = { data: { session: { user: { id: "account-d" }, access_token: "session-d" } } };
+    db.session.mockResolvedValueOnce(session).mockResolvedValueOnce(session);
+    db.rpc.mockReturnValueOnce({ setHeader: vi.fn().mockResolvedValueOnce({
+      data: {
+        from: "2026-12-04T00:00:00Z", through: "2026-12-04T12:00:00Z",
+        groups: [{ scope: "BUSINESS", entityId: "shop-1", items: [{ id: "n1" }], unread: 1 }],
+      },
+      error: null,
+    }) });
+    db.cacheRead.mockResolvedValueOnce({ data: [], error: null });
+
+    expect(await notificationService.claimRecentDigest("account-d")).not.toBeNull();
+    expect(await notificationService.claimRecentDigest("account-d")).toBeNull();
+    expect(db.cacheRead).toHaveBeenCalledWith("Authorization", "Bearer session-d");
+    expect(db.rpc).toHaveBeenCalledOnce();
   });
 });

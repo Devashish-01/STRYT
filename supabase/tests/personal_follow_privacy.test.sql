@@ -49,6 +49,12 @@ begin
   exception when insufficient_privilege then null;
   end;
   insert into public.follows (follower_user_id, target_type, target_id) values (v_a, 'BUSINESS', v_shop);
+  begin
+    insert into public.leads (business_id, provider_id, from_user_id, kind)
+    values (v_shop, 'ambiguous-lead-fixture', v_a, 'contact');
+    raise exception 'A new lead with multiple seller targets unexpectedly succeeded';
+  exception when invalid_parameter_value then null;
+  end;
 
   perform pg_temp.as_actor(v_c);
   if exists (select 1 from public.follow_requests where requester_user_id = v_a and target_user_id = v_b) then
@@ -69,6 +75,24 @@ begin
     raise exception 'Approval did not create the follow and clear the request and its notice';
   end if;
 
+  perform pg_temp.as_actor(v_a);
+  perform public.set_personal_follow(v_c, true);
+  execute 'reset role';
+  update public.users set customer_enabled = false where id = v_a;
+  execute 'set local role authenticated';
+  perform pg_temp.as_actor(v_c);
+  begin
+    perform public.respond_to_follow_request(v_a, true);
+    raise exception 'A request from a suspended personal profile was accepted';
+  exception when insufficient_privilege then null;
+  end;
+  perform public.respond_to_follow_request(v_a, false);
+  if exists (select 1 from public.follow_requests where requester_user_id = v_a and target_user_id = v_c) then
+    raise exception 'A request from a suspended personal profile could not be declined';
+  end if;
+  execute 'reset role';
+  update public.users set customer_enabled = true where id = v_a;
+  execute 'set local role authenticated';
   perform pg_temp.as_actor(v_a);
   if has_column_privilege('authenticated', 'public.users', 'phone', 'SELECT')
      or has_column_privilege('authenticated', 'public.users', 'whatsapp', 'SELECT')
@@ -133,6 +157,14 @@ begin
   perform pg_temp.as_actor(v_a);
   if public.claim_recent_notification_digest() is not null then
     raise exception 'Automatic digest resumed after personal profile deletion';
+  end if;
+  begin
+    perform public.set_personal_follow(v_c, true);
+    raise exception 'A deleted personal profile created a new follow request';
+  exception when insufficient_privilege then null;
+  end;
+  if public.set_personal_follow(v_c, false) <> 'NONE' then
+    raise exception 'Withdrawal was unavailable to a deleted personal profile';
   end if;
   execute 'reset role';
   if exists (select 1 from private.notification_digest_state where user_id = v_a) then

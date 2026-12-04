@@ -23,7 +23,12 @@ const PAGES = [
 ];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const vite = await createServer({ root, server: { middlewareMode: true }, appType: "custom" });
+const vite = await createServer({
+  root,
+  server: { middlewareMode: true },
+  appType: "custom",
+  optimizeDeps: { noDiscovery: true },
+});
 
 const rendered = [];
 try {

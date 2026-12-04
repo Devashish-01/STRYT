@@ -1,4 +1,6 @@
-// Uses the same local PostgreSQL fixture dependency as delivery-tracking-privacy.mjs.
+// From the repository root:
+// npm install --prefix node_modules/.cache/stryt-sql-check --no-save @electric-sql/pglite@0.6.1
+// node scripts/db-tests/listing-category-review.mjs
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -110,6 +112,25 @@ try {
   assert.deepEqual(audit.details, { provider_id: "p", requested_category_id: "new-skill", changes: { status: { from: "PENDING", to: "REJECTED" } } });
   assert.equal((await row("select count(*)::int as count from admin_actions")).count, 3);
 
+  await db.exec(`
+    set test.uid = 'seller';
+    update businesses set category_id='old-shop' where id='b';
+    update businesses set deleted_at=now() where id='b';
+    reset role;
+  `);
+  const cleanup = new URL("../../supabase/migrations/20261204040100_cleanup_deleted_listing_category_requests.sql", import.meta.url);
+  await db.exec(await readFile(cleanup, "utf8"));
+  assert.equal((await row("select count(*)::int as count from listing_category_change_requests where business_id='b' and status='PENDING'")).count, 0);
+  assert.equal((await row("select status from listing_category_change_requests where id=$1", [changed.id])).status, "APPROVED");
+
+  await db.exec(`
+    set role authenticated;
+    set test.uid = 'provider-owner';
+    update providers set category_id='old-skill' where id='p';
+    update providers set deleted_at=now() where id='p';
+  `);
+  assert.equal((await row("select status from listing_category_change_requests where provider_id='p' and requested_category_id='old-skill'")).status, "SUPERSEDED");
+  assert.equal((await row("select status from listing_category_change_requests where id=$1", [resubmitted.id])).status, "APPROVED");
   console.log("Listing category review SQL checks passed.");
 } catch (error) {
   console.error(error.message);

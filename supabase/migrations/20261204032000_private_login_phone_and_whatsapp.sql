@@ -7,8 +7,17 @@ alter table public.users
   );
 
 -- The own-profile RPC already returns the authenticated user's composite row.
--- Direct reads of the contact number remain unavailable to both public roles.
-revoke select on table public.users from public, anon, authenticated;
+-- PostgreSQL also removes existing column grants on a table-wide REVOKE.
+-- Verify that the table is already granted by column before tightening this
+-- subset, so profile reads keep working while the migration is deployed.
+do $$
+begin
+  if has_table_privilege('anon', 'public.users', 'SELECT')
+    or has_table_privilege('authenticated', 'public.users', 'SELECT') then
+    raise exception 'Replace table-wide user SELECT with scoped column grants before this migration';
+  end if;
+end;
+$$;
 revoke select (whatsapp, show_whatsapp_publicly, phone) on public.users from public, anon, authenticated;
 grant update (whatsapp, show_whatsapp_publicly) on public.users to authenticated;
 

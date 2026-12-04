@@ -71,6 +71,15 @@ export default function RecentHatsNotifications({ userId, onOpen, open, onClose 
     };
   }, [userId, open, retry]);
 
+  useEffect(() => {
+    const digest = digestWindow.current;
+    if (open === false || !groups?.length || !digest) return;
+    const frame = requestAnimationFrame(() => {
+      if (document.visibilityState !== "hidden") notificationService.confirmRecentDigestDisplayed(digest);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, groups]);
+
   function close() {
     showing.current = false;
     digestWindow.current = undefined;

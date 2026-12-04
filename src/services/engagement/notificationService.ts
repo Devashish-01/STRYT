@@ -106,6 +106,20 @@ export interface RecentNotificationDigest {
 
 type DigestClaim = RecentNotificationDigest | { retryAfterSeconds: number } | null;
 const digestClaims = new Map<string, Promise<DigestClaim>>();
+const UNPRESENTED_DIGEST_TTL_MS = 5 * 60 * 1000;
+let currentDigestSession = "";
+let unpresentedDigest: { result: RecentNotificationDigest; expiresAt: number } | undefined;
+
+function digestSessionKey(userId: string, accessToken: string): string {
+  try {
+    const encoded = accessToken.split(".")[1];
+    const claims = JSON.parse(atob(encoded.replace(/-/g, "+").replace(/_/g, "/")));
+    if (typeof claims.session_id === "string") return `${userId}:${claims.session_id}`;
+  } catch {
+    // Test and legacy tokens may lack the session claim. Fence on that token.
+  }
+  return `${userId}:${accessToken}`;
+}
 
 function applyScope(q: any, scope?: NotifScope) {
   if (!scope) return q;
@@ -185,15 +199,48 @@ export async function reconcileBookingActions(sb: ReturnType<typeof getSupabase>
 }
 
 export const notificationService = {
-  claimRecentDigest(userId: string): Promise<DigestClaim> {
-    const activeClaim = digestClaims.get(userId);
+  async claimRecentDigest(userId: string): Promise<DigestClaim> {
+    const sb = getSupabase();
+    const { data: auth } = await sb.auth.getSession();
+    if (auth.session?.user.id !== userId) return null;
+    const accessToken = auth.session.access_token;
+    const sessionKey = digestSessionKey(userId, accessToken);
+    if (currentDigestSession !== sessionKey) {
+      currentDigestSession = sessionKey;
+      unpresentedDigest = undefined;
+    }
+    if (unpresentedDigest) {
+      const cached = unpresentedDigest;
+      if (cached.expiresAt > Date.now()) {
+        // A team grant can change while the sheet is waiting behind a gate.
+        // Re-check the previews under the current session before displaying them.
+        const ids = cached.result.groups.flatMap((group) => group.items.map((item) => item.id));
+        if (!ids.length) return cached.result;
+        const { data, error } = await sb.from("notifications").select("id").eq("user_id", userId)
+          .eq("is_read", false).in("id", ids).setHeader("Authorization", `Bearer ${accessToken}`);
+        if (error) throw error;
+        if (cached !== unpresentedDigest || sessionKey !== currentDigestSession) return null;
+        const permitted = new Set((data ?? []).map((row) => row.id));
+        if (permitted.size === ids.length) return cached.result;
+        const groups = cached.result.groups.flatMap((group) => {
+          const items = group.items.filter((item) => permitted.has(item.id));
+          return items.length ? [{ ...group, items, unread: items.length }] : [];
+        });
+        if (!groups.length) {
+          unpresentedDigest = undefined;
+          return null;
+        }
+        cached.result = { ...cached.result, groups };
+        return cached.result;
+      }
+      unpresentedDigest = undefined;
+    }
+
+    const activeClaim = digestClaims.get(sessionKey);
     if (activeClaim) return activeClaim;
     const claim = (async () => {
-      const sb = getSupabase();
-      const { data: auth } = await sb.auth.getSession();
-      if (auth.session?.user.id !== userId) return null;
       const { data, error } = await sb.rpc("claim_recent_notification_digest")
-        .setHeader("Authorization", `Bearer ${auth.session.access_token}`);
+        .setHeader("Authorization", `Bearer ${accessToken}`);
       if (error) throw error;
       if (!data) return null;
       if (typeof data === "object" && !Array.isArray(data) && typeof data.retryAfterSeconds === "number") {
@@ -209,14 +256,22 @@ export const notificationService = {
         items: items.map(toNotif),
         unread,
       }));
-      return { groups, from: result.from, through: result.through };
+      const digest = { groups, from: result.from, through: result.through };
+      if (currentDigestSession === sessionKey && groups.length) {
+        unpresentedDigest = { result: digest, expiresAt: Date.now() + UNPRESENTED_DIGEST_TTL_MS };
+      }
+      return digest;
     })();
-    digestClaims.set(userId, claim);
+    digestClaims.set(sessionKey, claim);
     const clear = () => {
-      if (digestClaims.get(userId) === claim) digestClaims.delete(userId);
+      if (digestClaims.get(sessionKey) === claim) digestClaims.delete(sessionKey);
     };
     void claim.then(clear, clear);
     return claim;
+  },
+
+  confirmRecentDigestDisplayed(digest: RecentNotificationDigest) {
+    if (unpresentedDigest?.result === digest) unpresentedDigest = undefined;
   },
 
   /** Keep a preview per hat, including hats with activity below the first page. */
