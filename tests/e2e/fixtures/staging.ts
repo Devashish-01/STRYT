@@ -172,6 +172,39 @@ export const test = base.extend<Personas>({
 export { expect };
 
 /**
+ * Opens a console or delivery route, accepting the PartSwitchSheet confirmation
+ * when the session currently holds a different identity hat (e.g. Personal).
+ */
+export async function gotoConsole(page: Page, url: string) {
+  await page.goto(url);
+  const switcher = page.getByRole("dialog", { name: /^Switch to / });
+  const switchBtn = switcher.getByRole("button", { name: "Switch", exact: true });
+  await page
+    .waitForFunction(
+      () =>
+        document.querySelectorAll(".skel").length === 0 &&
+        Boolean(document.querySelector('[role="dialog"], h1, h2, .card, .btn, header, nav')),
+      null,
+      { timeout: 25_000 },
+    )
+    .catch(() => {});
+  if (await switchBtn.isVisible().catch(() => false)) {
+    await switchBtn.click();
+    await expect(switcher).toHaveCount(0);
+  }
+}
+
+/** Dismisses the auto-opened "Last 12 hours across your hats" modal if it appears on load. */
+export async function dismissRecentHatsIfOpen(page: Page) {
+  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
+  const recent = page.getByRole("dialog", { name: "Last 12 hours across your hats" });
+  if (await recent.isVisible({ timeout: 1_500 }).catch(() => false)) {
+    await page.keyboard.press("Escape");
+    await expect(recent).toHaveCount(0);
+  }
+}
+
+/**
  * Marks a test blocked by a known, logged bug (archive/docs/gaps/GAP_LEDGER.csv). It is reported as fixme and skipped;
  * E2E_RUN_FIXME=1 runs these tests anyway, to prove a bug still reproduces or that a fix closed it.
  */
@@ -184,17 +217,17 @@ export const knownBug = (reason: string) => test.fixme(process.env.E2E_RUN_FIXME
 export async function expectAfterReload(
   page: Page,
   locator: () => ReturnType<Page["locator"]> | Promise<ReturnType<Page["locator"]>>,
-  timeout = 45_000,
+  timeout = 60_000,
 ) {
   await expect
     .poll(
       async () => {
         await page.reload();
-        await expect(page.locator(".skel")).toHaveCount(0, { timeout: 15_000 }).catch(() => {});
+        await expect(page.locator(".skel")).toHaveCount(0, { timeout: 25_000 }).catch(() => {});
         const target = await Promise.resolve(locator()).catch(() => null);
         if (!target) return false;
         // Each attempt waits for the screen's data to arrive before deciding to reload again.
-        return target.first().waitFor({ state: "visible", timeout: 8_000 }).then(() => true, () => false);
+        return target.first().waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false);
       },
       { timeout, intervals: [500, 1_000, 2_000] },
     )

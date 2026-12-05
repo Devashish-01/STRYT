@@ -1,4 +1,4 @@
-import { test, expect, openAs, knownBug, type PersonaKey } from "../fixtures/staging";
+import { test, expect, openAs, knownBug, gotoConsole, type PersonaKey } from "../fixtures/staging";
 import { BUSINESS, PROVIDER, PERSONAS } from "../../../scripts/staging/personas.mjs";
 
 // Breadth coverage: every flow's screens, opened by the persona that uses them, on staging.
@@ -159,7 +159,12 @@ for (const who of WHO) {
           else document.addEventListener("DOMContentLoaded", watch);
         });
 
-        await page.goto(row.route);
+        const isConsoleOrDelivery = /^\/(?:business\/[^/]+\/manage|provider\/[^/]+\/manage|delivery)(?:\/|$)/.test(row.route);
+        if (isConsoleOrDelivery) {
+          await gotoConsole(page, row.route);
+        } else {
+          await page.goto(row.route);
+        }
         const expected = row.lands ?? row.route.split("?")[0];
         await expect(page).toHaveURL((u) => u.pathname === expected, { timeout: 20_000 });
         await expect(page.locator(".skel")).toHaveCount(0, { timeout: 25_000 });

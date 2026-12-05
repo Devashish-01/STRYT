@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect } from "./staging";
+import { expect, gotoConsole } from "./staging";
 import { BUSINESS } from "../../../scripts/staging/personas.mjs";
 
 export const SALON = `/business/${BUSINESS.id}`;
@@ -37,7 +37,7 @@ export async function joinQueue(page: Page) {
 
 /** Opens the owner's queue console with the queue switched on. */
 export async function openQueueConsole(owner: Page) {
-  await owner.goto(QUEUE);
+  await gotoConsole(owner, QUEUE);
   const toggle = owner.getByRole("button", { name: /^Queue is (ON|OFF)/ });
   await expect(toggle).toBeVisible();
   if ((await toggle.getAttribute("aria-pressed")) !== "true") {

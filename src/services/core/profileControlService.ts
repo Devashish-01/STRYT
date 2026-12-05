@@ -64,14 +64,39 @@ export const profileControlService = {
     const { data: { session } } = await sb.auth.getSession();
     if (!session || !session.user) throw new Error("Authentication required");
 
+    // What was visible before the grace period starts, so cancelling restores exactly this and doesn't expose a
+    // profile or storefront that was deliberately hidden (DEL-5, column added by 20260981).
+    let prevVisibility: PrevVisibility | null = null;
     if (targetType === "CUSTOMER") {
       const uid = session.user.id;
 
-      const { count: activeAgreements } = await sb
-        .from("agreements")
-        .select("*", { count: "exact", head: true })
-        .or(`requester_user_id.eq.${uid},responder_user_id.eq.${uid}`)
-        .not("status", "in", agreementClosedFilter());
+      // Batch independent preflight checks and visibility snapshots so mobile
+      // deletion scheduling does not stall on seven serial network round-trips.
+      const [
+        { count: activeAgreements },
+        { data: existing },
+        { data: me },
+        { data: bizRows },
+        { data: provRows },
+      ] = await Promise.all([
+        sb
+          .from("agreements")
+          .select("*", { count: "exact", head: true })
+          .or(`requester_user_id.eq.${uid},responder_user_id.eq.${uid}`)
+          .not("status", "in", agreementClosedFilter()),
+        sb
+          .from("profile_deletion_requests")
+          .select("id")
+          .eq("user_id", uid)
+          .eq("target_type", "CUSTOMER")
+          .in("status", ["PENDING", "REVIEWING"])
+          .limit(1)
+          .maybeSingle(),
+        sb.from("users").select("customer_enabled").eq("id", uid).maybeSingle(),
+        sb.from("businesses").select("id, owner_enabled").eq("owner_user_id", uid),
+        sb.from("providers").select("id, owner_enabled").eq("user_id", uid),
+      ]);
+
       if (activeAgreements && activeAgreements > 0) {
         throw new Error("You still have active deals. Finish or cancel them before deleting your account.");
       }
@@ -81,30 +106,10 @@ export const profileControlService = {
       // check only ever cost a round trip; 20260995 dropped the table with it. Payment is settled
       // directly between the two people over UPI or cash — the active-deal check above is the real
       // gate, because that is the only thing deletion could leave hanging.
-
-      const { data: existing } = await sb
-        .from("profile_deletion_requests")
-        .select("id")
-        .eq("user_id", uid)
-        .eq("target_type", "CUSTOMER")
-        .in("status", ["PENDING", "REVIEWING"])
-        .limit(1)
-        .maybeSingle();
       if (existing) {
         throw new Error("Account deletion is already scheduled. Open the deletion screen to cancel or wait for purge.");
       }
-    }
 
-    // What was visible before the grace period starts, so cancelling restores exactly this and doesn't expose a
-    // profile or storefront that was deliberately hidden (DEL-5, column added by 20260981).
-    let prevVisibility: PrevVisibility | null = null;
-    if (targetType === "CUSTOMER") {
-      const uid = session.user.id;
-      const [{ data: me }, { data: bizRows }, { data: provRows }] = await Promise.all([
-        sb.from("users").select("customer_enabled").eq("id", uid).maybeSingle(),
-        sb.from("businesses").select("id, owner_enabled").eq("owner_user_id", uid),
-        sb.from("providers").select("id, owner_enabled").eq("user_id", uid),
-      ]);
       prevVisibility = {
         customerEnabled: (me as any)?.customer_enabled !== false,
         businesses: Object.fromEntries(((bizRows ?? []) as any[]).map((b) => [b.id, b.owner_enabled !== false])),
@@ -123,23 +128,23 @@ export const profileControlService = {
     throwIfError(error);
 
     if (targetType === "CUSTOMER") {
-      const { error: userErr } = await sb
-        .from("users")
-        .update({ customer_enabled: false })
-        .eq("id", session.user.id);
+      // DEL-1: Auto-pause discoverability on user, businesses & providers during 30-day grace period
+      const [{ error: userErr }, { error: bizErr }, { error: provErr }] = await Promise.all([
+        sb
+          .from("users")
+          .update({ customer_enabled: false })
+          .eq("id", session.user.id),
+        sb
+          .from("businesses")
+          .update({ owner_enabled: false })
+          .eq("owner_user_id", session.user.id),
+        sb
+          .from("providers")
+          .update({ owner_enabled: false })
+          .eq("user_id", session.user.id),
+      ]);
       if (userErr) console.warn("Failed to soft-disable user profile:", userErr.message);
-
-      // DEL-1: Auto-pause discoverability on active businesses & providers during 30-day grace period
-      const { error: bizErr } = await sb
-        .from("businesses")
-        .update({ owner_enabled: false })
-        .eq("owner_user_id", session.user.id);
       if (bizErr) console.warn("Failed to pause owned businesses on deletion request:", bizErr.message);
-
-      const { error: provErr } = await sb
-        .from("providers")
-        .update({ owner_enabled: false })
-        .eq("user_id", session.user.id);
       if (provErr) console.warn("Failed to pause provider profile on deletion request:", provErr.message);
     }
   },

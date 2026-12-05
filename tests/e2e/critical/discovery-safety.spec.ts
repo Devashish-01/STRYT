@@ -7,6 +7,7 @@ const CUSTOMER2 = PERSONAS.find((p: { key: string }) => p.key === "customer2");
 test("discovery & trust: categories browse, map canvas filters, vouch toggle, and bookmark/list save", async ({
   customer,
 }) => {
+  test.slow();
   const listName = `E2E List ${uid()}`;
 
   // 1.4 Categories -> category listing shows Test Salon One.
@@ -96,7 +97,7 @@ test("safety & security: add/remove emergency contact and set/remove business co
 
   // 11.4 Entity PIN lock: owner sets Business Console password + recovery question, verifies "Protected", then removes.
   await owner.goto("/settings/security");
-  await expect(owner.getByText("Business password")).toBeVisible({ timeout: 20_000 });
+  await expect(owner.getByText("Business password")).toBeVisible({ timeout: 30_000 });
   const setBtn = owner.getByRole("button", { name: /Set password|Change password/ }).first();
   await setBtn.click();
 

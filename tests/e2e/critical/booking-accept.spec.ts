@@ -1,4 +1,4 @@
-import { test, expect, uid } from "../fixtures/staging";
+import { test, expect, uid, gotoConsole } from "../fixtures/staging";
 import { bookSlot, bookingCard, dateLabel, pickDay } from "../fixtures/booking";
 import { BUSINESS } from "../../../scripts/staging/personas.mjs";
 
@@ -7,9 +7,9 @@ import { BUSINESS } from "../../../scripts/staging/personas.mjs";
 test("booking: customer books, owner accepts, customer sees the confirmation", async ({ customer, owner }, testInfo) => {
   const note = `e2e accept ${uid()}`;
   const reply = `See you ${uid()}`;
-  const time = `${9 + testInfo.repeatEachIndex}:00 AM`;
+  const preferredTime = `${9 + testInfo.repeatEachIndex}:00 AM`;
 
-  await bookSlot(customer, { target: `/business/${BUSINESS.id}`, item: "Test Haircut", dayOffset: 6, time, note });
+  const time = await bookSlot(customer, { target: `/business/${BUSINESS.id}`, item: "Test Haircut", dayOffset: 6, time: preferredTime, note });
   await expect(customer.getByText(new RegExp(`booked for ${dateLabel(6)} at ${time}`, "i"))).toBeVisible();
 
   // Owner: New request in the business-scoped notifications, with Accept/Decline.
@@ -19,7 +19,7 @@ test("booking: customer books, owner accepts, customer sees the confirmation", a
   await expect(request.getByRole("button", { name: "Accept" })).toBeVisible();
 
   // Owner: the console shows the pending booking with the customer's note; accept with a reply.
-  await owner.goto(`/business/${BUSINESS.id}/manage/appointments`);
+  await gotoConsole(owner, `/business/${BUSINESS.id}/manage/appointments`);
   const card = bookingCard(owner, note);
   await expect(card.getByText("Pending")).toBeVisible({ timeout: 25_000 });
   await card.getByRole("button", { name: "Accept" }).click();
@@ -53,12 +53,16 @@ test("booking: customer books, owner accepts, customer sees the confirmation", a
 // not tell the customer "Appointment booked" for a booking the server never received.
 test("booking: a network blip during confirm never reports an unsaved booking as booked", async ({ customer }, testInfo) => {
   const note = `e2e blip ${uid()}`;
-  const time = `${3 + testInfo.repeatEachIndex}:00 PM`;
   await customer.goto(`/business/${BUSINESS.id}`);
-  await customer.getByRole("button", { name: /Book Appointment/ }).first().click();
+  const bookBtn = customer.getByRole("button", { name: /Book Appointment/ }).first();
+  await expect(bookBtn).toBeVisible({ timeout: 25_000 });
+  await bookBtn.click();
   await customer.getByRole("button", { name: /^Test Haircut ₹/ }).click();
-  await pickDay(customer, 3);
-  await customer.getByRole("button", { name: new RegExp(`^${time}`) }).click();
+  await pickDay(customer, 3 + testInfo.repeatEachIndex);
+  const slotBtn = customer.locator("button:not([disabled])").filter({ hasText: /^\d+:\d+ [AP]M\b/ }).first();
+  await expect(slotBtn).toBeVisible({ timeout: 15_000 });
+  const time = ((await slotBtn.innerText()).match(/^\d+:\d+ [AP]M/) ?? ["3:00 PM"])[0];
+  await slotBtn.click();
   await customer.getByPlaceholder(/Describe your requirement|Stylist preference/i).fill(note);
   await customer.route("**/auth/v1/user", (r) => r.abort("internetdisconnected"));
   await customer.getByRole("button", { name: `Confirm Booking · ${time}` }).click();

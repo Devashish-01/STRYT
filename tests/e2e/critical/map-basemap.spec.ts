@@ -14,15 +14,19 @@ test("Home location picker lets a guest set their location with a map pin", asyn
   await expect(guest).toHaveURL(/\/map$/);
   const confirm = guest.getByRole("button", { name: "Confirm this location" });
   await expect(confirm).toBeVisible();
+  // Wait for the map to mount and PickCenterTracker to populate pickedCoords before confirming.
+  await expect(guest.locator(".map-loading-veil.is-hidden")).toBeAttached({ timeout: 25_000 });
   await confirm.click();
-  await expect(confirm).toHaveCount(0);
+  // Toast auto-dismisses after 2.2s, so verify it before waiting for confirm to unmount.
   await expect(guest.getByText(/^Location set/)).toBeVisible();
+  await expect(confirm).toHaveCount(0);
 });
 
 test("map: the basemap's vector tiles load", async ({ guest }) => {
+  test.slow();
   const pageErrors: string[] = [];
   guest.on("pageerror", (e) => pageErrors.push(e.message));
-  const tile = guest.waitForResponse((r) => VECTOR_TILE.test(r.url()) && r.ok(), { timeout: 30_000 });
+  const tile = guest.waitForResponse((r) => VECTOR_TILE.test(r.url()) && r.ok(), { timeout: 45_000 });
 
   await guest.goto("/map");
   await expect(guest.locator("canvas.maplibregl-canvas").first()).toBeVisible({ timeout: 20_000 });

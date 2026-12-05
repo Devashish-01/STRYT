@@ -114,6 +114,24 @@ describe("classifyNotificationScope — zero skipped Personal, Business, Provide
         metadata: { businessId: "b1" },
       }),
     ).toEqual({ scope: "BUSINESS", id: "b1" });
+
+    expect(
+      classifyNotificationScope({
+        type: "RATING_REPLY",
+        deep_link: "/business/b1",
+        entity_type: "BUSINESS",
+        entity_id: "b1",
+      }),
+    ).toEqual({ scope: "CUSTOMER" });
+
+    expect(
+      classifyNotificationScope({
+        type: "RATING_REPLY",
+        deep_link: "/provider/p1",
+        entity_type: "PROVIDER",
+        entity_id: "p1",
+      }),
+    ).toEqual({ scope: "CUSTOMER" });
   });
 });
 

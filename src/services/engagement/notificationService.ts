@@ -48,7 +48,7 @@ export interface UnreadBreakdown {
   byKey: Record<string, number>;
 }
 
-const CUSTOMER_DISCOVERY_TYPES = new Set(["NEW_BUSINESS", "NEW_PROVIDER", "NEW_PLACE", "OFFER"]);
+const CUSTOMER_PERSONAL_ENTITY_TYPES = new Set(["NEW_BUSINESS", "NEW_PROVIDER", "NEW_PLACE", "OFFER", "RATING_REPLY"]);
 
 /** Canonical scope classifier used for unread breakdowns and resilient live-alert routing. */
 export function classifyNotificationScope(row: {
@@ -67,7 +67,7 @@ export function classifyNotificationScope(row: {
   if (entityType === "DELIVERY" || deepLink.startsWith("/delivery")) {
     return { scope: "DELIVERY" };
   }
-  if (CUSTOMER_DISCOVERY_TYPES.has(type) || entityType === "PLACE") {
+  if (CUSTOMER_PERSONAL_ENTITY_TYPES.has(type) || entityType === "PLACE") {
     return { scope: "CUSTOMER" };
   }
   if (entityType === "BUSINESS" && entityId) {
@@ -131,15 +131,15 @@ function applyScope(q: any, scope?: NotifScope) {
     let scoped = q
       .eq("entity_type", scope.scope)
       .eq("entity_id", scope.id ?? "")
-      .not("type", "in", "(NEW_BUSINESS,NEW_PROVIDER,OFFER)");
+      .not("type", "in", "(NEW_BUSINESS,NEW_PROVIDER,OFFER,RATING_REPLY)");
     if (scope.scope === "PROVIDER") {
       scoped = scoped.not("deep_link", "like", "/delivery%");
     }
     return scoped;
   }
-  // CUSTOMER: personal + legacy null + discovery broadcasts addressed to nearby customers.
+  // CUSTOMER: personal + legacy null + discovery broadcasts & review replies addressed to the customer.
   return q.or(
-    "entity_type.is.null,entity_type.eq.CUSTOMER,entity_type.eq.PLACE,and(entity_type.in.(BUSINESS,PROVIDER),type.in.(NEW_BUSINESS,NEW_PROVIDER,OFFER))",
+    "entity_type.is.null,entity_type.eq.CUSTOMER,entity_type.eq.PLACE,and(entity_type.in.(BUSINESS,PROVIDER),type.in.(NEW_BUSINESS,NEW_PROVIDER,OFFER,RATING_REPLY))",
   );
 }
 

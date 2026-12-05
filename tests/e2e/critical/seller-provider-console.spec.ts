@@ -1,4 +1,4 @@
-import { test, expect, uid, expectAfterReload } from "../fixtures/staging";
+import { test, expect, uid, expectAfterReload, gotoConsole } from "../fixtures/staging";
 import { pickDay } from "../fixtures/booking";
 import { BUSINESS, PROVIDER } from "../../../scripts/staging/personas.mjs";
 
@@ -35,7 +35,7 @@ test("seller console: Q&A customer question and owner verified answer flow", asy
   await expect(customer.getByText(questionText).first()).toBeVisible();
 
   // 2. Owner answers in Q&A manager -> Customer sees Verified Answer on storefront.
-  await owner.goto(`/business/${BUSINESS.id}/manage/qna`);
+  await gotoConsole(owner, `/business/${BUSINESS.id}/manage/qna`);
   const qaCard = owner.locator("div.card").filter({ hasText: questionText });
   await expect(qaCard).toBeVisible({ timeout: 25_000 });
   await qaCard.getByPlaceholder("Type your answer…").fill(answerText);
@@ -53,7 +53,7 @@ test("seller console: catalog item edit/delete and store hours save", async ({ o
   const itemName = `Temp Keratin ${uid()}`;
 
   // 1. Owner creates, edits, persists, and deletes a catalog item.
-  await owner.goto(`/business/${BUSINESS.id}/manage/catalog`);
+  await gotoConsole(owner, `/business/${BUSINESS.id}/manage/catalog`);
   await owner.getByRole("button", { name: /\+ Add|Add service|Add item/i }).first().click();
   await owner.locator("#catalogmanager-name").fill(itemName);
   await owner.locator("#catalogmanager-price").fill("450");
@@ -108,7 +108,7 @@ test("provider jobs: customer books service, provider accepts and marks job comp
   await customer.getByRole("button", { name: new RegExp(`(Confirm Booking|Confirm Visit) · ${time}`) }).click();
   await expect(customer.getByText(/booked for|requested for/i).first()).toBeVisible();
 
-  await provider.goto(`/provider/${PROVIDER.id}/manage/jobs`);
+  await gotoConsole(provider, `/provider/${PROVIDER.id}/manage/jobs`);
   const jobCard = provider.locator("div.card").filter({ hasText: note });
   await expect(jobCard).toBeVisible({ timeout: 25_000 });
   await jobCard.getByRole("button", { name: "Accept" }).click();

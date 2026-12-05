@@ -878,7 +878,6 @@ export default function App() {
                 this business, not just blocked on individual writes by RLS. */}
             <Route element={<BusinessAccessGuard />}>
               <Route element={<BusinessManageLayout />}>
-              <Route element={<SellerFeatureGuard kind="business" />}>
               {/* Home and the Business hub itself are open to every session —
                   both self-filter what they show a SCOPED team member (see
                   BusinessHome.tsx / ManageDashboard.tsx / BusinessHub.tsx), rather than being
@@ -887,55 +886,64 @@ export default function App() {
               <Route path="/business/:id/manage/dashboard" element={<ManageDashboard />} />
               <Route path="/business/:id/manage/business" element={<BusinessHub />} />
 
-              {/* Each group below is defense-in-depth against direct URL
-                  entry — BusinessHub/ManageNav already hide these links for a
-                  session lacking the scope, this is the server-shaped guard
-                  matching Phase T1's RLS/trigger boundaries exactly. */}
+              {/* Role/scope authorization MUST run before SellerFeatureGuard so an
+                  unauthorized teammate never sees feature status and is bounced first. */}
               <Route element={<RequireScope scope="catalog" />}>
-                <Route path="/business/:id/manage/store" element={<BusinessStoreHub />} />
-                <Route path="/business/:id/manage/catalog" element={<CatalogManager />} />
-                <Route path="/business/:id/manage/inventory" element={<InventoryAlerts />} />
-                <Route path="/business/:id/manage/portfolio" element={<BusinessPortfolio />} />
-                <Route path="/business/:id/manage/hours" element={<HoursEditor />} />
-                <Route path="/business/:id/manage/bulk-deals" element={<BulkDealsManager />} />
-                <Route path="/business/:id/manage/bulk-deals/:dealId" element={<BulkDealDetail />} />
+                <Route element={<SellerFeatureGuard kind="business" />}>
+                  <Route path="/business/:id/manage/store" element={<BusinessStoreHub />} />
+                  <Route path="/business/:id/manage/catalog" element={<CatalogManager />} />
+                  <Route path="/business/:id/manage/inventory" element={<InventoryAlerts />} />
+                  <Route path="/business/:id/manage/portfolio" element={<BusinessPortfolio />} />
+                  <Route path="/business/:id/manage/hours" element={<HoursEditor />} />
+                  <Route path="/business/:id/manage/bulk-deals" element={<BulkDealsManager />} />
+                  <Route path="/business/:id/manage/bulk-deals/:dealId" element={<BulkDealDetail />} />
+                </Route>
               </Route>
 
               <Route element={<RequireScope scope="queue" />}>
-                <Route path="/business/:id/manage/queue" element={<QueueManager />} />
+                <Route element={<SellerFeatureGuard kind="business" />}>
+                  <Route path="/business/:id/manage/queue" element={<QueueManager />} />
+                </Route>
               </Route>
 
               <Route element={<RequireScope scope="appointments" />}>
-                <Route path="/business/:id/manage/appointments" element={<BusinessAppointments />} />
-                {/* Live delivery tracking — same scope as bookings, since it's
-                    the same work seen mid-flight rather than a new capability. */}
-                <Route path="/business/:id/manage/deliveries" element={<BusinessDeliveries />} />
+                <Route element={<SellerFeatureGuard kind="business" />}>
+                  <Route path="/business/:id/manage/appointments" element={<BusinessAppointments />} />
+                  {/* Live delivery tracking — same scope as bookings, since it's
+                      the same work seen mid-flight rather than a new capability. */}
+                  <Route path="/business/:id/manage/deliveries" element={<BusinessDeliveries />} />
+                </Route>
               </Route>
 
               <Route element={<RequireBusinessDeliveryMember />}>
-                <Route path="/business/:id/manage/my-deliveries" element={<TeamMyDeliveries />} />
+                <Route element={<SellerFeatureGuard kind="business" />}>
+                  <Route path="/business/:id/manage/my-deliveries" element={<TeamMyDeliveries />} />
+                </Route>
               </Route>
 
               <Route element={<RequireScope scope="leads" />}>
-                <Route path="/business/:id/manage/qna" element={<QnaManager />} />
-                <Route path="/business/:id/manage/inbox" element={<LeadsInbox entityType="BUSINESS" />} />
-                <Route path="/business/:id/manage/requests" element={<BusinessRequests />} />
-                <Route path="/business/:id/manage/leads" element={<ConsoleLeadsRedirect kind="business" />} />
+                <Route element={<SellerFeatureGuard kind="business" />}>
+                  <Route path="/business/:id/manage/qna" element={<QnaManager />} />
+                  <Route path="/business/:id/manage/inbox" element={<LeadsInbox entityType="BUSINESS" />} />
+                  <Route path="/business/:id/manage/requests" element={<BusinessRequests />} />
+                  <Route path="/business/:id/manage/leads" element={<ConsoleLeadsRedirect kind="business" />} />
+                </Route>
               </Route>
 
               {/* Owner-only — FULL delegates and scoped team members are bounced. */}
               <Route element={<RequireOwner />}>
-                <Route path="/business/:id/manage/profile" element={<BusinessProfileHub />} />
-                <Route path="/business/:id/manage/profile/preview" element={<BusinessProfileHub preview />} />
-                <Route path="/business/:id/manage/edit-profile" element={<ProfileEditor />} />
-                <Route path="/business/:id/manage/broadcast" element={<BroadcastRadius />} />
-                <Route path="/business/:id/manage/reviews" element={<ReviewsManager />} />
-                <Route path="/business/:id/manage/payments" element={<BusinessPayments />} />
-                <Route path="/business/:id/manage/verify" element={<VerificationCenter />} />
-                <Route path="/business/:id/manage/settings" element={<BusinessSettings />} />
-                <Route path="/business/:id/manage/community" element={<BusinessCommunity />} />
-                <Route path="/business/:id/manage/features" element={<BusinessFeatures />} />
-              </Route>
+                <Route element={<SellerFeatureGuard kind="business" />}>
+                  <Route path="/business/:id/manage/profile" element={<BusinessProfileHub />} />
+                  <Route path="/business/:id/manage/profile/preview" element={<BusinessProfileHub preview />} />
+                  <Route path="/business/:id/manage/edit-profile" element={<ProfileEditor />} />
+                  <Route path="/business/:id/manage/broadcast" element={<BroadcastRadius />} />
+                  <Route path="/business/:id/manage/reviews" element={<ReviewsManager />} />
+                  <Route path="/business/:id/manage/payments" element={<BusinessPayments />} />
+                  <Route path="/business/:id/manage/verify" element={<VerificationCenter />} />
+                  <Route path="/business/:id/manage/settings" element={<BusinessSettings />} />
+                  <Route path="/business/:id/manage/community" element={<BusinessCommunity />} />
+                  <Route path="/business/:id/manage/features" element={<BusinessFeatures />} />
+                </Route>
               </Route>
               </Route>
             </Route>

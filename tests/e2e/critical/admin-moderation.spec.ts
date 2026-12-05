@@ -1,4 +1,4 @@
-import { test, expect, uid, expectAfterReload } from "../fixtures/staging";
+import { test, expect, uid, expectAfterReload, dismissRecentHatsIfOpen } from "../fixtures/staging";
 import { stagingQuery, lit, hasDb } from "../fixtures/db";
 
 // A customer reports another customer's request with details → the admin sees the report with those details
@@ -18,6 +18,7 @@ test("admin moderation: report with details, admin takes action, reporter is tol
 
   // customer2 reports it.
   await customer2.goto(`/request/${req.id}`);
+  await dismissRecentHatsIfOpen(customer2);
   await customer2.getByRole("button", { name: "Report this request" }).click();
   await customer2.getByRole("button", { name: "Looks like a scam" }).click();
   await customer2.getByPlaceholder("Add details (optional)").fill(details);

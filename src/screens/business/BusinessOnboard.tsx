@@ -337,9 +337,6 @@ export default function BusinessOnboard() {
       // earned.
       await addRole("business_owner");
       await refreshUser();
-      // #18 — land in this shop's own hat. Without it the owner was returned to
-      // /manage still in customer mode, looking at a hub that wasn't theirs.
-      if (bizId) setContext({ type: "business", id: bizId, name });
       clearDraft(); // the draft has become a listing; keeping it would re-offer it
       setDone(true);
     } catch (e) {
@@ -405,7 +402,13 @@ export default function BusinessOnboard() {
         <div className="page-pad col gap-10">
           <button
             className="btn btn-primary btn-block"
-            onClick={() => nav(createdId ? `/business/${createdId}/manage` : "/manage")}
+            onClick={() => {
+              // Switch hat only on leaving the confirmation screen; doing it in
+              // submit() invalidates this entry while navigationType is still POP
+              // on a direct load, bouncing straight past "Submitted for review".
+              if (createdId) setContext({ type: "business", id: createdId, name });
+              nav(createdId ? `/business/${createdId}/manage` : "/manage");
+            }}
           >
             Go to dashboard
           </button>

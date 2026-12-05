@@ -72,26 +72,38 @@ export const userService = {
     if (!au) throw toApiError({ code: "UNAUTHENTICATED", message: "Not signed in" }, 401);
     const uid = au.id;
 
-    // Never bypass the terms gate after a failed read.
-    const onboarding = await onboardingService.save("read");
-    let termsAcceptedVersion: string | null | undefined;
-    let termsAcceptedAt: string | null | undefined;
-    {
-      const { data: tRow, error: tErr } = await (sb.from("users") as any)
+    // Never bypass the terms gate after a failed read; run the independent
+    // profile/onboarding/terms/deletion lookups in parallel to avoid stacking
+    // serial RTTs on mobile.
+    const [
+      onboarding,
+      { data: tRow, error: tErr },
+      { data, error },
+      { data: delReq },
+    ] = await Promise.all([
+      onboardingService.save("read"),
+      (sb.from("users") as any)
         .select("terms_accepted_version, terms_accepted_at")
         .eq("id", uid)
-        .maybeSingle();
-      throwIfError(tErr);
-      if (!tErr) {
-        termsAcceptedVersion = (tRow?.terms_accepted_version ?? null) as string | null;
-        termsAcceptedAt = (tRow?.terms_accepted_at ?? null) as string | null;
-      }
-    }
+        .maybeSingle(),
+      // Sensitive columns (phone/email/emergency contact/exact coords) are no
+      // longer selectable via a plain client query — get_own_profile() is a
+      // SECURITY DEFINER RPC scoped to auth.uid(), see ISS-009.
+      sb.rpc("get_own_profile").maybeSingle(),
+      // Self-serve deletion: PENDING CUSTOMER request → purge date = created + grace
+      sb
+        .from("profile_deletion_requests")
+        .select("created_at")
+        .eq("user_id", uid)
+        .eq("target_type", "CUSTOMER")
+        .in("status", ["PENDING", "REVIEWING"])
+        .order("created_at", { ascending: false }).limit(1)
+        .maybeSingle(),
+    ]);
+    throwIfError(tErr);
+    const termsAcceptedVersion = (tRow?.terms_accepted_version ?? null) as string | null;
+    const termsAcceptedAt = (tRow?.terms_accepted_at ?? null) as string | null;
 
-    // Sensitive columns (phone/email/emergency contact/exact coords) are no
-    // longer selectable via a plain client query — get_own_profile() is a
-    // SECURITY DEFINER RPC scoped to auth.uid(), see ISS-009.
-    const { data, error } = await sb.rpc("get_own_profile").maybeSingle();
     throwIfError(error);
     if (data) {
       const u = toCamel<CurrentUser>(data);
@@ -101,15 +113,6 @@ export const userService = {
         const { data: aliasRow } = await sb.from("users").select("alias").eq("id", uid).maybeSingle();
         if (aliasRow) u.alias = (aliasRow as { alias?: string | null }).alias ?? null;
       }
-      // Self-serve deletion: PENDING CUSTOMER request → purge date = created + grace
-      const { data: delReq } = await sb
-        .from("profile_deletion_requests")
-        .select("created_at")
-        .eq("user_id", uid)
-        .eq("target_type", "CUSTOMER")
-        .in("status", ["PENDING", "REVIEWING"])
-        .order("created_at", { ascending: false }).limit(1)
-        .maybeSingle();
 
       if (delReq) {
         u.deletionScheduledAt = deletionPurgeAt(delReq.created_at).toISOString();

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, uid, personaPage, expectAfterReload } from "../fixtures/staging";
+import { test, expect, uid, personaPage, expectAfterReload, dismissRecentHatsIfOpen } from "../fixtures/staging";
 import { stagingQuery, lit, hasDb } from "../fixtures/db";
 
 // 20260990, end to end through the app: five different people report a community post, it hides itself, its author
@@ -36,6 +36,7 @@ test("community moderation: five people hide a post, the author is told, a moder
   const report = async (page: Page) => {
     await page.goto(`/community/${postId}`);
     await expect(page.getByText(title)).toBeVisible({ timeout: 30_000 });
+    await dismissRecentHatsIfOpen(page);
     await page.getByRole("button", { name: "Report post" }).click();
     await page.getByRole("button", { name: "Spam or misleading" }).click();
     await page.getByRole("button", { name: "Submit report" }).click();

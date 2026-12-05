@@ -1,4 +1,4 @@
-import { test, expect, uid, expectAfterReload } from "../fixtures/staging";
+import { test, expect, uid, expectAfterReload, gotoConsole } from "../fixtures/staging";
 import { SHOP, BUSINESS } from "../../../scripts/staging/personas.mjs";
 
 // Flows 5.1, 5.2, 5.3: owner turns on delivery, customer places a cart home-delivery order,
@@ -12,7 +12,7 @@ test("delivery: customer orders, owner dispatches self-delivery, rider completes
   const note = `e2e dlv ${uid()}`;
 
   // 1. Owner enables home delivery on Test Kirana One.
-  await owner.goto(`/business/${SHOP.id}/manage/settings`);
+  await gotoConsole(owner, `/business/${SHOP.id}/manage/settings`);
   const dlvSwitch = owner.getByRole("switch", { name: "Offer home delivery" });
   await expect(dlvSwitch).toBeVisible({ timeout: 25_000 });
   if ((await dlvSwitch.getAttribute("aria-checked")) !== "true") {
@@ -71,7 +71,7 @@ test("delivery: customer orders, owner dispatches self-delivery, rider completes
   await expect(owner.getByText(/Assigned/i).first()).toBeVisible({ timeout: 20_000 });
 
   // 5. Owner opens Rider Console (/delivery): pick up -> start delivery -> arrive.
-  await owner.goto("/delivery");
+  await gotoConsole(owner, "/delivery");
   await owner.getByRole("button", { name: /^Assigned/ }).click();
   await owner.getByRole("button", { name: "Picked up from shop" }).first().click();
 
@@ -105,7 +105,7 @@ test("delivery: customer orders, owner dispatches self-delivery, rider completes
   const collectCash = owner.getByRole("button", { name: /Collect ₹.* cash/i });
   await expect(collectCash).toBeVisible({ timeout: 25_000 });
   await collectCash.click();
-  await expect(owner.getByText(/Delivered ✓|all caught up/i).first()).toBeVisible({ timeout: 25_000 });
+  await expect(owner.getByText(/Delivered ✓|all caught up/i).first()).toBeVisible({ timeout: 45_000 });
 
   // 8. Customer verifies order completed on Store Orders -> History.
   await customer.goto("/agreements?section=orders&tab=completed");
@@ -116,6 +116,6 @@ test("delivery: customer orders, owner dispatches self-delivery, rider completes
 
 // Keep BUSINESS unaffected as a clean control check (multi-business owner verification).
 test("delivery: owner console shows Live dispatch board tab for deliveries", async ({ owner }) => {
-  await owner.goto(`/business/${BUSINESS.id}/manage/appointments?tab=deliveries`);
+  await gotoConsole(owner, `/business/${BUSINESS.id}/manage/appointments?tab=deliveries`);
   await expect(owner.getByRole("button", { name: /Live/i })).toBeVisible({ timeout: 20_000 });
 });

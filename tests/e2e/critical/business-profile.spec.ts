@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { BUSINESS } from "../../../scripts/staging/personas.mjs";
-import { expect, test } from "../fixtures/staging";
+import { expect, test, gotoConsole } from "../fixtures/staging";
 
 const storefrontPath = `/business/${BUSINESS.id}`;
 const profilePath = `${storefrontPath}/manage/profile`;
@@ -20,7 +20,7 @@ async function expectStorefront(page: Page) {
 
 test("owner can manage the business profile and preview the storefront safely", async ({ owner }) => {
   await owner.setViewportSize({ width: 360, height: 800 });
-  await owner.goto(profilePath);
+  await gotoConsole(owner, profilePath);
   await expectStorefront(owner);
   const editProfile = owner.getByRole("button", { name: "Edit profile", exact: true });
   await expect(editProfile).toBeVisible();
@@ -70,7 +70,7 @@ test("customers can book from the public storefront", async ({ customer }) => {
 });
 
 test("scoped staff cannot enter the owner profile or preview", async ({ staffQueue }) => {
-  await staffQueue.goto(profilePath);
+  await gotoConsole(staffQueue, profilePath);
   await expect(staffQueue).toHaveURL(`${storefrontPath}/manage`);
   await staffQueue.goto(`${profilePath}/preview`);
   await expect(staffQueue).toHaveURL(`${storefrontPath}/manage`);

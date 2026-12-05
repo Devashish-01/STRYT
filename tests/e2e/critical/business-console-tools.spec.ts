@@ -1,10 +1,10 @@
-import { expect, test } from "../fixtures/staging";
+import { expect, test, gotoConsole } from "../fixtures/staging";
 import { BUSINESS } from "../../../scripts/staging/personas.mjs";
 
 const base = `/business/${BUSINESS.id}/manage`;
 
 test("owner can open replacement tools and the Business hub stays available", async ({ owner }) => {
-  await owner.goto(base);
+  await gotoConsole(owner, base);
   await owner.getByRole("button", { name: "All tools", exact: true }).click();
   const tools = owner.getByRole("dialog", { name: "All tools" });
   await expect(tools.getByRole("link", { name: "Store tools", exact: true })).toBeVisible();
@@ -18,7 +18,7 @@ test("owner can open replacement tools and the Business hub stays available", as
 });
 
 test("queue staff can open Queue and switch accounts without an owner Profile link", async ({ staffQueue }) => {
-  await staffQueue.goto(base);
+  await gotoConsole(staffQueue, base);
   await staffQueue.getByRole("button", { name: "All tools", exact: true }).click();
   const tools = staffQueue.getByRole("dialog", { name: "All tools" });
   await expect(tools.getByRole("link", { name: /queue/i })).toBeVisible();

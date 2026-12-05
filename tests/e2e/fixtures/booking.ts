@@ -6,14 +6,27 @@ import { expect } from "./staging";
  * `dayOffset` 2–6 picks a date in the sheet's strip (0 = Today, 1 = Tomorrow); specs use different
  * day/time pairs so they never compete for the same slot capacity.
  */
-export async function bookSlot(page: Page, opts: { target: string; item: string; dayOffset: number; time: string; note: string }) {
+export async function bookSlot(page: Page, opts: { target: string; item: string; dayOffset: number; time: string; note: string }): Promise<string> {
   await page.goto(opts.target);
-  await page.getByRole("button", { name: /Book Appointment/ }).first().click();
+  const bookBtn = page.getByRole("button", { name: /Book Appointment/ }).first();
+  await expect(bookBtn).toBeVisible({ timeout: 25_000 });
+  await bookBtn.click();
   await page.getByRole("button", { name: new RegExp(`^${escapeRe(opts.item)} ₹`) }).click();
   await pickDay(page, opts.dayOffset);
-  await page.getByRole("button", { name: new RegExp(`^${escapeRe(opts.time)}\\b`) }).click();
+  const preferred = page.getByRole("button", { name: new RegExp(`^${escapeRe(opts.time)}\\b`) });
+  await expect(preferred).toBeVisible({ timeout: 15_000 });
+  let chosenTime = opts.time;
+  if (await preferred.isDisabled()) {
+    const open = page.locator("button:not([disabled])").filter({ hasText: /^\d+:\d+ [AP]M\b/ }).first();
+    await expect(open).toBeVisible({ timeout: 15_000 });
+    chosenTime = ((await open.innerText()).match(/^\d+:\d+ [AP]M/) ?? [opts.time])[0];
+    await open.click();
+  } else {
+    await preferred.click();
+  }
   await page.getByPlaceholder(/Describe your requirement|Stylist preference/i).fill(opts.note);
-  await page.getByRole("button", { name: new RegExp(`^Confirm Booking · ${escapeRe(opts.time)}`) }).click();
+  await page.getByRole("button", { name: new RegExp(`^Confirm Booking · ${escapeRe(chosenTime)}`) }).click();
+  return chosenTime;
 }
 
 export async function pickDay(page: Page, dayOffset: number) {

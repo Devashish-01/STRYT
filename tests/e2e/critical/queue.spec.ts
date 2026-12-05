@@ -1,5 +1,5 @@
-import { test, expect, expectAfterReload } from "../fixtures/staging";
-import { SALON as B, QUEUE, leaveIfQueued, joinQueue as join } from "../fixtures/queue";
+import { test, expect, expectAfterReload, gotoConsole } from "../fixtures/staging";
+import { SALON as B, QUEUE, leaveIfQueued, joinQueue as join, openQueueConsole } from "../fixtures/queue";
 
 // Customer joins → a guest sees the right number ahead → owner calls next → customer is told it's their turn →
 // owner marks arrived and served → customer claims a cash payment → owner confirms → the visit is paid.
@@ -7,7 +7,7 @@ test("queue: join, call, serve, pay claim and owner confirmation", async ({ cust
   test.slow();
   await leaveIfQueued(customer);
   await leaveIfQueued(customer2);
-  await owner.goto(QUEUE);
+  await openQueueConsole(owner);
   await expect(owner.getByText("Queue is empty 🎉")).toBeVisible();
 
   await join(customer);
@@ -72,10 +72,11 @@ test("queue: join, call, serve, pay claim and owner confirmation", async ({ cust
 test("queue: the shop page shows a queued customer their own number ahead, not the whole line", async ({ customer, customer2, owner }) => {
   await leaveIfQueued(customer);
   await leaveIfQueued(customer2);
+  await openQueueConsole(owner);
   await join(customer);
   await customer.goto(B);
   await expect(customer.getByText("You're #1").first()).toBeVisible();
   await expect(customer.getByText(/^\d+ ahead$/)).toHaveCount(0);
   await leaveIfQueued(customer);
-  await owner.goto(QUEUE);
+  await gotoConsole(owner, QUEUE);
 });

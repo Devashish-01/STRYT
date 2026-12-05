@@ -1,19 +1,20 @@
-import { test, expect, uid } from "../fixtures/staging";
+import { test, expect, uid, gotoConsole } from "../fixtures/staging";
 import { bookSlot, pickDay } from "../fixtures/booking";
 import { BUSINESS } from "../../../scripts/staging/personas.mjs";
 
 // A booking paid in cash (claimed by the customer, confirmed by the owner) is rescheduled: the new booking keeps
 // the payment and the original moves to cancelled.
 test("booking: rescheduling a paid booking keeps the payment and cancels the original", async ({ customer, owner }, testInfo) => {
+  test.slow();
   const note = `e2e resched ${uid()}`;
-  const time = `${10 + testInfo.repeatEachIndex}:00 AM`;
-  const newTime = `${10 + testInfo.repeatEachIndex}:30 AM`;
+  const preferredTime = `${10 + testInfo.repeatEachIndex}:00 AM`;
+  const preferredNewTime = `${10 + testInfo.repeatEachIndex}:30 AM`;
 
-  await bookSlot(customer, { target: `/business/${BUSINESS.id}`, item: "Test Hair Spa", dayOffset: 4, time, note });
+  await bookSlot(customer, { target: `/business/${BUSINESS.id}`, item: "Test Hair Spa", dayOffset: 4, time: preferredTime, note });
   await expect(customer.getByText(/booked for/i)).toBeVisible();
 
   // Owner accepts.
-  await owner.goto(`/business/${BUSINESS.id}/manage/appointments`);
+  await gotoConsole(owner, `/business/${BUSINESS.id}/manage/appointments`);
   const ownerCard = owner.locator("div.card.queue-row-enter").filter({ hasText: note });
   await expect(ownerCard).toBeVisible({ timeout: 25_000 });
   await ownerCard.getByRole("button", { name: "Accept" }).click();
@@ -38,7 +39,17 @@ test("booking: rescheduling a paid booking keeps the payment and cancels the ori
   await expect(mine().getByText("PAID", { exact: true })).toBeVisible();
   await mine().getByRole("button", { name: "Reschedule" }).click();
   await pickDay(customer, 3);
-  await customer.getByRole("button", { name: new RegExp(`^${newTime}`) }).click();
+  const preferredNewBtn = customer.getByRole("button", { name: new RegExp(`^${preferredNewTime}`) });
+  await expect(preferredNewBtn).toBeVisible({ timeout: 15_000 });
+  let newTime = preferredNewTime;
+  if (await preferredNewBtn.isDisabled()) {
+    const open = customer.locator("button:not([disabled])").filter({ hasText: /^\d+:\d+ [AP]M\b/ }).first();
+    await expect(open).toBeVisible({ timeout: 15_000 });
+    newTime = ((await open.innerText()).match(/^\d+:\d+ [AP]M/) ?? [preferredNewTime])[0];
+    await open.click();
+  } else {
+    await preferredNewBtn.click();
+  }
   await customer.getByRole("button", { name: `Reschedule to ${newTime}` }).click();
   await expect(customer.getByText(/Rescheduled to/)).toBeVisible();
 

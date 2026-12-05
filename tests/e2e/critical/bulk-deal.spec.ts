@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { test, expect, uid, expectAfterReload } from "../fixtures/staging";
+import { test, expect, uid, expectAfterReload, gotoConsole } from "../fixtures/staging";
 import { SHOP } from "../../../scripts/staging/personas.mjs";
 
 const MANAGER = `/business/${SHOP.id}/manage/bulk-deals`;
@@ -28,7 +28,7 @@ test("bulk deal: publish, pledges with deposits, owner confirms, campaign fills,
   const title = `Basmati bulk box ${uid()}`;
 
   // Owner publishes a campaign for 3 units with a ₹50 deposit.
-  await owner.goto(MANAGER);
+  await gotoConsole(owner, MANAGER);
   await owner.getByRole("button", { name: "New campaign" }).click();
   await expect(owner.getByRole("button", { name: /^Make this a bulk-buying campaign/ })).toHaveAttribute("aria-pressed", "true");
   await owner.getByRole("textbox", { name: /^Title/ }).fill(title);
