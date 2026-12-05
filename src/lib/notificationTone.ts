@@ -9,9 +9,9 @@ export function toneColor(tone?: NotificationTone): string {
     case "positive": return "var(--green-600)";
     case "danger": return "var(--red-600)";
     case "warning": return "var(--amber-700)";
-    case "info": return "var(--blue-500)";
+    case "info": return "var(--blue-700)";
     case "brand": return "var(--brand-700)";
-    case "accent": return "var(--accent-500)";
+    case "accent": return "var(--orange-700)";
     case "primary": return "var(--brand-600)";
     default: return "var(--ink-600)";
   }

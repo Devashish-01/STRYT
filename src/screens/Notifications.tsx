@@ -439,39 +439,43 @@ export default function Notifications() {
         }
       />
       {user.id && (
-        <div className="hscroll" role="tablist" aria-label={t("notif_filter_label")} style={{ flexShrink: 0, gap: 8, padding: "8px 16px" }}>
+        <div className="hscroll" style={{ flexShrink: 0, gap: 8, padding: "8px 16px" }}>
           <button type="button" className="chip" onClick={() => setRecentRequested(true)}>Last 12 hours</button>
-          {chips.map((c) => {
-            const chipUnread =
-              c.key === "all"
-                ? (breakdown?.all ?? 0)
-                : (breakdown?.byKey?.[c.key] ?? 0);
-            return (
-              <button
-                key={c.key}
-                type="button"
-                role="tab"
-                aria-selected={filter === c.key}
-                className={`chip ${filter === c.key ? "active" : ""}`}
-                onClick={() => {
-                  haptics.selection();
-                  setFilter(c.key);
-                  const next = new URLSearchParams(params);
-                  if (c.key === "all") { next.delete("scope"); next.delete("id"); }
-                  else if (c.key === "personal") { next.set("scope", "CUSTOMER"); next.delete("id"); }
-                  else if (c.key === "delivery") { next.set("scope", "DELIVERY"); next.delete("id"); }
-                  else if (c.key.startsWith("business:")) { next.set("scope", "BUSINESS"); next.set("id", c.key.slice(9)); }
-                  else if (c.key.startsWith("provider:")) { next.set("scope", "PROVIDER"); next.set("id", c.key.slice(9)); }
-                  setParams(next, { replace: true });
-                }}
-              >
-                <span>{c.label}</span>
-                {chipUnread > 0 && (
-                  <span className="chip-count-pill">{chipUnread > 99 ? "99+" : chipUnread}</span>
-                )}
-              </button>
-            );
-          })}
+          {chips.length > 0 && (
+            <div role="tablist" aria-label={t("notif_filter_label")} style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+              {chips.map((c) => {
+                const chipUnread =
+                  c.key === "all"
+                    ? (breakdown?.all ?? 0)
+                    : (breakdown?.byKey?.[c.key] ?? 0);
+                return (
+                  <button
+                    key={c.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === c.key}
+                    className={`chip ${filter === c.key ? "active" : ""}`}
+                    onClick={() => {
+                      haptics.selection();
+                      setFilter(c.key);
+                      const next = new URLSearchParams(params);
+                      if (c.key === "all") { next.delete("scope"); next.delete("id"); }
+                      else if (c.key === "personal") { next.set("scope", "CUSTOMER"); next.delete("id"); }
+                      else if (c.key === "delivery") { next.set("scope", "DELIVERY"); next.delete("id"); }
+                      else if (c.key.startsWith("business:")) { next.set("scope", "BUSINESS"); next.set("id", c.key.slice(9)); }
+                      else if (c.key.startsWith("provider:")) { next.set("scope", "PROVIDER"); next.set("id", c.key.slice(9)); }
+                      setParams(next, { replace: true });
+                    }}
+                  >
+                    <span>{c.label}</span>
+                    {chipUnread > 0 && (
+                      <span className="chip-count-pill">{chipUnread > 99 ? "99+" : chipUnread}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
       {recentOpen && (

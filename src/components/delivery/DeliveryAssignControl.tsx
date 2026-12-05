@@ -66,7 +66,7 @@ export default function DeliveryAssignControl({ appointmentId, businessId, prelo
   // whatever code the customer was already shown.
   const isReassign = active;
 
-  if (deliveryLoading || teamLoading) {
+  if ((deliveryLoading && delivery === undefined) || (teamLoading && !team)) {
     return (
       <div style={{ borderTop: "1px solid var(--line)", paddingTop: 10, marginTop: 2 }}>
         <RowSkeleton />

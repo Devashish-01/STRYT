@@ -88,8 +88,11 @@ for (const screen of SCREENS) {
         console.log(`  ${(v.impact ?? "").padEnd(8)} ${v.id} (${v.nodes.length}) — ${v.help}`);
       }
 
-      // Reporting pass, not a gate — see the file header.
-      expect(results.violations.length).toBeGreaterThanOrEqual(0);
+      // Gate Release 1 on zero critical or serious WCAG 2.1 A/AA violations across sampled screens.
+      expect(
+        serious.map((v) => `${v.impact}: ${v.id} (${v.nodes.length})`),
+        `serious/critical a11y violations on ${screen.name}`,
+      ).toEqual([]);
     } finally {
       await context.close();
     }

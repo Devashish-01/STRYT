@@ -101,7 +101,7 @@ export function Rating({ value, size = 13 }: { value: number; size?: number }) {
       </span>
     );
   }
-  const color = value >= 4 ? "var(--green-500)" : value >= 3 ? "var(--amber-500)" : "var(--red-500)";
+  const color = value >= 4 ? "var(--green-600)" : value >= 3 ? "var(--amber-700)" : "var(--red-600)";
   return (
     <span
       className="stars"

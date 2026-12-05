@@ -165,7 +165,7 @@ export function PaymentMethodPanel({
           </div>
           <button
             className="btn btn-block"
-            style={{ background: "var(--green-500)", color: "var(--white)", fontWeight: 700, height: 48, fontSize: 15 }}
+            style={{ background: "var(--green-600)", color: "var(--white)", fontWeight: 700, height: 48, fontSize: 15 }}
             disabled={claiming}
             onClick={() => onSubmit("CASH", null)}
           >

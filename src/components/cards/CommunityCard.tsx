@@ -552,7 +552,7 @@ export function CommunityCard({ post, onRefetch, onHide, onMute }: {
             <div className="col gap-8">
               <button
                 className="btn btn-block"
-                style={{ background: "var(--red-500)", color: "#fff" }}
+                style={{ background: "var(--red-600)", color: "#fff" }}
                 disabled={deleting}
                 onClick={async () => {
                   setDeleting(true);

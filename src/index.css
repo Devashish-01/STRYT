@@ -78,6 +78,7 @@
   --orange-400: #ff8a2b;
   --orange-500: #f26a00;
   --orange-600: #c25400;
+  --orange-700: #9a3412;
 
   /* Delivery hat accent (teal) */
   --delivery-50: #d5f2ee;
@@ -1526,8 +1527,8 @@ h3, .h3 {
 .badge-gray { background: var(--ink-100); color: var(--ink-600); }
 .badge-blue { background: var(--blue-100); color: var(--blue-700); }
 .badge-amber { background: #fef3c7; color: #b45309; }
-.badge-orange { background: var(--orange-100); color: var(--orange-500); }
-.badge-delivery { background: var(--delivery-50); color: var(--delivery-600); }
+.badge-orange { background: var(--orange-100); color: var(--orange-700); }
+.badge-delivery { background: var(--delivery-50); color: var(--delivery-800); }
 
 .card-badge-stack {
   position: absolute;
@@ -5750,7 +5751,7 @@ button.set-row:active {
   margin-top: 2px;
   font-size: 13px;
   line-height: 1.4;
-  color: var(--ink-500);
+  color: var(--ink-600);
 }
 
 /* Timestamp / desktop quick-delete swap slot. Mouse users get a delete
@@ -6164,7 +6165,7 @@ button.set-row:active {
 }
 .notif-apt-badge-delivery {
   background: var(--delivery-50);
-  color: var(--delivery-600);
+  color: var(--delivery-800);
   border-color: var(--delivery-100);
 }
 .notif-apt-badge-store {
@@ -6412,7 +6413,7 @@ button.set-row:active {
   transform: scale(0.97);
 }
 .notif-dlv-btn-accept {
-  background: var(--delivery-600);
+  background: var(--delivery-700);
   color: #fff;
 }
 .notif-dlv-btn-accept:hover {
@@ -7491,7 +7492,7 @@ button.set-row:active {
   background: var(--ink-100);
 }
 .notif-trust-btn-admin {
-  background: var(--amber-600);
+  background: var(--amber-700);
   color: #fff;
 }
 .notif-trust-btn-admin:hover {
@@ -7696,7 +7697,7 @@ button.set-row:active {
 }
 
 .notif-disc-btn-primary {
-  background: var(--orange-500);
+  background: var(--orange-700);
   color: #fff;
 }
 
@@ -7705,7 +7706,7 @@ button.set-row:active {
 }
 
 .notif-disc-btn-positive {
-  background: var(--green-500);
+  background: var(--green-600);
   color: #fff;
 }
 
@@ -7828,12 +7829,12 @@ button.set-row:active {
 }
 
 .notif-prop-btn-warning {
-  background: var(--amber-600);
+  background: var(--amber-700);
   color: #fff;
 }
 
 .notif-prop-btn-warning:hover {
-  background: var(--amber-700);
+  background: var(--amber-800);
 }
 
 .notif-prop-btn-brand {
@@ -8067,7 +8068,7 @@ button.set-row:active {
 }
 
 .notif-sys-btn-warning {
-  background: var(--amber-600);
+  background: var(--amber-700);
   color: #fff;
 }
 
