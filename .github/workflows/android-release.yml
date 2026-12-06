@@ -6,6 +6,11 @@ on:
       - main
       - 'codex/public-release-*'
   workflow_dispatch:
+    inputs:
+      version_code:
+        description: 'Optional Play versionCode override (defaults to github.run_number + 4, starting at 160)'
+        required: false
+        type: string
 
 jobs:
   verify:
@@ -113,11 +118,26 @@ jobs:
 
       - name: Resolve app version
         id: ver
+        env:
+          INPUT_CODE: ${{ inputs.version_code }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
-          # Monotonic versionCode from the run number (Play rejects re-used
+          # Monotonic versionCode starting at 160 for run #156 (Play rejects re-used
           # codes); human versionName from package.json.
-          echo "code=${{ github.run_number }}" >> $GITHUB_OUTPUT
-          echo "name=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+          default_code=$((RUN_NUMBER + 4))
+          if [ -n "$INPUT_CODE" ]; then
+            case "$INPUT_CODE" in
+              *[!0-9]*)
+                echo "Invalid version_code override: $INPUT_CODE" >&2
+                exit 1
+                ;;
+            esac
+            code="$INPUT_CODE"
+          else
+            code="$default_code"
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "name=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
       - name: Validate and build signed Android releases
         working-directory: android
