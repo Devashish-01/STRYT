@@ -12,6 +12,7 @@ import { useApp } from "@/store";
 import { haptics } from "@/lib/haptics";
 import Toggle from "@/components/Toggle";
 import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { useI18n } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errorMessage";
 import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
@@ -25,6 +26,7 @@ const SCOPE_META: Record<Scope, { labelKey: string; textKey: string }> = {
   leads: { labelKey: SCOPE_LABEL_KEYS.leads, textKey: "bacc_leads_text" },
   delivery: { labelKey: SCOPE_LABEL_KEYS.delivery, textKey: "bacc_delivery_text" },
   money: { labelKey: SCOPE_LABEL_KEYS.money, textKey: "bacc_money_text" },
+  residents: { labelKey: SCOPE_LABEL_KEYS.residents, textKey: "bacc_residents_text" },
 };
 // Management scopes drive the "Full access" preset. Delivery is a distinct
 // role (its own hat/console), so it's a separate opt-in toggle rather than part
@@ -35,7 +37,9 @@ const SCOPE_META: Record<Scope, { labelKey: string; textKey: string }> = {
 const MANAGEMENT_SCOPES: Scope[] = DELIVERY_AGENT_ENABLED
   ? ["appointments", "money", "queue", "catalog", "leads"]
   : ["appointments", "queue", "catalog", "leads"];
-const ALL_SCOPES: Scope[] = DELIVERY_AGENT_ENABLED ? [...MANAGEMENT_SCOPES, "delivery"] : MANAGEMENT_SCOPES;
+const ALL_SCOPES: Scope[] = DELIVERY_AGENT_ENABLED
+  ? [...MANAGEMENT_SCOPES, "delivery", "residents"]
+  : [...MANAGEMENT_SCOPES, "residents"];
 
 type Preset = "front_desk" | "store_manager" | "delivery_rider" | "full" | "custom";
 const PRESETS: { id: Exclude<Preset, "custom">; labelKey: string; scopes: Scope[] }[] = [
@@ -195,11 +199,12 @@ export default function BusinessAccess() {
   );
 }
 
-function ScopeToggleList({ scopes, onToggle }: { scopes: Scope[]; onToggle: (s: Scope) => void }) {
+function ScopeToggleList({ scopes, onToggle, allowResidents = false }: { scopes: Scope[]; onToggle: (s: Scope) => void; allowResidents?: boolean }) {
   const { t } = useI18n();
+  const visibleScopes = ALL_SCOPES.filter((s) => s !== "residents" || allowResidents);
   return (
     <div className="card" style={{ padding: 0, overflow: "hidden" }}>
-      {ALL_SCOPES.map((s, idx) => (
+      {visibleScopes.map((s, idx) => (
         <button aria-pressed={scopes.includes(s)}
           key={s}
           type="button"
@@ -244,7 +249,7 @@ function PresetChips({ preset, onPick }: { preset: Preset; onPick: (p: Preset) =
  * ("who was on the console") meaningful, and it's why the copy says "on their
  * own phone" rather than presenting this as a shared account.
  */
-function ShopLoginSection({ businessId }: { businessId: string }) {
+function ShopLoginSection({ businessId, allowResidents = false }: { businessId: string; allowResidents?: boolean }) {
   const { showToast } = useApp();
   const { t } = useI18n();
   const { data: config, loading, refetch } = useQuery(
@@ -429,7 +434,7 @@ function ShopLoginSection({ businessId }: { businessId: string }) {
           <div className="field" style={{ marginBottom: 0 }}>
             <label>{t("bacc_access_label")}</label>
             <PresetChips preset={preset} onPick={pickPreset} />
-            <ScopeToggleList scopes={scopes} onToggle={toggleScope} />
+            <ScopeToggleList scopes={scopes} onToggle={toggleScope} allowResidents={allowResidents} />
           </div>
 
           <button
@@ -497,6 +502,7 @@ function ManageSheet({ business, onClose }: { business: Business; onClose: () =>
     `business_id=eq.${business.id}`,
   );
 
+  const allowResidents = hasSellerFeature(business, "residents", false);
   const [identifier, setIdentifier] = useState("");
   const [preset, setPreset] = useState<Preset>("front_desk");
   const [scopes, setScopes] = useState<Scope[]>(PRESETS[0].scopes);
@@ -627,7 +633,7 @@ function ManageSheet({ business, onClose }: { business: Business; onClose: () =>
       <div className="field" style={{ marginTop: 14 }}>
         <label>{t("bacc_access_label")}</label>
         <PresetChips preset={preset} onPick={pickPreset} />
-        <ScopeToggleList scopes={scopes} onToggle={toggleScope} />
+        <ScopeToggleList scopes={scopes} onToggle={toggleScope} allowResidents={allowResidents} />
       </div>
 
       <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} disabled={adding || !identifier.trim() || scopes.length === 0} onClick={addGrant}>
@@ -676,7 +682,7 @@ function ManageSheet({ business, onClose }: { business: Business; onClose: () =>
         </div>
       )}
 
-      <ShopLoginSection businessId={business.id} />
+      <ShopLoginSection businessId={business.id} allowResidents={allowResidents} />
 
       {/* People with access */}
       {active.length > 0 && (
@@ -711,6 +717,7 @@ function ManageSheet({ business, onClose }: { business: Business; onClose: () =>
                   ) : (
                     <ScopeToggleList
                       scopes={editScopes}
+                      allowResidents={allowResidents}
                       onToggle={(scope) => setEditScopes((previous) => toggleScopeIn(previous, scope))}
                     />
                   )}

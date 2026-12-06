@@ -23,6 +23,8 @@ export interface CapabilityInputs {
   upcomingCount: number;
   paymentClaims: number;
   postsCount: number;
+  residentsCount?: number;
+  pendingRentClaims?: number;
   composeState: Record<string, unknown>;
   tf: (key: string, vars: Record<string, string | number>) => string;
 }
@@ -83,6 +85,15 @@ export function buildBusinessCapabilities(i: CapabilityInputs): Partial<Record<C
         done: true,
         onClick: () => nav(i.waitingForRider > 0 ? `${base}/appointments?tab=deliveries` : `${base}/deliveries`),
         value: i.waitingForRider > 0 ? i.tf("dlv_awaiting_count", { n: i.waitingForRider }) : undefined,
+      },
+    } : {}),
+    ...(tools.residents ? {
+      residents: {
+        done: (i.residentsCount ?? 0) > 0,
+        onClick: () => nav(`${base}/residents`),
+        value: (i.pendingRentClaims ?? 0) > 0
+          ? `${i.pendingRentClaims} to confirm`
+          : (i.residentsCount ?? 0) > 0 ? `${i.residentsCount} active` : undefined,
       },
     } : {}),
   };

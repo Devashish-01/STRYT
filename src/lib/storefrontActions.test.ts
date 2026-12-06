@@ -86,4 +86,23 @@ describe("configured shop features", () => {
     const actions = resolveStorefrontActions(listing, (key) => key);
     expect(actions).toMatchObject({ canPickup: true, canDeliver: false, canBookSlot: true, canJoinQueue: false });
   });
+
+  it("resolves stay / PG listings as visit-booking storefronts rather than retail delivery", () => {
+    const pg = {
+      id: "pg-1",
+      name: "Sunrise Boys PG",
+      categoryId: "c-stay-boys",
+      packageKey: "stay",
+      featuresConfigured: true,
+      enabledFeatures: ["catalog", "bookings", "payments", "residents", "qna", "portfolio"],
+    } as unknown as Business;
+    const actions = resolveStorefrontActions(pg, (key) => key);
+    expect(actions).toMatchObject({
+      isCommerce: false,
+      operatingModel: "SERVICE_APPOINTMENT",
+      canBookSlot: true,
+      canDeliver: false,
+      primaryCtaLabel: "Schedule a Visit",
+    });
+  });
 });

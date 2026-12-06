@@ -1,8 +1,8 @@
 # STRYT — Disclaimer
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 12 November 2026
-**Version:** 1.0
+**Last Updated:** 6 December 2026
+**Version:** 1.1
 
 This Disclaimer forms part of the [Terms & Conditions](terms-and-conditions.md) and should be read with them and the other STRYT policies. It highlights important limitations about the STRYT platform (the app, **https://stryt.in**, and the native Android and iOS apps). Nothing here excludes any liability that cannot be excluded under applicable Indian law, including non-waivable rights under the Consumer Protection Act, 2019.
 
@@ -10,7 +10,7 @@ This Disclaimer forms part of the [Terms & Conditions](terms-and-conditions.md) 
 
 ## 1. STRYT is a platform, not a party to your transactions
 
-STRYT is an **intermediary** that helps neighbours discover and coordinate with each other. STRYT does **not** sell the goods or services listed, does not employ or supervise Sellers or Providers, and is **not a party** to any transaction, appointment, deal, queue visit, or walk-in between Users. Any contract for goods or services is **directly between the customer and the Seller/Provider**. STRYT is not responsible for their performance, quality, safety, legality, or conduct.
+STRYT is an **intermediary** that helps neighbours discover and coordinate with each other. STRYT does **not** sell the goods or services listed, does not employ or supervise Sellers or Providers, does not act as a landlord, hostel operator, or property manager for PG/Hostel stays, and is **not a party** to any transaction, appointment, deal, queue visit, walk-in, or stay arrangement between Users. Any contract for goods, services, or accommodation is **directly between the customer/resident and the Seller/Provider**. STRYT is not responsible for their performance, quality, safety, legality, or conduct.
 
 ---
 
@@ -70,7 +70,7 @@ The Platform relies on and may link to third-party services (including Google/Fi
 
 ## 11. Features not yet available
 
-Some capabilities present in the app or its code are **not currently available to users** — including in-app paid plans, provider lead packs, listing boosts, the wallet/loyalty/coupon features, recurring subscriptions, the society/gate-pass module, phone/email OTP sign-in, SMS, and the delivery/dispatch (delivery agent) module. References to such features do not constitute an offer, and they may change, be delayed, or be withdrawn without notice. When any becomes available, applicable terms will be presented at that time.
+Some capabilities present in the app or its code are **not currently available to users** — including in-app paid plans, provider lead packs, listing boosts, the wallet/loyalty/coupon features, recurring subscriptions, and the society/gate-pass module. References to such features do not constitute an offer, and they may change, be delayed, or be withdrawn without notice. When any becomes available, applicable terms will be presented at that time.
 
 ---
 

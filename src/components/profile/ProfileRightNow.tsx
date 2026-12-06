@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Calendar, ChevronRight, Handshake, Package, Users } from "@/components/Icons";
+import { Calendar, ChevronRight, Handshake, Home, Package, Users } from "@/components/Icons";
 import type { ProfileLiveItem } from "@/lib/profileGrid";
 import { useI18n } from "@/lib/i18n";
 
@@ -14,6 +14,7 @@ function itemIcon(kind: ProfileLiveItem["kind"]) {
   if (kind === "queue") return <Users size={17} />;
   if (kind === "order") return <Package size={17} />;
   if (kind === "agreement") return <Handshake size={17} />;
+  if (kind === "stay") return <Home size={17} />;
   return <Calendar size={17} />;
 }
 

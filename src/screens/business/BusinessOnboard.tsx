@@ -161,10 +161,12 @@ export default function BusinessOnboard() {
   const [packageOverride, setPackageOverride] = useState<BusinessPackageKey | null>(null);
   const effectivePackageKey = packageOverride ?? bizThemeKey;
   const [featureSelection, setFeatureSelection] = useState<SellerFeature[] | null>(null);
-  const wantsCatalog = ["shop", "dining", "takeaway"].includes(effectivePackageKey);
+  const wantsCatalog = ["shop", "dining", "takeaway", "stay"].includes(effectivePackageKey);
+  const isStay = effectivePackageKey === "stay";
   const defaultFeatures: SellerFeature[] = [
     ...(BUSINESS_PACKAGES[effectivePackageKey].bookingsDefault ? (["bookings"] as const) : []),
     ...(wantsCatalog ? (["catalog"] as const) : []),
+    ...(isStay ? (["residents", "payments", "qna", "portfolio"] as const) : []),
   ];
   const enabledFeatures = featureSelection ?? defaultFeatures;
   const wantsBookings = enabledFeatures.includes("bookings");

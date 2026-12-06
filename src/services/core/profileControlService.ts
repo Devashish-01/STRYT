@@ -308,6 +308,8 @@ export const profileControlService = {
       { key: "customPayments", table: "custom_payments", match: `payer_user_id.eq.${uid}` },
       { key: "reportsFiled", table: "reports", match: `reporter_user_id.eq.${uid}` },
       { key: "bugReports", table: "bug_reports", match: `user_id.eq.${uid}` },
+      { key: "pgResidents", table: "pg_residents", match: `user_id.eq.${uid}` },
+      { key: "pgTickets", table: "pg_tickets", match: `created_by_user_id.eq.${uid}` },
     ];
 
     const results = await Promise.all(

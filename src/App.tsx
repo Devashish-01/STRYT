@@ -142,7 +142,9 @@ const LeadsInbox = lazy(() => import("./screens/manage/LeadsInbox"));
 const VerificationCenter = lazy(() => import("./screens/business/manage/VerificationCenter"));
 const BusinessSettings = lazy(() => import("./screens/business/manage/BusinessSettings"));
 const BusinessRequests = lazy(() => import("./screens/business/manage/BusinessRequests"));
+const PgResidentsManager = lazy(() => import("./screens/business/manage/PgResidentsManager"));
 const BusinessCommunity = lazy(() => import("./screens/ProfileCommunity"));
+const MyStay = lazy(() => import("./screens/MyStay"));
 
 // Provider console
 const ProviderDashboard = lazy(() => import("./screens/provider/manage/ProviderDashboard"));
@@ -492,6 +494,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/my-activity": "My Activity · STRYT",
   "/achievements": "Achievements · STRYT",
   "/queues": "My Queues · STRYT",
+  "/my-stay": "My Stay · STRYT",
   "/appointments": "Appointments · STRYT",
   "/agreements": "Agreements · STRYT",
   "/delivery": "Delivery Console · STRYT",
@@ -523,6 +526,7 @@ function getRouteDocumentTitle(pathname: string): string {
   if (pathname.startsWith("/business/") && pathname.includes("/manage/appointments")) return "Appointments · STRYT";
   if (pathname.startsWith("/business/") && pathname.includes("/manage/catalog")) return "Catalog · STRYT";
   if (pathname.startsWith("/business/") && pathname.includes("/manage/payments")) return "Payments · STRYT";
+  if (pathname.startsWith("/business/") && pathname.includes("/manage/residents")) return "Residents & Rent · STRYT";
   if (pathname.startsWith("/business/") && pathname.includes("/manage/settings")) return "Business Settings · STRYT";
   if (pathname.startsWith("/business/")) return "Business · STRYT";
   if (pathname.startsWith("/provider/") && pathname.includes("/manage/jobs")) return "Jobs · STRYT";
@@ -835,6 +839,7 @@ export default function App() {
             <Route path="/bookmarks" element={<Bookmarks />} />
             <Route path="/followers" element={<Followers />} />
             <Route path="/queues" element={<MyQueues />} />
+            <Route path="/my-stay" element={<MyStay />} />
             <Route path="/my-activity" element={<MyActivity />} />
             {/* "Someone reacted to your story" notifications link here (the database writes /stories). */}
             <Route path="/stories" element={<Navigate to="/my-activity" replace />} />
@@ -927,6 +932,12 @@ export default function App() {
                   <Route path="/business/:id/manage/inbox" element={<LeadsInbox entityType="BUSINESS" />} />
                   <Route path="/business/:id/manage/requests" element={<BusinessRequests />} />
                   <Route path="/business/:id/manage/leads" element={<ConsoleLeadsRedirect kind="business" />} />
+                </Route>
+              </Route>
+
+              <Route element={<RequireScope scope="residents" />}>
+                <Route element={<SellerFeatureGuard kind="business" />}>
+                  <Route path="/business/:id/manage/residents" element={<PgResidentsManager />} />
                 </Route>
               </Route>
 

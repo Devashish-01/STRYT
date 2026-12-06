@@ -88,6 +88,9 @@ export default function BusinessHub() {
     ] : []),
   ];
   const operations: HubLink[] = [
+    ...(hasSellerFeature(business, "residents", false) && hasScope("residents") ? [
+      { icon: <Users size={19} color="var(--blue-500)" />, title: t("pg_title"), text: t("pg_subtitle"), onClick: () => nav(`${base}/residents`) },
+    ] : []),
     ...(hasSellerFeature(business, "delivery") && hasScope("appointments") ? [
       { icon: <Package size={19} color="var(--delivery-600)" />, title: "Live deliveries", text: "Track agents and orders in progress", onClick: () => nav(`${base}/deliveries`) },
     ] : []),

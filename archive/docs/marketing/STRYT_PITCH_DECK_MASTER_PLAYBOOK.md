@@ -1,7 +1,7 @@
 # STRYT — Investor Pitch Deck Master Playbook & Unit Economics
 
-> **Document Purpose:** A consolidated, investor-ready business, market, and financial reference for pitching **STRYT (`in.stryt.app` / `stryt.in`)**. Every product capability, technical scaling limit, and launch milestone is grounded in the live `v1.0.104` codebase (`PRODUCT_SCREEN_ATLAS.md`, `ARCHITECTURE.md`, `src/services/core/proService.ts`), while all macro, competitor, and valuation benchmarks are grounded in 2025–2026 Indian market data.  
-> **Stage:** MVP Built & Play Store Closed-Testing (`v1.0.104`) · **Beachhead Market:** Pune, India · **Target Raise:** Pre-Seed / Angel Round (₹1.50 Crore at ₹8.50 Crore Pre-Money)
+> **Document Purpose:** A consolidated, investor-ready business, market, and financial reference for pitching **STRYT (`in.stryt.app` / `stryt.in`)**. Every product capability, technical scaling limit, and launch milestone is grounded in the live `v1.0.107` codebase (`PRODUCT_SCREEN_ATLAS.md`, `ARCHITECTURE.md`, `src/services/core/proService.ts`), while all macro, competitor, and valuation benchmarks are grounded in 2025–2026 Indian market data.  
+> **Stage:** MVP Built & Play Store Closed-Testing (`v1.0.107`) · **Beachhead Market:** Pune, India · **Target Raise:** Pre-Seed / Angel Round (₹1.50 Crore at ₹8.50 Crore Pre-Money)
 
 ---
 
@@ -9,7 +9,7 @@
 
 * **One-Line Pitch:** **STRYT ("Your Street. Your People.")** is a hyperlocal operating system and reverse-bidding marketplace that connects neighborhood consumers with local shops, independent service professionals, and community trust—without the 25–40% aggregator commissions of Zomato/Swiggy/Urban Company or the fake-lead lock-ins of Justdial.
 * **The Wedge:** Real-time street discovery (MapLibre + PostGIS), **multi-model fulfillment** (cart delivery/pickup, calendar bookings, and live FIFO walk-in queues), and **"Ask Your Street"** (reverse bidding where neighbors broadcast a need within 1–5 km and local businesses/pros send binding quotes & agreements).
-* **Current Traction / Readiness:** Production-grade React + TypeScript + Supabase/PostGIS + Capacitor Android app (`v1.0.104`, 90+ screens, 94 database tables, 340+ RPCs, 1,538 automated tests passing) undergoing Google Play 14-day closed testing.
+* **Current Traction / Readiness:** Production-grade React + TypeScript + Supabase/PostGIS + Capacitor Android app (`v1.0.107`, 90+ screens, 103 public database tables / 3 views, 340+ RPCs, 1,571 automated tests across 149 suites passing) undergoing Google Play 14-day closed testing.
 
 ---
 
@@ -168,11 +168,11 @@
 
 ## 8. MVP Launch Timeline & Execution Roadmap
 
-STRYT is **not** at the ideation/wireframe stage—the core platform (`v1.0.104`) is already built and verified against automated test suites. The launch plan focuses on hardening, Play Store graduation, and hyperlocal liquidity density:
+STRYT is **not** at the ideation/wireframe stage—the core platform (`v1.0.107`) is already built, hardened across multi-hat navigation, feature-first onboarding, precise startup location, and 1,571 automated tests. The launch plan focuses on Play Store graduation and hyperlocal liquidity density:
 
 | Phase | Timeframe | Concrete Milestones & Deliverables |
 | :--- | :--- | :--- |
-| **Phase 1: Closed Testing & Production Parity** *(In Progress)* | **Weeks 1–3** | • Complete Google Play 14-day closed test (12+ continuous opted-in testers) & Background Location verification video.<br>• Apply remaining Supabase migrations to Prod (`gnswxlfmcwyhmzlfipql`) & verify Edge Functions.<br>• Fix P0/P1 release blockers from `PRODUCT_SCREEN_ATLAS.md` (Android modal back-button `.overlay`, chat `subject` attribution for staff, WebView polyfills, `ProviderMoney` QR persistence). |
+| **Phase 1: Closed Testing & Production Graduation** *(In Progress)* | **Weeks 1–3** | • Complete Google Play 14-day closed test (`v1.0.107`, 12+ continuous opted-in testers) & Background Location verification video.<br>• Verify Supabase Prod parity (`gnswxlfmcwyhmzlfipql`, 309 migrations) & 11 Edge Functions (`npm run check-migrations`, `npm run lint:migrations`).<br>• Core release hardening & pre-release 2 remediation (`PRE_RELEASE_2_REMEDIATION_PLAN.md`: atomic logout, delegate delivery RBAC, 12h multi-hat digest, hat-isolated back navigation, foreground precise location, feature-first console gating) shipped in `v1.0.107`. |
 | **Phase 2: Public Android + PWA Launch & Seed Pune Cluster** | **Weeks 4–8 (Month 2)** | • Graduate to **Google Play Production** (`in.stryt.app`) + `stryt.in` PWA.<br>• Hyper-focused neighborhood blitz in **2 Pune micro-clusters** (e.g., *Kothrud/Karve Nagar* + *Baner/Aundh*): onboard **500 free merchants/pros** via feet-on-street + QR standees to solve cold-start liquidity. |
 | **Phase 3: Monetization Activation & Retention Loops** | **Months 3–6** | • Wire automated **UPI Autopay / Razorpay or PhonePe PG subscription checkout** into `proService.ts` (replacing placeholder manual/unrouted state) for Pro plans & Lead Packs.<br>• Launch **iOS App Store build** (Sign in with Apple + APNs + `GoogleService-Info.plist`).<br>• Target **1,500 onboarded / 150 paid** in Pune (~₹1.35L MRR). |
 | **Phase 4: Full Pune Saturation & Automated Rider Ops** | **Months 7–12** | • Expand across all major Pune micro-markets (Viman Nagar, Kharadi, Wakad, Hadapsar, Camp).<br>• Enable Hindi & Marathi localization (`LANGUAGES_ENABLED = true`, dictionaries in `src/lib/i18n/{hi,mr}.ts` already drafted).<br>• Target **5,000 onboarded / 500 paid** (~₹4.50L Exit MRR / ₹53.9L Exit ARR). |
@@ -290,7 +290,7 @@ Assumes **18% Risk-Adjusted Discount Rate (WACC)** standard for Indian early-sta
 Grounded in **2025–2026 Indian Pre-Seed / Seed market benchmarks** (Pre-Seed: ₹4–12 Cr pre-money with 10%–20% dilution; Seed: ₹8–25 Cr pre-money with 15%–25% dilution; abolition of Angel Tax under Sec 56(2)(viib) eases SAFE/iSAFE conversions):
 
 ### Current Round Structure: Late Pre-Seed / Angel (Recommended)
-Because STRYT already has a **complete, audited multi-platform product (`v1.0.104`)** live in Play closed testing rather than just slides, it justifies the upper-middle band of Indian Pre-Seed pricing:
+Because STRYT already has a **complete, audited multi-platform product (`v1.0.107`)** live in Play closed testing rather than just slides, it justifies the upper-middle band of Indian Pre-Seed pricing:
 
 * **Capital Raise Target:** **₹1.50 Crore** (~$176k USD) via **iSAFE / Convertible Note or Priced Equity**
 * **Pre-Money Valuation:** **₹8.50 Crore** (~$1.00M USD)
@@ -322,13 +322,13 @@ Because STRYT already has a **complete, audited multi-platform product (`v1.0.10
 1. **Slide 1 — Title:** *STRYT — Your Street. Your People.* (Hyperlocal Commerce, Services & Community OS for Urban India).
 2. **Slide 2 — Problem:** Neighborhood SMBs bleed 30–40% to aggregators or get fake leads on directories; consumers juggle 6 apps with zero real-time street visibility.
 3. **Slide 3 — Solution:** One multi-hat app unifying **Live Storefronts & Queues**, **Appointments**, **"Ask Your Street" Reverse Bidding**, **Scoped Staff/Rider Ops**, and **Neighborhood Stories**.
-4. **Slide 4 — Product & Live Demo:** Screenshots of `v1.0.104` (MapLibre street view, dynamic Grocery vs. Salon CTAs, Request->Agreement escrow flow, Rider Live Board).
+4. **Slide 4 — Product & Live Demo:** Screenshots of `v1.0.107` (MapLibre street view, feature-first dynamic Grocery vs. Salon CTAs, Request->Agreement milestone flow, Rider Live Board).
 5. **Slide 5 — Why Now:** 555M+ UPI users, 95%+ urban smartphone penetration, SMB revolt against aggregator take-rates, and 22–26% hyperlocal CAGR led by non-metro/suburban density.
 6. **Slide 6 — Market Size:** TAM **₹21,576 Cr ($2.54B)** SaaS/Lead-gen · SAM **₹3,776 Cr ($444M)** Top 50 Cities · 5-Yr SOM **₹53.94 Cr ARR**.
 7. **Slide 7 — Competition:** 2x2 Matrix (*Commission Burden* vs. *Real-Time Multi-Vertical Depth*) showing STRYT winning over Justdial, Urban Co., Swiggy, GBP/WhatsApp, and MyGate.
 8. **Slide 8 — Business Model:** Free core listing (0% direct UPI commission) -> **₹499/mo Pro**, **₹1,499/mo Business+**, **₹199–₹799 Lead Packs**, and **₹99–₹299 Street Boosts** (**₹899 blended ARPU**).
 9. **Slide 9 — Unit Economics:** **87.8% Gross Margin**, **₹3,500 Paid CAC**, **₹19,725 LTV**, **5.64x LTV/CAC**, **4.4-month payback**, **96% monthly CRR**.
-10. **Slide 10 — Traction & Tech Moat:** `v1.0.104` built & in Google Play closed testing; 94 PostGIS tables, 340+ RPCs, 1,538 automated tests, multi-tenant staff RBAC & OTA updates.
+10. **Slide 10 — Traction & Tech Moat:** `v1.0.107` built & in Google Play closed testing; 103 PostGIS public tables, 340+ RPCs, 1,571 automated tests (`149` suites), multi-tenant staff RBAC & OTA updates.
 11. **Slide 11 — GTM & Roadmap:** 2-cluster Pune blitz -> 500 paid merchants (Y1) -> 3-city expansion (Y2) -> Pan-India 50k paid merchants (Y5).
 12. **Slide 12 — The Ask:** Raising **₹1.50 Crore** at **₹8.50 Crore Pre-Money (15% dilution)** for 22–24 months runway to hit Pune product-market fit & ₹54L Exit ARR.
 
@@ -336,7 +336,7 @@ Because STRYT already has a **complete, audited multi-platform product (`v1.0.10
 
 ## 14. Reference Sources (Internal & External Research)
 
-* **Internal Codebase & Engineering Docs:** `PRODUCT_SCREEN_ATLAS.md` (`v1.0.104`), `ARCHITECTURE.md` (Scalability Tiers & Telemetry Math), `src/services/core/proService.ts`, `src/lib/businessPackages.ts`, `PLAY_CLOSED_TEST_TODAY.md`.
+* **Internal Codebase & Engineering Docs:** `PRODUCT_SCREEN_ATLAS.md` (`v1.0.107`), `ARCHITECTURE.md` (Scalability Tiers & Telemetry Math), `src/services/core/proService.ts`, `src/lib/businessPackages.ts`, `PLAY_CLOSED_TEST_TODAY.md`.
 * **External Market & Benchmark Research (2025–2026):**
   * India Hyperlocal Commerce (~$20B, 22%–26.21% CAGR; Tier-2/3 >40% growth): *Makreo Research, Ken Research, Zopping / Future Market Insights*.
   * India Retail & Kirana/MSME Digitization ($1.12T–$1.34T retail, 12–14M kiranas, ~63M MSMEs, ONDC/Magicpin): *IMARC Group, FICCI, IBEF, PIB / DPIIT, Fortune India*.

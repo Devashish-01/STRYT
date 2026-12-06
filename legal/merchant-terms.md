@@ -1,8 +1,8 @@
 ﻿# STRYT — Merchant & Provider Terms
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 12 November 2026
-**Version:** 1.0
+**Last Updated:** 6 December 2026
+**Version:** 1.1
 
 These Merchant & Provider Terms ("Merchant Terms") apply to every User who lists or operates a **Business** or a **Provider** profile on STRYT, and to any **Delegated User** granted access to a Business. They are additional to, and form part of, the [Terms & Conditions](terms-and-conditions.md). Where these Merchant Terms conflict with the general Terms on a Seller-specific matter, these Merchant Terms prevail for that matter.
 
@@ -39,13 +39,13 @@ In these Merchant Terms, **"Seller"** means a Business or a Provider; **"you"** 
 
 ## 3. Verification (STRYT Verified)
 
-3.1 Verification is optional. To seek the **STRYT Verified** badge you upload supporting documents, which are reviewed **by a human** on STRYT's team, who may approve, reject (with a reason and a chance to resubmit), or suspend the badge.
+3.1 Verification is optional. To seek the **STRYT Verified** badge you upload supporting business or identity documents (such as GST certificate, trade/shop licence, PAN, or a **masked** Aadhaar with the first 8 digits hidden — do not upload unmasked Aadhaar images), which are reviewed **by a human** on STRYT's team, who may approve, reject (with a reason and a chance to resubmit), or suspend the badge.
 
 3.2 You represent that documents you submit are genuine, current, and lawfully yours to submit. Submitting forged or misattributed documents is a serious breach and may lead to removal and reporting to authorities.
 
 3.3 The badge reflects a **point-in-time document review only**. It is not STRYT's guarantee of your quality, licensing, solvency, or conduct, and does not transfer any liability to STRYT. STRYT may revoke the badge at any time.
 
-3.4 Verification documents (KYC) are handled per the [Privacy Policy](privacy-policy.md) and [Data Retention Policy](data-retention-policy.md), including deletion when your profile is deleted.
+3.4 Verification documents (KYC) are handled per the [Privacy Policy](privacy-policy.md) and [Data Retention Policy](data-retention-policy.md), including automatic deletion of raw files **30 days after the verification decision** (approval or rejection) or earlier when your profile or account is deleted.
 
 ---
 
@@ -60,6 +60,12 @@ In these Merchant Terms, **"Seller"** means a Business or a Provider; **"you"** 
 4.4 Queue wait-time estimates are generated from the average time-per-customer you set; keep it realistic. You are responsible for how you run your queue and manage no-shows.
 
 4.5 If you post a **Bulk Deal**, you are responsible for honouring its stated tiers, minimum order quantity, and quota, and for keeping the remaining quota accurate. If you accept a Quote on a **Group Buy**, you must honour every claim pass issued from it at the agreed price and quantity, for as long as it remains valid; you are responsible for scanning and redeeming passes in good faith and for any shortfall if you cannot fulfil them all.
+
+4.6 If you operate a **PG or Hostel** using the **Residents** feature, you are solely responsible for:
+- complying with all applicable tenancy, hostel, municipal, fire-safety, police tenant-verification, and GST/tax laws;
+- informing residents and having a lawful basis under the DPDP Act before entering any resident's name, mobile number, room, rent, or deposit details into STRYT;
+- the accuracy of rent dues, extra charges, and recorded security deposits, and directly returning any refundable security deposit owed to a resident (STRYT holds neither rent nor security deposits); and
+- responding to resident maintenance tickets and house rules directly.
 
 ---
 

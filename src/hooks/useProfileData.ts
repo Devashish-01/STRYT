@@ -6,6 +6,7 @@ import {
   appointmentService,
   businessService,
   communityService,
+  pgService,
   providerService,
   requestService,
   socialService,
@@ -70,6 +71,18 @@ export function useProfileData(activeTab: ProfileTabKey) {
     () => (uid ? appointmentService.listForCustomer(uid) : Promise.resolve([])),
     [uid],
     uid ? `home:appointments:${uid}` : undefined
+  );
+
+  const { data: pgStaysData } = useQuery(
+    () => (uid ? pgService.myStays() : Promise.resolve([])),
+    [uid],
+    uid ? `home:pg-stays:${uid}` : undefined
+  );
+
+  const { data: pgInvitesData } = useQuery(
+    () => (uid ? pgService.myPendingInvites() : Promise.resolve([])),
+    [uid],
+    uid ? `home:pg-invites:${uid}` : undefined
   );
 
   // Tab 2 (Activity) lazy query: user's own requests.
@@ -150,6 +163,8 @@ export function useProfileData(activeTab: ProfileTabKey) {
     myQueues: myQueuesData ?? [],
     agreements: agreementsData ?? [],
     appointments: myAppointments ?? [],
+    pgStays: pgStaysData ?? [],
+    pgInvites: pgInvitesData ?? [],
     myRequests: myRequestsData ?? [],
     requestsLoading,
     refetchRequests,

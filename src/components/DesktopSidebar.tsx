@@ -10,7 +10,7 @@ import { SafeImg } from "@/components/common";
 import {
   Home, Map, Plus, Settings, Bell, LogOut,
   LayoutDashboard, LayoutGrid, Inbox, CalendarClock, ImageIcon,
-  UserCircle, User, Search, Wallet, Package
+  UserCircle, User, Users, Search, Wallet, Package
 } from "@/components/Icons";
 import RoleSwitcher from "@/components/RoleSwitcher";
 import BrandLockup from "@/components/BrandLockup";
@@ -116,11 +116,12 @@ export default function DesktopSidebar() {
   const getNavItems = () => {
     if (isBusiness && effId) {
       const base = `/business/${effId}/manage`;
-      const tools = businessAccess && resolveBusinessToolVisibility(businessAccess, DELIVERY_AGENT_ENABLED);
+      const tools = businessAccess && resolveBusinessToolVisibility(businessAccess, DELIVERY_AGENT_ENABLED, seller as Business | undefined);
       return [
         { to: base, label: t("home"), icon: Home, exact: true },
         ...(tools ? [{ to: `${base}/dashboard`, label: t("nav_dashboard"), icon: LayoutDashboard }] : []),
         ...(tools?.owner ? [{ to: `${base}/profile`, label: t("profile"), icon: User }] : []),
+        ...(tools?.residents ? [{ to: `${base}/residents`, label: t("console_pg_residents"), icon: Users }] : []),
         ...(tools?.catalog ? [
           { to: `${base}/store`, label: t("console_store_tools"), icon: LayoutGrid },
           { to: `${base}/catalog`, label: t("scope_catalog"), icon: LayoutGrid },
@@ -199,7 +200,7 @@ export default function DesktopSidebar() {
         hasSellerFeature(seller, feature, Boolean(seller)));
     }
     const feature = sellerToolFeature(segment, sellerKind);
-    return !feature || hasSellerFeature(seller, feature, Boolean(seller));
+    return !feature || hasSellerFeature(seller, feature, feature !== "residents" && Boolean(seller));
   });
 
   return (

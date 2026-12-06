@@ -1,8 +1,8 @@
 ﻿# STRYT — Data Retention Policy
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 13 November 2026
-**Version:** 1.1
+**Last Updated:** 6 December 2026
+**Version:** 1.2
 
 This Data Retention Policy explains how long STRYT keeps personal data and content, and what happens when you delete your account or a listing. It forms part of the [Terms & Conditions](terms-and-conditions.md) and [Privacy Policy](privacy-policy.md).
 
@@ -36,7 +36,7 @@ We keep your account and content while your account is active so the Platform wo
 3.2 **Guardrails.** Deletion cannot complete while you have **active Deals/Agreements** (not completed, cancelled, or disputed). These must be resolved first. (These are internal status checks; STRYT holds no money — see Terms Section 13.)
 
 3.3 **What permanent deletion does.** When deletion proceeds (automatically after the grace period, or earlier via an authorised admin force-delete), STRYT:
-- **anonymises your user record** — for example replacing your name with "Deleted User", zeroing your phone number, clearing your avatar, and marking the account disabled with a deletion timestamp;
+- **anonymises your user record** — for example replacing your name with "Deleted User", zeroing your phone number, clearing your avatar, unlinking and anonymising your personal details in any linked PG/hostel residency records, and marking the account disabled with a deletion timestamp;
 - **deletes your uploaded files** from storage, including avatars, stories, request photos, business/catalogue/portfolio photos, and **KYC/verification documents**;
 - **deletes the Business and Provider profiles you own**, along with their catalogue items, offers, portfolio items, packages, and stories (deleting them, or where a hard delete is not possible, anonymising and suspending them);
 - **deletes your authentication identity** so you can no longer sign in; and
@@ -74,12 +74,13 @@ The periods below are the maximum periods STRYT keeps each kind of data, unless 
 | **Delivery partner's live position** | Only the latest position is stored; it is erased automatically when the delivery or run ends *(hard-coded in the product — database trigger)* |
 | Delivery records (address, steps and times, hand-over attempts, cash records, proof photo and note, order timeline) | Same as Deals/Agreements below |
 | Deals/Agreements, appointments, queue tokens, payment **records** | While your account is active, and up to 3 years after completion for disputes, fraud prevention and legal claims (the general limitation period under Indian law); linked only to the anonymised account after deletion |
+| PG & Hostel resident ledgers, rent dues, and maintenance tickets | While the PG residency/business profile is active, and up to 3 years after move-out/completion for rent and dispute records; if a linked resident deletes their STRYT account, their linked resident record is unlinked and their personal details anonymised |
 | Direct messages | While your account is active. After deletion, messages you sent stay with the people who received them, shown as from "Deleted User" |
 | Reviews, ratings, vouches, endorsements | Retained as community record; anonymised link to a deleted author |
-| KYC / verification documents | While the Business or Provider profile exists; deleted from storage when the profile or your account is deleted. The verification decision (approved/rejected, when and by whom) is kept in the audit log |
+| KYC / verification documents | Automatically deleted from storage **30 days after the verification decision** (approval or rejection), or earlier when the Business/Provider profile or your account is deleted. The verification decision (approved/rejected, when and by whom) is kept in the audit log |
 | Push tokens / web-push subscriptions | Until you disable notifications or the token expires/deletion |
 | In-app notifications | Up to 12 months |
-| Support tickets & bug reports | Up to 24 months, in the app and in our support email inbox |
+| Support tickets & bug reports | Up to 24 months in the app and support inbox (bug descriptions scrubbed of detected PII if logged to our internal bug-triage Google Sheet) |
 | Registration details of a deleted account (name, alias, phone, email, sign-up date) | 180 days after deletion, in restricted storage (IT Rules 2021, rule 3(1)(h)); then deleted |
 | Reports & appeals | For trust/safety record and any legal need |
 | Admin action / audit logs | Up to 3 years, or longer only under a legal hold (Section 7) |

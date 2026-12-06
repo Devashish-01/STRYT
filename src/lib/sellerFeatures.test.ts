@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { hasSellerFeature, sellerFeatureOptions, toggleSellerFeature } from "./sellerFeatures";
+import { hasSellerFeature, sellerFeatureOptions, sellerToolFeature, toggleSellerFeature } from "./sellerFeatures";
 
 describe("seller features", () => {
   it("preserves the legacy caller fallback until a seller configures features", () => {
     expect(hasSellerFeature({ featuresConfigured: false }, "queue", true)).toBe(true);
     expect(hasSellerFeature({ featuresConfigured: false }, "queue", false)).toBe(false);
+    expect(hasSellerFeature({ featuresConfigured: false }, "residents", false)).toBe(false);
     expect(hasSellerFeature({ featuresConfigured: true, enabledFeatures: [] }, "queue", true)).toBe(false);
   });
 
@@ -14,7 +15,10 @@ describe("seller features", () => {
     expect(hasSellerFeature({ featuresConfigured: true, enabledFeatures: ["inventory"] }, "inventory")).toBe(false);
   });
 
-  it("keeps shop-only tools outside provider settings", () => {
+  it("keeps shop-only tools outside provider settings and maps PG residents", () => {
     expect(sellerFeatureOptions("provider")).toEqual(["catalog", "inventory", "bookings", "leads", "payments", "portfolio", "posts"]);
+    expect(sellerFeatureOptions("business")).toContain("residents");
+    expect(sellerToolFeature("residents", "business")).toBe("residents");
+    expect(sellerToolFeature("residents", "provider")).toBeUndefined();
   });
 });

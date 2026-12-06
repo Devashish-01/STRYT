@@ -11,7 +11,7 @@ import tseslint from "typescript-eslint";
 // globals, unreachable code) without relitigating every existing style
 // choice at once. Tighten incrementally in later passes.
 export default tseslint.config(
-  { ignores: ["dist", "dist-staging", "android", "ios", "archive", "supabase/functions", ".worktrees", ".claude", ".codex", ".verify-wt", "tools", "*.config.js", "*.config.ts"] },
+  { ignores: ["dist", "dist-staging", "android", "ios", "mobile", "archive", "supabase/functions", ".worktrees", ".claude", ".codex", ".verify-wt", "tools", "*.config.js", "*.config.ts"] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ["**/*.{ts,tsx}"],

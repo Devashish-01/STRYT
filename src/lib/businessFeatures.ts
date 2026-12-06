@@ -25,7 +25,8 @@ export type FeatureId =
   | "qna"
   | "team"
   | "verify"
-  | "reach";
+  | "reach"
+  | "residents";
 
 /** Icon name, resolved to a component by the screen (this file stays free of React). */
 export type FeatureIcon = "calendar" | "users" | "package" | "grid" | "image" | "clock" | "wallet" | "tag" | "megaphone" | "help" | "team" | "badge" | "globe";
@@ -83,6 +84,8 @@ export const FEATURES: FeatureDef[] = [
     bestFor: "all", action: { kind: "route", path: "/verify" }, ownerOnly: true },
   { id: "reach", icon: "globe", titleKey: "bfeat_reach_t", pitchKey: "bfeat_reach_p",
     bestFor: "all", action: { kind: "route", path: "/broadcast" }, ownerOnly: true },
+  { id: "residents", icon: "users", titleKey: "bfeat_residents_t", pitchKey: "bfeat_residents_p", capability: "residents",
+    bestFor: ["stay"], action: { kind: "route", path: "/residents" } },
 ];
 
 /** What the screen knows about this business. */
@@ -96,6 +99,7 @@ export interface FeatureContext {
   verified: boolean;
   deliveryFlag: boolean;
   isOwner: boolean;
+  residentsOn?: boolean;
 }
 
 /** "on" = working now · "off" = available, not switched on · "todo" = started but not finished · "tool" = no on/off state. */
@@ -110,6 +114,7 @@ export function featureStatus(def: FeatureDef, ctx: FeatureContext): FeatureStat
     case "photos": return ctx.galleryCount > 0 ? "on" : "todo";
     case "hours": return ctx.hoursSet ? "on" : "todo";
     case "verify": return ctx.verified ? "on" : "todo";
+    case "residents": return ctx.residentsOn ? "on" : "off";
     default: return "tool";
   }
 }

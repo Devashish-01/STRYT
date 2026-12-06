@@ -1,6 +1,6 @@
 # STRYT — Delete Your Account
 
-**Last Updated:** 13 November 2026
+**Last Updated:** 6 December 2026
 
 This page explains how to delete your STRYT account and what happens to your
 data when you do. It forms part of the [Privacy Policy](privacy-policy.md) and
@@ -47,7 +47,8 @@ Once you confirm, your account is **scheduled for deletion in 30 days**.
 When deletion completes, STRYT:
 
 - **anonymises your user record** — your name is replaced with "Deleted User",
-  your phone number is zeroed, your avatar is cleared, and the account is marked
+  your phone number is zeroed, your avatar is cleared, any linked PG/hostel
+  residency record is unlinked and anonymised, and the account is marked
   disabled;
 - **deletes your uploaded files** — avatars, stories, request photos, business,
   catalogue and portfolio photos, and **KYC / verification documents**;

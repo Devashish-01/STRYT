@@ -42,7 +42,10 @@ export const PII_TABLES = new Set([
   "entity_passwords",
   "user_interests",
   "bank_accounts",
-  "settlements"
+  "settlements",
+  "pg_residents",
+  "pg_rent_dues",
+  "pg_tickets"
 ]);
 
 // Functions intentionally callable by anonymous users / public RLS helpers

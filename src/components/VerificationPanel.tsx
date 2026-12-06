@@ -4,6 +4,7 @@ import { useApp } from "@/store";
 import { businessService, providerService } from "@/services";
 import type { Business, Provider } from "@/types";
 import { errorMessage } from "@/lib/errorMessage";
+import { useI18n } from "@/lib/i18n";
 
 type EntityType = "BUSINESS" | "PROVIDER";
 
@@ -17,6 +18,7 @@ type EntityType = "BUSINESS" | "PROVIDER";
  */
 export default function VerificationPanel({ entityType, entityId }: { entityType: EntityType; entityId: string }) {
   const { showToast } = useApp();
+  const { t } = useI18n();
   const [entity, setEntity] = useState<Business | Provider | null>(null);
   const [loading, setLoading] = useState(true);
   const [files, setFiles] = useState<File[]>([]);
@@ -147,6 +149,14 @@ export default function VerificationPanel({ entityType, entityId }: { entityType
                 ))}
               </div>
             )}
+
+            <div className="card row gap-10" style={{ padding: "12px 14px", background: "var(--brand-50)", border: "1px solid var(--brand-100)", alignItems: "flex-start" }}>
+              <ShieldCheck size={16} color="var(--brand-700)" style={{ flexShrink: 0, marginTop: 2 }} />
+              <div className="col" style={{ gap: 2 }}>
+                <div className="tiny semi" style={{ color: "var(--brand-800)" }}>{t("verify_privacy_title")}</div>
+                <div className="tiny" style={{ color: "var(--ink-700)", lineHeight: 1.45 }}>{t("verify_privacy_body")}</div>
+              </div>
+            </div>
 
             <button
               className="col center"

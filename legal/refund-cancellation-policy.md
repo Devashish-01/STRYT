@@ -1,8 +1,8 @@
 # STRYT — Refund & Cancellation Policy
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 12 November 2026
-**Version:** 1.0
+**Last Updated:** 6 December 2026
+**Version:** 1.1
 
 This Refund & Cancellation Policy forms part of the [Terms & Conditions](terms-and-conditions.md) and must be read with them, the [Merchant & Provider Terms](merchant-terms.md), and the [Grievance Redressal Policy](grievance-redressal-policy.md).
 
@@ -64,6 +64,9 @@ This Refund & Cancellation Policy forms part of the [Terms & Conditions](terms-a
 
 ### 3.6 Custom / freeform payments
 - A "Pay any amount" payment (a self-chosen amount sent to a Business/Provider with no booking, deal, or queue visit attached) works exactly like the other payment types above: the claim/confirm/reject status is a record only, and any refund is a matter **between you and the Seller directly**, per Section 2.
+
+### 3.7 PG & Hostel rent and security deposits
+- Monthly rent, extra charges, and any **security deposit** tracked in STRYT's PG/Stay ledger are paid **directly between the Resident and the PG/Hostel Business** via UPI or cash. STRYT holds neither rent nor security deposits, and any refund, adjustment, or deduction of a security deposit or rent is solely between the Resident and the PG/Hostel Business.
 
 ---
 

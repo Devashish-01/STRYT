@@ -20,6 +20,7 @@ export const CAPABILITY_TONE: Record<ConsoleCapability, { tint: string; accent: 
   payments: { tint: "var(--green-100)",   accent: "var(--green-600)" },
   verify:   { tint: "var(--green-100)",   accent: "var(--green-600)" },
   promote:  { tint: "var(--pink-100)",    accent: "var(--pink-600)" },
+  residents:{ tint: "var(--blue-100)",    accent: "var(--blue-700)" },
   inbox:    { tint: "var(--amber-100)",   accent: "var(--amber-700)" },
 };
 
@@ -35,5 +36,6 @@ export const CAPABILITY_ICON: Record<ConsoleCapability, ReactNode> = {
   payments: <Wallet size={20} />,
   verify:   <BadgeCheck size={20} />,
   promote:  <Megaphone size={20} />,
+  residents:<Users size={20} />,
   inbox:    <Inbox size={20} />,
 };

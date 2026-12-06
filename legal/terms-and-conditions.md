@@ -1,8 +1,8 @@
 # STRYT — Terms & Conditions
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 12 November 2026
-**Version:** 1.0
+**Last Updated:** 6 December 2026
+**Version:** 1.1
 
 ---
 ---
@@ -214,6 +214,18 @@ In these Terms, unless the context requires otherwise:
 
 ---
 
+## 11B. PG & Hostel Stays and Resident Ledgers
+
+11B.1 A Business listed under the PG & Hostels category may enable the **Residents** feature to manage room/bed assignments, monthly rent and extra-charge dues, and resident maintenance tickets.
+
+11B.2 **STRYT is not a landlord, hostel operator, property manager, broker, or escrow agent.** STRYT does not own, inspect, manage, or control any accommodation, does not draft or execute rent/leave-and-licence agreements, does not conduct police tenant verification or verify municipal/fire licences, and does not issue statutory rent receipts.
+
+11B.3 **No custody of rent or security deposits.** Any monthly rent, extra charge, or **security deposit** recorded in STRYT's PG ledger is paid **directly between the Resident and the PG/Hostel Business** via UPI or cash (Section 13). STRYT never holds, collects, or refunds rent or security deposits; marking a due as paid, confirmed, rejected, or waived updates an informational ledger record only.
+
+11B.4 A PG operator may record your name, mobile number, room/bed, rent, and deposit details in their ledger and invite you to link your STRYT Account via `@username` or a join code. Linking your stay is voluntary; you may decline an invite. PG operators remain responsible under the Merchant Terms for informing residents and having a lawful basis to enter resident details.
+
+---
+
 ## 12. QR Code Usage
 
 12.1 The Platform generates QR codes that link to a Business, Provider, profile, or Request, can generate UPI payment QR codes/deep links, **group-buy claim passes** (Section 11A), and (where enabled) loyalty-stamp QR codes. The Platform also includes an in-app camera scanner for reading STRYT QR codes.
@@ -228,7 +240,7 @@ In these Terms, unless the context requires otherwise:
 
 13.1 **STRYT is not a payment system, payment aggregator, payment gateway, escrow agent, trustee, or money-services business, and does not collect, hold, process, route, or disburse any money between Users.** STRYT is not a "payment system provider" under the Payment and Settlement Systems Act, 2007 and does not require RBI authorisation for the payment functionality described here, because it never comes into possession of Users' funds.
 
-13.2 **How payments actually work.** All payments for Appointments, Deals, Live Queue visits, walk-in purchases, Bulk Deal orders, and Group Buy claim-pass redemptions (Section 11A) are made **directly between the payer and the Seller**, using either:
+13.2 **How payments actually work.** All payments for Appointments, Deals, Live Queue visits, walk-in purchases, Bulk Deal orders, Group Buy claim-pass redemptions (Section 11A), and PG/Hostel rent or security deposits (Section 11B) are made **directly between the payer and the Seller**, using either:
 
 - (a) **UPI** — via a UPI deep-link or QR code that the Platform generates so the payer can pay using any UPI app (e.g. GPay, PhonePe, Paytm, BHIM); the payment is settled bank-to-bank under NPCI/UPI rules, entirely outside STRYT; or
 - (b) **cash**, handed over in person.
@@ -421,9 +433,9 @@ In these Terms, unless the context requires otherwise:
 
 ## 30. SMS Communication
 
-30.1 **No SMS provider is currently active.** A phone-number one-time-password (OTP) sign-in flow exists in the codebase but is not currently enabled, and STRYT does not currently send SMS.
+30.1 **Phone OTP authentication.** When you choose phone sign-in, a one-time verification code is sent by SMS via **Firebase Authentication** (operated by Google) solely to verify your mobile number and sign you in. STRYT does not send unsolicited promotional SMS. Standard carrier charges or provider rate limits may apply.
 
-30.2 If STRYT enables SMS (e.g. for OTP or alerts) in future, it will do so in compliance with applicable TRAI/telecom regulations, and standard carrier charges may apply to messages you receive.
+30.2 If STRYT introduces optional transactional SMS alerts in future, it will do so in compliance with applicable TRAI/telecom regulations and update these Terms where required.
 
 ---
 

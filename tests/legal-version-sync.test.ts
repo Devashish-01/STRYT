@@ -29,9 +29,10 @@ describe("LEGAL_VERSION stays synced with onboarding SQL RPCs", () => {
     expect(latest!.sql).toContain(`terms_accepted_version is distinct from '${LEGAL_VERSION}'`);
   });
 
-  it("matches the latest record_login_acceptance migration", () => {
+  it("retires browsewrap record_login_acceptance in favour of explicit clickwrap", () => {
     const latest = latestFunctionMigrationSql("record_login_acceptance");
     expect(latest).not.toBeNull();
-    expect(latest!.sql).toContain(`p_version is distinct from '${LEGAL_VERSION}'`);
+    expect(latest!.sql).toContain("CLICKWRAP_REQUIRED");
+    expect(latest!.sql).toMatch(/revoke all on function public\.record_login_acceptance[\s\S]*from public, anon, authenticated/i);
   });
 });

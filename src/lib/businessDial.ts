@@ -12,6 +12,7 @@ import { resolveBusinessToolVisibility } from "./businessTools";
  * first circle is Appointments and a shop's is its store.
  */
 export type DialId =
+  | "residents"
   | "appointments"
   | "queue"
   | "deliveries"
@@ -46,6 +47,8 @@ export interface DialContext {
   deliveryEnabled: boolean;
   hasActiveDeliveries: boolean;
   storeLabel: string;
+  /** Active PG residents feature on this business. */
+  residentsOn?: boolean;
   /** The package's own ordering of what matters, from its console config. */
   consoleOrder: ConsoleCapability[];
   /** The package's own words for those ("Consultations", "Waiting room", "Menu"), which beat the generic labels. */
@@ -54,6 +57,7 @@ export interface DialContext {
 
 /** Which dial circle a package's console capability leads to. */
 const FOR_CAPABILITY: Partial<Record<ConsoleCapability, DialId>> = {
+  residents: "residents",
   bookings: "appointments",
   queue: "queue",
   delivery: "deliveries",
@@ -66,6 +70,7 @@ const FOR_CAPABILITY: Partial<Record<ConsoleCapability, DialId>> = {
 /** Only the circles whose destination really is that capability take the package's name for it — "Messages" opens chats, not
  *  the leads inbox the package calls "Reachouts", so it keeps its own label. */
 const CAPABILITY_OF: Partial<Record<DialId, ConsoleCapability>> = {
+  residents: "residents",
   appointments: "bookings",
   queue: "queue",
   deliveries: "delivery",
@@ -75,12 +80,13 @@ const CAPABILITY_OF: Partial<Record<DialId, ConsoleCapability>> = {
 };
 
 /** Order for anything the package didn't mention. */
-const DEFAULT_ORDER: DialId[] = ["appointments", "queue", "deliveries", "my-deliveries", "store", "messages", "payments", "hours", "reviews", "business"];
+const DEFAULT_ORDER: DialId[] = ["residents", "appointments", "queue", "deliveries", "my-deliveries", "store", "messages", "payments", "hours", "reviews", "business"];
 
 export function buildDialItems(ctx: DialContext): DialItem[] {
   const { base, businessId } = ctx;
   const tools = resolveBusinessToolVisibility(ctx, ctx.deliveryEnabled);
   const available: Record<DialId, DialItem | null> = {
+    residents: ctx.residentsOn && ctx.hasScope("residents") ? { id: "residents", to: `${base}/residents`, labelKey: "console_pg_residents" } : null,
     appointments: tools.appointments && ctx.bookingsOn ? { id: "appointments", to: `${base}/appointments`, labelKey: "nav_appointments" } : null,
     queue: tools.queue && ctx.queueUsed ? { id: "queue", to: `${base}/queue`, labelKey: "nav_queue", badge: ctx.queueWaiting } : null,
     deliveries: ctx.deliveryOn && tools.liveDeliveries ? { id: "deliveries", to: `${base}/deliveries`, labelKey: "bdial_live_deliveries" } : null,

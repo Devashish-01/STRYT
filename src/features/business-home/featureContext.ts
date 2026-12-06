@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import type { Business } from "@/types";
 import type { FeatureContext } from "@/lib/businessFeatures";
 import { hoursAreDefault } from "./capabilities";
@@ -21,5 +22,6 @@ export function featureContextFor(args: {
     verified: !!business?.isVerified || !!business?.verificationStatus,
     deliveryFlag: args.deliveryFlag,
     isOwner: args.isOwner,
+    residentsOn: hasSellerFeature(business, "residents", false),
   };
 }

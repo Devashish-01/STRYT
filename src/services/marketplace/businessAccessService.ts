@@ -31,7 +31,7 @@ export type AccessLevel = "FULL" | "SCOPED";
  * delivered orders, and settling the cash riders hand in. Per-order payments
  * (confirm a UPI claim, take cash at the counter) stay on `appointments`.
  */
-export type Scope = "appointments" | "queue" | "catalog" | "leads" | "delivery" | "money";
+export type Scope = "appointments" | "queue" | "catalog" | "leads" | "delivery" | "money" | "residents";
 /** Translation key per scope — shared by the switcher and the Team screen so they never drift, and so a Hindi or
  *  Marathi user reads the scope in their own language. Resolve with t() at the point of display. */
 export const SCOPE_LABEL_KEYS: Record<Scope, string> = {
@@ -41,6 +41,7 @@ export const SCOPE_LABEL_KEYS: Record<Scope, string> = {
   leads: "scope_label_leads",
   delivery: "scope_label_delivery",
   money: "scope_label_money",
+  residents: "scope_label_residents",
 };
 
 /** Tick or untick one scope. `money` only shows on the Orders page, so ticking it also ticks Orders, and unticking

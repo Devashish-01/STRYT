@@ -24,6 +24,7 @@ const PERSONAL_EXACT_ROUTES = new Set([
   "/followers",
   "/lists",
   "/achievements",
+  "/my-stay",
 ]);
 
 const PERSONAL_PREFIX_ROUTES = ["/profile", "/safety"];

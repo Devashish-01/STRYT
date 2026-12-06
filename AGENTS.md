@@ -1,0 +1,54 @@
+# STRYT Engineering & Documentation Rules (`AGENTS.md`)
+
+> Universal workspace instructions for all AI agents (`Antigravity`, `Codex`, `Claude Code`, `Cursor`, `Gemini CLI`, `Windsurf`, `Devin`) and contributors working in `STRYT`.
+
+## 1. Stack & Source-of-Truth Anchors
+
+- **Client:** React 18 + TypeScript (`strict`, Vite PWA + Workbox `injectManifest`), CSS design tokens in [`src/index.css`](src/index.css), MapLibre GL + Leaflet, Phosphor Icons.
+- **Backend:** Supabase (PostgreSQL + PostGIS + RLS + Realtime + Storage + 11 Deno Edge Functions in [`supabase/functions/`](supabase/functions/)).
+- **Native:** Capacitor 8 (`android/` + `ios/`) + `@capgo/capacitor-updater` OTA updates.
+- **Schema Truth:** [`src/types/database.types.ts`](src/types/database.types.ts) + [`supabase/migrations/`](supabase/migrations/). Never assume a migration has been applied just because the `.sql` file exists; inspect live/staging state before altering RPCs or policies (`pg_get_functiondef` / `list_migrations`).
+
+---
+
+## 2. Compulsory Documentation Sync Policy (MANDATORY)
+
+**Every code, schema, edge-function, route, feature-flag, or build-pipeline change MUST update the corresponding living documentation in the same change before handoff.**
+
+| What You Changed | Living Docs You MUST Update |
+|---|---|
+| Routes, screens, guards, user/seller flows, feature flags (`src/lib/features.ts`, `src/lib/sellerFeatures.ts`), Play Store config, Edge Functions (`supabase/functions/*`) | [`archive/docs/product/PRODUCT_SCREEN_ATLAS.md`](archive/docs/product/PRODUCT_SCREEN_ATLAS.md) |
+| System architecture, auth/delegation/RBAC (`business_access_sessions`, `has_business_scope`), multi-hat navigation (`hatNavigation.ts`), Realtime channels, scaling tiers | [`archive/docs/engineering/ARCHITECTURE.md`](archive/docs/engineering/ARCHITECTURE.md) |
+| Directory layout, core services/libraries, npm commands, slot capacity or dispatch mechanics | [`archive/docs/engineering/CODEBASE_MAP.md`](archive/docs/engineering/CODEBASE_MAP.md) |
+| SQL migrations (`supabase/migrations/`), tables, views, RPCs, triggers, RLS patterns | [`archive/docs/database/DATABASE_STRUCTURE.md`](archive/docs/database/DATABASE_STRUCTURE.md) |
+| Top-level summary, npm entrypoints, root Quick Start / workflow overview | [`README.md`](README.md) |
+| Investor metrics, launch phase status, monetization/milestone readiness | [`archive/docs/marketing/STRYT_PITCH_DECK_MASTER_PLAYBOOK.md`](archive/docs/marketing/STRYT_PITCH_DECK_MASTER_PLAYBOOK.md) |
+| Added, renamed, moved, or archived any document under `archive/docs/` | [`archive/docs/README.md`](archive/docs/README.md) |
+
+### Documentation Placement & Hygiene Rules
+
+1. **Keep repo root clean:** Never create new standalone `.md`, `.pdf`, `.xlsx`, `.docx`, or scratch files at the repository root. Only `README.md` and `AGENTS.md` (plus optional assistant config files `GEMINI.md` / `CLAUDE.md`) live at root as markdown docs (`legal/` and `guide/` are app-bundled directories). Place all new architecture, product, launch, QA, plan, and design docs under the appropriate subfolder in [`archive/docs/`](archive/docs/README.md) and index them in [`archive/docs/README.md`](archive/docs/README.md).
+2. **Use relative links only:** In tracked repository markdown, always use workspace-relative links (e.g., `./src/App.tsx` or `../engineering/ARCHITECTURE.md`). Never commit workstation-specific `file://` URIs.
+3. **Never reintroduce retired terminology in active living docs:**
+   - Do not describe STRYT as using financial escrow holding (`escrow` wording is retired; STRYT uses direct UPI/cash verification and milestone agreements).
+   - Do not link `src/store.tsx` (replaced by `src/store.ts` + domain services) or outdated schema/table counts (`94 tables` -> `103` public tables / `3` views).
+   - Keep `business_team_members` clearly marked as retired/legacy where mentioned; active staff delegation uses `business_access_sessions` and `has_business_scope()`.
+4. **Update Status Banners:** When a plan doc in `archive/docs/plans/` is implemented, update its top status banner to record shipped status and commits/PRs so future work does not re-implement completed items.
+
+---
+
+## 3. Mandatory Pre-Handoff Verification Gate
+
+Before concluding any implementation or documentation change, run and pass:
+
+```bash
+npm run check-docs      # Enforces doc links, Edge Function sync, root cleanliness & banned legacy phrases (part of npm run lint)
+npm run lint            # CSS tokens, hardcoded strings, label association, tsc --noEmit, check-docs
+npm run lint:eslint     # ESLint (--max-warnings 0)
+npm run verify:ci:test  # Full CI gate: lint + eslint + full Vitest suite
+```
+
+Additional gates when relevant:
+- `npm run verify` — when changing app bundle, Vite config, PWA/SW, or legal static generation (`dist/` build).
+- `npm run lint:migrations` — whenever adding or modifying files under `supabase/migrations/`.
+- `npm run check-migrations` / `npm run check-policy-grants` — when verifying live/staging DB parity (`DATABASE_URL` required).

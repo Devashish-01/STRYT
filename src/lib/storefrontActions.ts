@@ -42,7 +42,7 @@ export function configuredOperatingModel(
   switch (key) {
     case "shop": return "RETAIL_COMMERCE";
     case "takeaway": case "dining": return "FOOD_DINING_TAKEAWAY";
-    case "salon": case "fitness": return "SERVICE_APPOINTMENT";
+    case "salon": case "fitness": case "stay": return "SERVICE_APPOINTMENT";
     case "homeservice": return "FIELD_SERVICE_DISPATCH";
     case "learning": return "BATCH_OR_SESSION";
     case "professional": return "PROFESSIONAL_QUOTE";

@@ -77,6 +77,12 @@ describe("getBusinessTheme maps every seeded category to its package", () => {
     expect(getBusinessTheme(name)).toBe("events");
   });
 
+  it.each([
+    "PG & Hostels", "Boys PG", "Girls PG", "Co-living & Shared", "Student Hostel",
+  ])("%s -> stay", (name) => {
+    expect(getBusinessTheme(name)).toBe("stay");
+  });
+
   it("every live category resolves to a specific package, not the fallback", () => {
     // Mirrors categoryLabels.test.ts's own version of this guard — the whole
     // point of a 13-package catalogue is that real categories don't fall
@@ -95,6 +101,7 @@ describe("getBusinessTheme maps every seeded category to its package", () => {
       "Designer / Developer", "Professional Services", "Event Planner",
       "Decorator", "Caterer", "Home Cook / Chef", "Mehndi Artist",
       "Photographer", "Events & Personal",
+      "PG & Hostels", "Boys PG", "Girls PG", "Co-living & Shared", "Student Hostel",
     ];
     for (const name of live) {
       expect(getBusinessTheme(name), `${name} fell through to generic`).not.toBe("generic");
@@ -231,6 +238,7 @@ describe("granular trade copy & mismatch guard", () => {
     [{ categoryId: "c-retail-books", packageKey: "shop" }, "shop"],
     [{ categoryId: "c-pro-law", packageKey: "professional" }, "pro_consult"],
     [{ categoryId: "c-pro-design", packageKey: "professional" }, "pro_services"],
+    [{ categoryId: "c-stay-boys", packageKey: "stay" }, "stay"],
     [{ categoryName: "Unknown Custom Trade", packageKey: null }, "generic"],
   ] as const)("resolves sub-trade %o -> %s", (entity, expected) => {
     expect(resolveTradeId(entity)).toBe(expected);

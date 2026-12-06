@@ -2,14 +2,15 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import { AppBar, SafeImg, PullToRefreshIndicator } from "@/components/common";
 import { inr } from "@/lib/format";
-import { appointmentService, bulkService, businessService, customPaymentService } from "@/services";
+import { appointmentService, bulkService, businessService, customPaymentService, pgService } from "@/services";
 import { ownerVisibleCustomerName } from "@/services/engagement/appointmentService";
-import { useQuery, useQueryWithRealtime } from "@/hooks/useApi";
+import { invalidateQueryCacheByPrefix, useQuery, useQueryWithRealtime } from "@/hooks/useApi";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { Skeleton, ErrorView } from "@/components/states";
 import { PaymentStatusCard } from "@/components/PaymentStatusCard";
 import { CustomerKhataSection } from "@/components/appointments/CustomerKhataSection";
-import type { AppointmentRecord, QueueOwnerToken, CustomPayment } from "@/types";
+import { hasSellerFeature } from "@/lib/sellerFeatures";
+import type { AppointmentRecord, QueueOwnerToken, CustomPayment, PgRentDue } from "@/types";
 import ManageNav from "./ManageNav";
 import { useApp } from "@/store";
 import { errorMessage } from "@/lib/errorMessage";
@@ -53,18 +54,28 @@ export default function BusinessPayments() {
     undefined,
     `bulk-deposits:${id}`
   );
+  const pgResidentsEnabled = hasSellerFeature(b, "residents", false);
+  const { data: pgDuesData, refetch: refetchPgDues } = useQueryWithRealtime<PgRentDue[]>(
+    () => (pgResidentsEnabled ? pgService.listRentDues(id) : Promise.resolve([])),
+    "pg_rent_dues",
+    [id, pgResidentsEnabled],
+    pgResidentsEnabled ? `business_id=eq.${id}` : undefined,
+    pgResidentsEnabled ? `pg:${id}:dues:payments` : undefined,
+  );
 
   const { containerRef, pullDistance, refreshing, threshold } = usePullToRefresh<HTMLDivElement>(async () => {
     refetchApts();
     refetchQueue();
     refetchCustom();
     refetchBulkDeposits();
+    if (pgResidentsEnabled) refetchPgDues();
   });
 
   const [processingApt, setProcessingApt] = useState<string | null>(null);
   const [processingQueue, setProcessingQueue] = useState<string | null>(null);
   const [processingCustom, setProcessingCustom] = useState<string | null>(null);
   const [processingBulk, setProcessingBulk] = useState<string | null>(null);
+  const [processingPgDue, setProcessingPgDue] = useState<string | null>(null);
   const [nudging, setNudging] = useState<string | null>(null);
 
   if (!id) {
@@ -90,6 +101,8 @@ export default function BusinessPayments() {
   // (PENDING_CONFIRM) or it doesn't exist yet at all.
   const customClaims = customPayments.filter((p) => p.status === "PENDING_CONFIRM");
   const bulkDepositClaims = bulkDepositData ?? [];
+  const pgRentClaims = (pgDuesData ?? []).filter((d) => d.status === "PENDING_CONFIRM");
+  const pgRentRecentlyPaid = (pgDuesData ?? []).filter((d) => d.status === "PAID").slice(0, 15);
   const customRecentlyPaid = customPayments.filter((p) => p.status === "PAID").slice(0, 15);
 
   const aptOutstanding = appointments.filter(
@@ -204,7 +217,21 @@ export default function BusinessPayments() {
     }
   }
 
-  const claimsCount = aptClaims.length + queueClaims.length + customClaims.length + bulkDepositClaims.length;
+  async function handlePgRent(due: PgRentDue, action: "CONFIRM" | "REJECT") {
+    setProcessingPgDue(due.id);
+    try {
+      await pgService.decideRentPayment(due.id, action);
+      showToast(action === "CONFIRM" ? "Rent payment confirmed ✓" : "Payment claim rejected — resident notified.");
+      invalidateQueryCacheByPrefix(`pg:${id}:`);
+      refetchPgDues();
+    } catch (e) {
+      showToast(errorMessage(e, "Couldn't update rent payment. Try again."));
+    } finally {
+      setProcessingPgDue(null);
+    }
+  }
+
+  const claimsCount = aptClaims.length + queueClaims.length + customClaims.length + bulkDepositClaims.length + pgRentClaims.length;
   const outstandingCount = aptOutstanding.length + queueOutstanding.length;
 
   const isInitialLoading = (aptsLoading && !aptsData) || (queueLoading && !queueData) || (customLoading && !customData) || (bulkLoading && !bulkDepositData);
@@ -216,6 +243,7 @@ export default function BusinessPayments() {
     refetchQueue();
     refetchCustom();
     refetchBulkDeposits();
+    if (pgResidentsEnabled) refetchPgDues();
   };
 
   return (
@@ -246,7 +274,7 @@ export default function BusinessPayments() {
           </div>
         )}
 
-        {!isInitialLoading && !anySourceFailed && claimsCount === 0 && outstandingCount === 0 && aptRecentlyPaid.length === 0 && queueRecentlyPaid.length === 0 && customRecentlyPaid.length === 0 && (
+        {!isInitialLoading && !anySourceFailed && claimsCount === 0 && outstandingCount === 0 && aptRecentlyPaid.length === 0 && queueRecentlyPaid.length === 0 && customRecentlyPaid.length === 0 && pgRentRecentlyPaid.length === 0 && (
           <div className="card col center" style={{ padding: 28, gap: 6 }}>
             <span style={{ fontSize: 28 }}>💳</span>
             <span className="tiny muted">Payment claims and history will show up here.</span>
@@ -347,6 +375,28 @@ export default function BusinessPayments() {
                   />
                 </div>
               ))}
+              {pgRentClaims.map((d) => (
+                <div key={d.id} className="card col gap-10" style={{ padding: 14 }}>
+                  <div className="row gap-10 center-v">
+                    <span className="badge badge-blue" style={{ fontSize: 9, padding: "1px 6px" }}>PG Rent</span>
+                    <div className="grow">
+                      <div className="bold small">{d.residentName || "Resident"}</div>
+                      <div className="tiny muted">Room {d.roomLabel ?? "-"} · {d.title} ({d.billingMonth})</div>
+                    </div>
+                  </div>
+                  <PaymentStatusCard
+                    paymentStatus={d.status}
+                    paymentMethod={d.paymentMethod}
+                    paymentAmount={d.amount}
+                    paymentReference={d.reference}
+                    claimantName={d.residentName || "Resident"}
+                    viewerIsPayer={false}
+                    busy={processingPgDue === d.id}
+                    onConfirm={() => void handlePgRent(d, "CONFIRM")}
+                    onReject={() => void handlePgRent(d, "REJECT")}
+                  />
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -395,7 +445,7 @@ export default function BusinessPayments() {
           </div>
         )}
 
-        {(aptRecentlyPaid.length > 0 || queueRecentlyPaid.length > 0 || customRecentlyPaid.length > 0) && (
+        {(aptRecentlyPaid.length > 0 || queueRecentlyPaid.length > 0 || customRecentlyPaid.length > 0 || pgRentRecentlyPaid.length > 0) && (
           <div>
             <div className="small semi muted" style={{ marginBottom: 8 }}>Recently paid</div>
             <div className="card" style={{ overflow: "hidden", padding: 0 }}>
@@ -426,6 +476,18 @@ export default function BusinessPayments() {
                     <div className="tiny muted ellipsis">{p.note || "Custom payment"}</div>
                   </div>
                   <span className="semi small">{inr(p.amount)}</span>
+                </div>
+              ))}
+              {pgRentRecentlyPaid.map((d, i) => (
+                <div key={d.id} className="row between center-v" style={{ padding: "12px 14px", borderTop: (aptRecentlyPaid.length + queueRecentlyPaid.length + customRecentlyPaid.length + i) > 0 ? "1px solid var(--line)" : "none" }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div className="row gap-6 center-v">
+                      <span className="badge badge-blue" style={{ fontSize: 9, padding: "1px 6px" }}>PG Rent</span>
+                      <div className="semi small ellipsis">{d.residentName || "Resident"}</div>
+                    </div>
+                    <div className="tiny muted ellipsis">Room {d.roomLabel ?? "-"} · {d.billingMonth}</div>
+                  </div>
+                  <span className="semi small">{inr(d.amount)}</span>
                 </div>
               ))}
             </div>

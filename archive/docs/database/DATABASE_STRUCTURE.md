@@ -10,7 +10,7 @@ STRYT is backed by **PostgreSQL 15+** deployed on **Supabase**, utilizing **Post
 
 | Metric | Count | Details |
 | :--- | :--- | :--- |
-| **Total Registered Tables** | **103** | 100 public application tables, 1 private compliance table, 2 PostGIS views/tables |
+| **Total Registered Objects (`public` + `private`)** | **110+** | 106 public tables & 3 public views (`src/types/database.types.ts`), 1 private compliance table, PostGIS catalogs |
 | **Database Schemas** | **4** | `public` (application domain), `private` (IT Rules retention), `analytics` (user & seller traits), `extensions` (PostGIS, pgcrypto) |
 | **Custom Enumerations** | **7** | `business_operating_model`, `agreement_status`, `entity_status`, `request_status`, `proposal_status`, `stock_status`, `category_kind` |
 | **Database Views** | **4** | `customer_unified_activity`, `analytics.user_traits`, `analytics.seller_traits`, PostGIS catalogs |
@@ -42,7 +42,7 @@ erDiagram
   users ||--o{ appointments : "places order / booking"
   users ||--o{ conversations : "participates in"
   businesses ||--o{ catalog_items : "manages inventory"
-  businesses ||--o{ business_team_members : "employs staff"
+  businesses ||--o{ business_access_sessions : "delegates staff access"
   businesses ||--o{ queue_tokens : "serves walk-ins"
   appointments ||--o{ appointment_items : "contains lines"
   appointments ||--o| appointment_deliveries : "dispatches"
@@ -332,7 +332,7 @@ Manages user accounts, customer onboarding states, authentication rate-limiting,
 
 ### 2. Businesses, Storefronts & Multi-Persona Architecture
 
-Powers merchant storefronts, operating models (retail, food, salon, clinic), staff access levels, secure console credentials, Q&A, and place taxonomy.
+Powers merchant storefronts, operating models (retail, food, salon, service shop), staff access levels, feature flags (`enabled_features`), secure console credentials, Q&A, category changes, and place taxonomy.
 
 #### `businesses`
 
@@ -428,9 +428,9 @@ Powers merchant storefronts, operating models (retail, food, salon, clinic), sta
 
 ---
 
-#### `business_team_members`
+#### `business_team_members` *(Retired / Unused in Client)*
 
-**Purpose**: Staff association table mapping auxiliary user accounts to businesses with granular role assignments (admin, manager, staff, cashier).
+**Purpose**: Legacy staff association table (superseded by `business_access_sessions` and `has_business_scope()` RPCs; retained in schema for backwards compatibility).
 
 **Foreign Key Relationships**:
 - `business_id` -> `businesses(id)` *(business_team_members_business_id_fkey)*
@@ -1308,7 +1308,7 @@ Manages walk-in customer queues, digital line tokens, average service wait times
 
 #### `queue_settings`
 
-**Purpose**: Configuration for store or clinic virtual queues: max capacity, estimated mins per customer, and active queue hours.
+**Purpose**: Configuration for store or service-shop virtual queues: max capacity, estimated mins per customer, and active queue hours.
 
 **Foreign Key Relationships**:
 - `business_id` -> `businesses(id)` *(queue_settings_business_id_fkey)*
@@ -1316,7 +1316,7 @@ Manages walk-in customer queues, digital line tokens, average service wait times
 | Column | Data Type | Nullable | Details / Business Description |
 | :--- | :--- | :---: | :--- |
 | `avg_service_min` | `number` | No | Field storing `avg service min` |
-| `business_id` | `string` | No | Store or clinic operating the queue |
+| `business_id` | `string` | No | Store or service shop operating the queue |
 | `is_open` | `boolean` | No | Field storing `is open` |
 | `last_activity_at` | `string` | Yes | Field storing `last activity at` |
 | `line_changed_at` | `string` | Yes | Field storing `line changed at` |
@@ -1352,7 +1352,7 @@ Manages walk-in customer queues, digital line tokens, average service wait times
 
 ### 7. Custom Demands, Bids & Service Agreements
 
-Community request board ("I need..."), neighborhood me-too aggregations, vendor quotation proposals, and formal escrow agreements.
+Community request board ("I need..."), neighborhood me-too aggregations, vendor quotation proposals, and direct milestone agreements (`agreements`; legacy `payments` table removed in `20260995`).
 
 #### `requests`
 
@@ -1468,7 +1468,7 @@ Community request board ("I need..."), neighborhood me-too aggregations, vendor 
 
 #### `agreements`
 
-**Purpose**: Binding service contracts and agreed terms between customer and service provider with escrow state rules.
+**Purpose**: Binding service contracts and agreed terms between customer and service provider verified directly via UPI or cash milestones (`DISPUTED` resolved by admin RPC).
 
 **Foreign Key Relationships**:
 - `request_id` -> `requests(id)` *(agreements_request_id_fkey)*
@@ -2463,6 +2463,77 @@ PostgreSQL spatial metadata tables installed by the PostGIS extension supporting
 
 ---
 
+### PG & Hostel Residency Tables (`20261206010000_pg_stay_and_residents.sql`)
+
+#### `pg_residents`
+
+**Purpose**: Offline-first and STRYT-linked PG/hostel bed assignments for businesses with `'residents'` enabled. Direct DML is locked; writes flow through `SECURITY DEFINER` RPCs.
+
+| Column | Data Type | Nullable | Details / Business Description |
+| :--- | :--- | :---: | :--- |
+| `id` | `uuid` | No | Primary key |
+| `business_id` | `text` | No | FK -> `public.businesses(id)` (cascade delete) |
+| `catalog_item_id` | `text` | Yes | Optional FK -> `public.catalog_items(id)` room tier (`on delete set null`) |
+| `user_id` | `text` | Yes | Linked resident FK -> `public.users(id)` (`on delete set null`) |
+| `resident_name` | `text` | No | Resident display name |
+| `resident_phone` | `text` | No | Contact phone (private to owner/`residents` staff & matched invitee) |
+| `room_label` | `text` | No | Room identifier (e.g. `204`) |
+| `bed_label` | `text` | Yes | Optional bed identifier |
+| `monthly_rent` | `integer` | No | Monthly rent (`>= 0`) |
+| `deposit_amount` | `integer` | No | Security deposit (`>= 0`, default `0`) |
+| `due_day` | `smallint` | No | Monthly billing day (`1..28`, default `5`) |
+| `move_in_date` | `date` | No | Move-in date (default `current_date`) |
+| `move_out_date` | `date` | Yes | Recorded move-out date |
+| `invite_code` | `text` | Yes | Unique 6-char uppercase stay invite code |
+| `link_status` | `text` | No | `UNLINKED \| INVITED \| LINKED \| DECLINED` |
+| `status` | `text` | No | `ACTIVE \| NOTICE \| MOVED_OUT` |
+| `notes` | `text` | Yes | Internal PG notes |
+| `created_at` / `updated_at` | `timestamptz` | No | Audit timestamps |
+
+---
+
+#### `pg_rent_dues`
+
+**Purpose**: Monthly PG rent and additional charge ledger per resident, enforcing unique `(resident_id, billing_month, title)` for idempotent billing runs.
+
+| Column | Data Type | Nullable | Details / Business Description |
+| :--- | :--- | :---: | :--- |
+| `id` | `uuid` | No | Primary key |
+| `resident_id` | `uuid` | No | FK -> `public.pg_residents(id)` (cascade delete) |
+| `business_id` | `text` | No | FK -> `public.businesses(id)` (cascade delete) |
+| `billing_month` | `text` | No | Format `YYYY-MM` |
+| `title` | `text` | No | Charge title (default `Monthly Rent`) |
+| `amount` | `integer` | No | Due amount (`> 0`) |
+| `due_date` | `date` | No | Monthly due date |
+| `status` | `text` | No | `UNPAID \| PENDING_CONFIRM \| PAID \| WAIVED` |
+| `payment_method` | `text` | Yes | `UPI \| CASH` |
+| `reference` | `text` | Yes | UPI UTR or payment reference |
+| `claimed_by_user_id` / `claimed_at` | `text` / `timestamptz` | Yes | Resident payment claim attribution |
+| `confirmed_by_user_id` / `confirmed_at` | `text` / `timestamptz` | Yes | Owner/warden decision attribution |
+| `rejection_reason` | `text` | Yes | Optional reason when rejecting a payment claim |
+| `created_at` | `timestamptz` | No | Row creation timestamp |
+
+---
+
+#### `pg_tickets`
+
+**Purpose**: Structured resident maintenance & facility issue tracking without polluting public Q&A or general business leads.
+
+| Column | Data Type | Nullable | Details / Business Description |
+| :--- | :--- | :---: | :--- |
+| `id` | `uuid` | No | Primary key |
+| `business_id` | `text` | No | FK -> `public.businesses(id)` (cascade delete) |
+| `resident_id` | `uuid` | No | FK -> `public.pg_residents(id)` (cascade delete) |
+| `created_by_user_id` | `text` | No | Reporter FK -> `public.users(id)` |
+| `category` | `text` | No | `MAINTENANCE \| CLEANING \| WIFI \| FOOD \| OTHER` |
+| `title` | `text` | No | Short summary of the issue |
+| `description` | `text` | Yes | Optional details |
+| `status` | `text` | No | `OPEN \| IN_PROGRESS \| RESOLVED` |
+| `resolution_note` | `text` | Yes | Staff resolution note visible to resident |
+| `created_at` / `updated_at` | `timestamptz` | No | Audit timestamps |
+
+---
+
 ## 4. Database Views Reference
 
 STRYT exposes targeted database views to optimize query performance and present normalized cross-table perspectives:
@@ -2520,6 +2591,11 @@ STRYT implements strict transactional integrity via PostgreSQL `SECURITY DEFINER
 | `bridge_rate_check(p_bucket, p_key_hash, p_limit, p_window)` | SECURITY DEFINER | Evaluates rate limit counters in `auth_bridge_attempts` for IP and phone buckets without rolling back on rejection. |
 | `take_queue_token(p_business_id)` | SECURITY DEFINER | Atomically issues the next daily sequential queue token for walk-in visits under concurrency locks. |
 | `advance_queue(p_business_id, p_action)` | SECURITY DEFINER | Merchant counter queue control advancing tokens from `WAITING` -> `CALLED` -> `SERVING` -> `COMPLETED`. |
+| `pg_upsert_resident(...)` | SECURITY DEFINER | Owner/warden (`'residents'` scope) creates/updates a `pg_residents` bed assignment (with `residents` feature write check and optional `@alias` invite) and generates a 6-char `invite_code`. |
+| `pg_my_stays()` / `pg_my_pending_invites()` / `pg_accept_stay_invite(...)` | SECURITY DEFINER | Returns caller's linked residencies or phone-matched unlinked PG stay offers without leaking `users.phone`, and accepts/declines invite linking with explicit resident consent. |
+| `pg_generate_monthly_rent(p_business_id, p_billing_month, p_title)` | SECURITY DEFINER | Idempotently generates `UNPAID` monthly rent dues in `pg_rent_dues` (`ON CONFLICT DO NOTHING` on `(resident_id, billing_month, title)`) and issues `CUSTOMER`-scoped `PG_RENT_DUE` notifications. |
+| `pg_claim_rent_payment(...)` / `pg_decide_rent_payment(...)` | SECURITY DEFINER | Resident submits UPI UTR or Cash claim (`PENDING_CONFIRM`, notifying `'residents'` business staff); owner/warden confirms (`PAID`), rejects (`UNPAID` + reason), marks offline Cash paid, or waives dues. |
+| `pg_create_ticket(...)` / `pg_update_ticket_status(...)` | SECURITY DEFINER | Resident submits maintenance tickets in `pg_tickets` (`OPEN` -> `IN_PROGRESS` -> `RESOLVED`), notifying scoped PG staff on creation and the linked resident on resolution updates. |
 
 ## 7. Row Level Security (RLS) & Access Control Patterns
 
@@ -2536,5 +2612,6 @@ Every public table in STRYT enforces Row Level Security (`ALTER TABLE ... ENABLE
 - **Temporal & Status Compound Indexes**: Frequently filtered queries utilize composite indexes, e.g., `appointments(customer_user_id, status, scheduled_for DESC)` and `order_events(appointment_id, created_at)`.
 - **Partial Indexes**: Highly selective indexes filter active items only, such as `messages(entity_id) WHERE entity_id IS NOT NULL` and `conversations(team_entity_id) WHERE team_entity_id IS NOT NULL`.
 
-*Document generated automatically from live database types and migrations.*  
+*Recent schema updates (through Dec 2026 / `311` migrations): `enabled_features` on `businesses` & `providers`, `follow_requests`, `listing_category_change_requests`, `delivery_location_history`, `story_mutes`, `package_switch_audit`, lead identity protection (`20261205000100`), rating reply notification access (`20261205000200`), verticalized PG/Hostel management (`20261206010000_pg_stay_and_residents.sql`: `stay` package, `'residents'` feature/scope, `pg_residents`, `pg_rent_dues`, `pg_tickets`), and explicit clickwrap / `LEGAL_VERSION = '2026-12-06.1'` sync (`20261206020000_clickwrap_and_legal_version_sync.sql`, retiring `record_login_acceptance`).*  
+*Document generated from live database types (`src/types/database.types.ts`) and migrations (`supabase/migrations/`).*  
 *Platform: STRYT Hyperlocal Architecture | Supabase Engine: PostgreSQL 15+*

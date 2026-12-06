@@ -1,8 +1,8 @@
 # STRYT — Privacy Policy
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 4 December 2026
-**Version:** 1.3
+**Last Updated:** 6 December 2026
+**Version:** 1.4
 
 ---
 
@@ -43,7 +43,7 @@ We collect only what the features you use require. Grouped by purpose:
 - **We store your last-known location, not a location history/trail.**
 
 ### 3.3 Verification / KYC data (sensitive)
-- If you choose to seek a **STRYT Verified** badge for a Business or Provider, the identity, address, or business documents you upload. These are stored in restricted cloud storage (KYC folders) and reviewed by a human. This is sensitive personal data and is used only for verification and trust/safety.
+- If you choose to seek a **STRYT Verified** badge for a Business or Provider, the business or identity documents you upload (such as GST registration, trade/shop licence, PAN, or a **masked** Aadhaar with the first 8 digits hidden — do not upload unmasked Aadhaar images). These are stored in restricted cloud storage (`verification-docs`) and reviewed by a human. Raw verification files are automatically deleted from storage **30 days after the verification decision** (approval or rejection), or earlier if you delete the profile or account; only the verification status and admin audit record are retained. This is sensitive personal data and is used only for verification and trust/safety.
 
 ### 3.4 Listings and commercial data (Sellers)
 - Business/Provider details: name, category, description, address and pinned coordinates, hours, service area/radius, photos, catalogue/service items and prices, portfolio images, offers, and **UPI ID / payment QR** you add for receiving payments.
@@ -53,6 +53,10 @@ We collect only what the features you use require. Grouped by purpose:
 - Requests/"asks" (including description, budget, optional photos, voice-to-text you dictate, and whether posted anonymously), quotes/proposals and counter-offers, deals/agreements and their status and tracking, appointments/bookings and blocked slots, live-queue tokens and party size, and cart/checkout selections.
 - **Bulk Deals and Group Buys**: a Business's bulk-offer listings; the quantity and notes you pledge when you join a Group Buy; and, once a pool's initiator accepts a Quote, your **claim pass** (a QR code, its quantity/price, and its redemption status and time).
 - **Payment records as entered in the app**: method (UPI/cash), amount, an optional note/reference you type, and the claim/confirm/reject status — including **custom/freeform payments** you send a Business or Provider with no booking attached ("Pay any amount"). **We do not receive or store your bank details, UPI PIN, card numbers, or actual UPI transaction data — those stay with your bank and UPI app** (see Section 6). Records for the not-yet-live paid tiers (subscriptions, pro-payments, settlements) exist in the schema but are not activated for end-user charging.
+
+### 3.5A PG & Hostel stays and resident ledgers
+- If a PG or Hostel Business enables the **Residents** feature, the Business operator may record resident details (full name, mobile number, room and bed label, monthly rent, security deposit amount, monthly due day, move-in/move-out dates, and optional notes), generate monthly rent or extra-charge dues, and track maintenance tickets.
+- If you are added as a resident, you link your Account only after accepting an invite or entering the PG's join code; once linked, you can view your stay details, submit UPI or cash rent payment claims (recorded as status labels — STRYT never holds rent or security deposits), and raise maintenance tickets.
 
 ### 3.6 Social, community, and reputation
 - Community posts, comments, likes, poll votes, stories and who viewed them, follows, personal follow requests, bookmarks, saved lists, and saved searches/alerts.
@@ -75,7 +79,7 @@ We collect only what the features you use require. Grouped by purpose:
 - Listing **view counts** (business/provider view logs) for reliability and analytics.
 
 ### 3.10 Support, moderation, and audit
-- Support tickets (category, your reply-to email, subject, message — delivered to us by email), bug reports (with the role you were using), reports you file about content/people, and account appeals.
+- Support tickets (category, your reply-to email, subject, message — delivered to us by email), bug reports (your opaque account identifier if signed in, the role you were using, timestamp, and description — which may also be logged to an internal bug-triage Google Sheet after automatic PII masking), reports you file about content/people, and account appeals.
 - Administrative action logs (audit records of moderation/verification/deletion actions).
 - Automated content-safety results about public content you post (for example a category such as "spam" or "abusive language", and how confident the check was), and whether a post, comment, review, request, story or deal is hidden while it is reviewed (Section 7.3).
 
@@ -168,7 +172,7 @@ As inherent to the features you use — e.g. a Seller sees your name/alias and d
 - **OpenStreetMap / Nominatim** — fallback geocoding, and the source of the underlying map tile data.
 - **Map tile providers** — OpenFreeMap, CARTO, and Mapbox when a Mapbox style is in use. Showing you a map sends the map area you are viewing to whichever of these serves the tiles.
 - **Overpass API (OpenStreetMap)** — queried for nearby public places when you browse the map.
-- **Google (Gmail)** — sends and holds support-ticket emails in our support inbox (your reply-to email, category, subject, and message are included). Our stryt.in mailboxes are hosted by **Hostinger**, which therefore holds emails you send us at those addresses.
+- **Google (Gmail / Apps Script)** — sends and holds support-ticket emails in our support inbox (your reply-to email, category, subject, and message are included). Where configured, in-app bug reports (timestamp, opaque user ID, active role, and PII-scrubbed bug description) are also forwarded via Google Apps Script to an internal bug-tracking Google Sheet. Our stryt.in mailboxes are hosted by **Hostinger**, which therefore holds emails you send us at those addresses.
 - **Web Push services** — the browser's push service to deliver web notifications.
 - **Your browser's speech service** — on the website, the voice-to-text button uses your browser's built-in speech recognition where the browser offers it. Your browser's maker (for example Google, for Chrome) may process the audio under its own terms; STRYT receives only the resulting text. The Android app does not record audio.
 - **Font and image providers** — the app and website load fonts from **Google Fonts** and some stock images from **Unsplash**. Your device fetches these files directly, so those providers receive your IP address and basic device and browser information.

@@ -1,4 +1,3 @@
-import { waitForLoginAcceptance } from "@/lib/loginAcceptance";
 import { onboardingService } from "./onboardingService";
 import { getSupabase, currentUserId } from "@/lib/supabaseClient";
 import { throwIfError, toApiError } from "@/lib/supabasePage";
@@ -66,7 +65,6 @@ function relDate(iso: string | null): string {
 
 export const userService = {
   async me(): Promise<CurrentUser> {
-    await waitForLoginAcceptance();
     const sb = getSupabase();
     const { data: { user: au } } = await sb.auth.getUser();
     if (!au) throw toApiError({ code: "UNAUTHENTICATED", message: "Not signed in" }, 401);

@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "ignoreDeprecations": "6.0",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": ["node"],
+    "outDir": ".test-dist",
+    "rootDir": "."
+  },
+  "include": [
+    "src/core/adapters/storage.ts",
+    "src/core/lib/**/*.ts",
+    "src/core/machines/**/*.ts",
+    "src/core/types/**/*.ts",
+    "src/theme/tokens.ts",
+    "tests/**/*.ts"
+  ]
+}

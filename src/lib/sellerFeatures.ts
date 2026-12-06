@@ -13,6 +13,7 @@ export const SELLER_FEATURES = {
   portfolio: "Work portfolio",
   posts: "Posts and stories",
   team: "Staff and shop access",
+  residents: "PG residents & monthly rent",
 } as const;
 
 export type SellerFeature = keyof typeof SELLER_FEATURES;
@@ -23,7 +24,7 @@ interface SellerFeatureConfig {
   enabledFeatures?: SellerFeature[] | null;
 }
 
-const BUSINESS_ONLY = new Set<SellerFeature>(["queue", "delivery", "bulk_deals", "qna", "team"]);
+const BUSINESS_ONLY = new Set<SellerFeature>(["queue", "delivery", "bulk_deals", "qna", "team", "residents"]);
 const CATALOG_DEPENDENTS = new Set<SellerFeature>(["inventory", "delivery"]);
 
 export function sellerFeatureOptions(kind: SellerKind): SellerFeature[] {
@@ -64,5 +65,6 @@ export function sellerToolFeature(segment: string, kind: SellerKind): SellerFeat
     case "portfolio": return "portfolio";
     case "community": case "broadcast": return "posts";
     case "access": case "team": return kind === "business" ? "team" : undefined;
+    case "residents": return kind === "business" ? "residents" : undefined;
   }
 }

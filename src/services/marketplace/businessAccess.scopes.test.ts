@@ -23,13 +23,14 @@ describe("toggleScope", () => {
 // Every scope the app can grant must survive the database's whitelist, or the grant works and the next edit strips it
 // (the trap the Scope comment describes). Pinned to the latest migration that rewrote all four scope writers.
 describe("database scope whitelist", () => {
-  const sql = readFileSync(resolve(__dirname, "../../../supabase/migrations/20261018_money_scope.sql"), "utf8");
-  const whitelists = [...sql.matchAll(/where s in \(([^)]*)\)/g)].map((m) => m[1]);
+  const scopeSql = readFileSync(resolve(__dirname, "../../../supabase/migrations/20261206010000_pg_stay_and_residents.sql"), "utf8");
+  const moneySql = readFileSync(resolve(__dirname, "../../../supabase/migrations/20261018_money_scope.sql"), "utf8");
+  const whitelists = [...scopeSql.matchAll(/where s in \(([^)]*)\)/g)].map((m) => m[1]);
   const scopes = Object.keys(SCOPE_LABEL_KEYS) as Scope[];
 
   it("all four scope writers are rewritten", () => {
     for (const fn of ["grant_team_access", "grant_team_member_access", "update_team_member_scopes", "set_business_login"]) {
-      expect(sql).toContain(`create or replace function public.${fn}(`);
+      expect(scopeSql).toContain(`create or replace function public.${fn}(`);
     }
     expect(whitelists).toHaveLength(4);
   });
@@ -40,7 +41,7 @@ describe("database scope whitelist", () => {
 
   it("the four money functions ask for money", () => {
     for (const fn of ["business_cash_to_settle", "settle_agent_cash", "business_cash_outstanding", "business_delivery_stats"]) {
-      const body = sql.split(`create or replace function public.${fn}(`)[1].split("$function$;")[0];
+      const body = moneySql.split(`create or replace function public.${fn}(`)[1].split("$function$;")[0];
       expect(body).toContain("has_business_scope(p_business_id, auth.uid()::text, 'money')");
     }
   });

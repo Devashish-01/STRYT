@@ -19,17 +19,19 @@
 | **Framework** | React 18 + TypeScript + Vite |
 | **Routing** | react-router-dom v6 (lazy routes) |
 | **Backend** | Supabase (Postgres + Auth + RLS + Storage + Realtime) |
-| **Maps** | Leaflet + react-leaflet |
-| **Icons** | lucide-react |
+| **Maps** | MapLibre GL + Leaflet |
+| **Icons** | Phosphor Icons (`@phosphor-icons/react`) |
 | **Styling** | Hand-rolled CSS design tokens in `src/index.css` (no Tailwind/UI lib) |
 | **Shell** | 480px phone shell (`.app-shell`, `--maxw`) — mobile-first PWA |
+| **Side-by-side RN App** | [`mobile/`](../../../mobile/package.json) — Expo Prebuild (TypeScript) native app in parallel development (see [REACT_NATIVE_MIGRATION_PLAN.md](../plans/REACT_NATIVE_MIGRATION_PLAN.md)) |
 
 ```bash
 npm run dev            # vite dev server
 npm run build          # tsc -b && vite build   ← run before shipping; noUnusedLocals is enforced
-npm run lint           # check colors, tokens, tsc --noEmit
-npm run verify         # quality gate: lint, eslint (--max-warnings 30), vitest, build
+npm run lint           # check colors, tokens, strings, labels, tsc --noEmit & check-docs
+npm run verify         # quality gate: lint, eslint (--max-warnings 0), vitest, build
 npm run verify:ci:test # CI test runner (lint, eslint, vitest) without requiring .env
+npm run check-docs     # verify root doc rules, links, legacy terms & edge-function docs sync
 npm run audit          # playwright e2e
 ```
 
@@ -76,7 +78,7 @@ fully-unguarded routes, `GuestOrAuthLayout` (browsable signed-out, capped; write
 (beats in `screens/auth/onboard/`) · `/auth/deletion-pending` `DeletionPending`
 
 **Protected — profile/account:** `/profile` `Profile` · `/profile/edit` `ProfileEdit` · `/notifications` ·
-`/bookmarks` · `/followers` `Followers` · `/queues` `MyQueues` · `/my-activity` `MyActivity` ·
+`/bookmarks` · `/followers` `Followers` · `/queues` `MyQueues` · `/my-stay` `MyStay` · `/my-activity` `MyActivity` ·
 `/account` `AccountSettings` (hub) · `/account/business-access` `BusinessAccess` · `/settings` → redirects to
 `/account` · `/settings/notifications|privacy|discovery|language|security|location|data` (one screen each,
 `screens/settings/`) · `/support` `Support`
@@ -96,7 +98,8 @@ scope **`catalog`**: `store` `BusinessStoreHub` · `catalog` `CatalogManager` ·
 `portfolio` `BusinessPortfolio` · `hours` `HoursEditor` · scope **`queue`**: `queue` `QueueManager` ·
 scope **`appointments`**: `appointments` `BusinessAppointments` · `deliveries` `BusinessDeliveries` (live
 agent tracking) · `RequireBusinessDeliveryMember`: `my-deliveries` `TeamMyDeliveries` · scope **`leads`**:
-`qna` `QnaManager` · `inbox` `LeadsInbox` · `requests` `BusinessRequests` · **owner-only**
+`qna` `QnaManager` · `inbox` `LeadsInbox` · `requests` `BusinessRequests` · scope **`residents`**
+(`RequireScope("residents")` + `SellerFeatureGuard`): `residents` `PgResidentsManager` · **owner-only**
 (`RequireOwner`): `profile` `BusinessProfileHub` · `edit-profile` `ProfileEditor` · `broadcast`
 `BroadcastRadius` · `reviews` `ReviewsManager` · `payments` `BusinessPayments` · `bulk-deals`
 `BulkDealsManager` · `verify` `VerificationCenter` · `settings` `BusinessSettings` · `community`
@@ -227,6 +230,7 @@ subfolder path instead (`@/services/core/appealService`, `@/services/marketplace
 | `placesService` | User-submitted places (request/approve a new place listing) | `request`, `createAsAdmin`, `get`, `update` | `places` |
 | `bulkService` | Bulk/group-buy deals | `deals`, `dealsForBusiness`, `getDeal`, `createDeal`/`updateDeal`/`deleteDeal`, `quote` | bulk deal tables |
 | `businessAccessService` | Delegated business login (team members, scoped access) | `getConfig`, `setLogin`, `login`, `grantTeamMember`, `updateTeamMemberScopes` | `businesses`, access/session tables |
+| `pgService` | PG resident roster, consent-first stay invites, monthly rent ledger & tickets | `listResidents`, `listRentDues`, `listTickets`, `upsertResident`, `generateMonthlyRent`, `decideRentPayment`, `myStays`, `myPendingInvites`, `claimRentPayment`, `createTicket` | `pg_residents`, `pg_rent_dues`, `pg_tickets` |
 | `leaderboardService` | Points leaderboard (not in the barrel — import directly) | `addPoints(userId, points)` | points/leaderboard tables |
 
 **`engagement/`**
@@ -495,4 +499,11 @@ MCP, or the migration that last defined it) — don't reconstruct from memory/su
 rewrite of `reschedule_appointment` this way silently dropped four guards (`is_walk_in` rejection, an
 optimistic-concurrency check, the "Rescheduled" note, notes truncation) that had to be restored in a
 follow-up migration once caught by a functional test.
-*When you change structure, update the section above and bump this line.*
+**Release `v1.0.107` additions (`2f3645a` – `19b1d0f`):**
+- **Hat navigation isolation & session teardown:** `src/lib/hatNavigation.ts`, `src/lib/accountSessionStorage.ts`, `src/lib/providerSignOut.ts`, `src/lib/nativeAppSettings.ts`, and `src/components/notifications/RecentHatsNotifications.tsx` (last 12h multi-hat login digest).
+- **Feature-first storefronts & startup location:** `src/lib/sellerFeatures.ts`, `src/components/common/SellerFeatureGuard.tsx`, `src/screens/provider/ProviderFeatures.tsx`, `src/lib/startupLocation.ts`, and `src/components/location/StartupLocation.tsx`.
+- **Category moderation & security hardening:** `src/components/business/ListingCategoryChangeStatus.tsx`, `src/components/admin/CategoryChangeQueue.tsx`, `listing_category_change_requests`, `follow_requests`, `20261205000100_protect_lead_identities.sql`, `20261205000200_fix_rating_reply_notification_access.sql`.
+- **Documentation gate:** `AGENTS.md` + `scripts/check-docs-sync.mjs` (`npm run check-docs` wired into `npm run lint`).
+- **Legal & privacy alignment (`2026-12-06`):** Explicit clickwrap enforced across both Google Sign-In and Phone OTP (`TermsAccept.tsx`, `20261206020000_clickwrap_and_legal_version_sync.sql`), all 12 policies pre-rendered via `scripts/generate-static-legal-pages.mjs` + `vercel.json`, PII-scrubbed bug-sheet submission (`supportService.ts`), 30-day post-review KYC document purge (`purge-deleted-accounts`), and `112` safety notice (`SafetyHub.tsx`).
+
+*Updated through `v1.0.107` (`19b1d0f`); update the section above and re-run `npm run check-docs` whenever structure changes.*

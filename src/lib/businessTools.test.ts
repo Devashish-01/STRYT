@@ -30,4 +30,15 @@ describe("business tool permissions", () => {
     expect(resolveBusinessToolVisibility(assigned, true).myDeliveries).toBe(true);
     expect(resolveBusinessToolVisibility(assigned, false).myDeliveries).toBe(false);
   });
+
+  it("exposes PG residents only when enabled on the business and permitted by scope", () => {
+    const pgBiz = { featuresConfigured: true, enabledFeatures: ["residents", "catalog"] } as any;
+    const shopBiz = { featuresConfigured: true, enabledFeatures: ["catalog"] } as any;
+
+    expect(resolveBusinessToolVisibility(access([], { owner: true, full: false, assigned: false }), true, shopBiz).residents).toBe(false);
+    expect(resolveBusinessToolVisibility(access(["catalog"]), true, pgBiz).residents).toBe(false);
+    expect(resolveBusinessToolVisibility(access(["residents"]), true, pgBiz).residents).toBe(true);
+    expect(resolveBusinessToolVisibility(access([], { owner: false, full: true, assigned: false }), true, pgBiz).residents).toBe(true);
+    expect(businessToolLinks("pg1", resolveBusinessToolVisibility(access(["residents"]), true, pgBiz), false).map((l) => l.to)).toContain("/business/pg1/manage/residents");
+  });
 });

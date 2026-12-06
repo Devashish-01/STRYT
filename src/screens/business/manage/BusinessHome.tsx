@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ChevronRight, LayoutDashboard, Plus } from "@/components/Icons";
 import {
-  communityService, deliveryService, notificationService,
+  communityService, deliveryService, notificationService, pgService,
 } from "@/services";
 import { chatService } from "@/services/engagement/chatService";
 import { useQuery, useQueryWithRealtime } from "@/hooks/useApi";
@@ -72,6 +72,16 @@ export default function BusinessHome() {
   const { data: chatUnread } = useQueryWithRealtime(
     () => chatService.totalUnread({ scope: "BUSINESS", id }), "conversations", [id], undefined, `chat:business:${id}`,
   );
+  const { data: pgResidents } = useQuery(
+    () => (tools.residents ? pgService.listResidents(id).catch(() => []) : Promise.resolve([])),
+    [id, tools.residents],
+    tools.residents ? `pg:${id}:residents` : undefined,
+  );
+  const { data: pgDues } = useQuery(
+    () => (tools.residents ? pgService.listRentDues(id).catch(() => []) : Promise.resolve([])),
+    [id, tools.residents],
+    tools.residents ? `pg:${id}:dues:all` : undefined,
+  );
 
   if (!id) {
     return <div className="screen"><AppBar title={t("home")} /><ErrorView error={{ code: "BAD_REQUEST", message: "Missing target ID parameter." } as any} /></div>;
@@ -100,14 +110,18 @@ export default function BusinessHome() {
   const { bookingsOn } = status;
   const composeState = { businessId: id, businessName: business?.name, businessAvatar: business?.coverImage };
 
+  const pendingRentClaims = (pgDues ?? []).filter((d) => d.status === "PENDING_CONFIRM").length;
+  const activeResidentsCount = (pgResidents ?? []).filter((r) => r.status === "ACTIVE" || r.status === "NOTICE").length;
   const capabilityInputs = {
     base, nav, business, pkg, tools, deliveryOn, waitingForRider: (awaiting ?? []).length, queue,
-    upcomingCount, paymentClaims, postsCount: posts?.length ?? 0, composeState, tf,
+    upcomingCount, paymentClaims, postsCount: posts?.length ?? 0,
+    residentsCount: activeResidentsCount, pendingRentClaims, composeState, tf,
   };
   const capabilities = buildBusinessCapabilities({ ...capabilityInputs, bookingsOn: bookingsOn || hasCurrentWork });
   const tiles = buildConsoleSteps(consoleCfg.actions, capabilities);
   const packageActions = new Set(tiles.map(({ id }) => id));
   const serviceChoices: Array<{ feature: SellerFeature; icon: ConsoleCapability; tool?: string; to?: string; allowed: boolean; representedBy?: ConsoleCapability }> = [
+    { feature: "residents", icon: "residents", tool: "residents", allowed: tools.residents, representedBy: "residents" },
     { feature: "catalog", icon: "catalog", tool: "catalog", allowed: tools.catalog, representedBy: "catalog" },
     { feature: "inventory", icon: "catalog", tool: "inventory", allowed: tools.inventory },
     { feature: "bookings", icon: "bookings", tool: "appointments", allowed: tools.appointments, representedBy: "bookings" },
@@ -134,10 +148,12 @@ export default function BusinessHome() {
 
   const glance = [
     actionCount > 0 && { key: "review", label: t("bhome_stat_review"), value: actionCount, go: dashboardPath(base), tone: "var(--amber-700)", tint: "var(--amber-100)" },
+    tools.residents && pendingRentClaims > 0 && { key: "pg-rent", label: t("pg_stat_pending"), value: pendingRentClaims, go: `${base}/residents?tab=rent`, tone: "var(--blue-700)", tint: "var(--blue-100)" },
     tools.appointments && todayCount > 0 && { key: "today", label: t("bhome_stat_today"), value: todayCount, go: `${base}/appointments`, tone: "var(--brand-700)", tint: "var(--brand-50)" },
     tools.queue && waiting > 0 && { key: "queue", label: t("bhome_stat_queue"), value: waiting, go: `${base}/queue`, tone: "var(--green-600)", tint: "var(--green-100)" },
   ].filter((x): x is { key: string; label: string; value: number; go: string; tone: string; tint: string } => !!x);
   const staffLinks = [
+    tools.residents && { to: `${base}/residents`, label: t("pg_title"), count: pendingRentClaims || activeResidentsCount },
     tools.appointments && { to: `${base}/appointments`, label: t("nav_appointments"), count: work.ordersRightNow.length || todayCount },
     tools.queue && { to: `${base}/queue`, label: t("nav_queue"), count: waiting },
     tools.myDeliveries && { to: `${base}/my-deliveries`, label: t("console_my_deliveries"), count: 0 },

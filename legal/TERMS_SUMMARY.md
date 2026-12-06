@@ -4,7 +4,7 @@
 
 This page explains our Terms & Conditions in simple words so you can understand the main points quickly. It is **not** a substitute for the full documents. If anything here seems different from the full [Terms & Conditions](terms-and-conditions.md) or a specific policy, the full documents are what legally apply.
 
-**Last updated:** 26 August 2026
+**Last updated:** 6 December 2026
 
 ---
 
@@ -19,7 +19,8 @@ STRYT helps you discover shops and independent service providers near you, ask y
 ## The big things to know
 
 - **You need to be 18 or older** to sign up and use STRYT. It's built for use in India.
-- **You sign in with Google.** Keep that Google account secure — anyone with it can get into your STRYT account.
+- **You sign in with your mobile number (SMS OTP) or Google.** Keep that account and SIM secure — anyone with access to it can get into your STRYT account.
+- **Accepting terms and confirming 18+ happens explicitly.** Both Google and phone users review and tick the 18+ & Terms checkbox before entering the app.
 - **One account, many roles.** The same account can be a customer, run one or more shops, and offer services as a solo provider. You switch between these "hats" yourself. If you own a shop or offer services, you can set a password that protects switching into that console on a shared phone — it applies to you and to anyone you've given access to.
 
 ---
@@ -44,6 +45,7 @@ This is the most important thing to understand:
 - Accepting a quote creates a **Deal** with a real neighbour — treat it as a real commitment. Cancelling or not showing up can affect your reputation on STRYT.
 - Cancellations follow the [Refund & Cancellation Policy](refund-cancellation-policy.md). The shop/provider sets its own practical rules too.
 - **Bulk deals and group buys:** shops can post tiered bulk pricing you order directly, or you can pledge to join a neighbour's group buy. Pledging isn't a payment and you can back out any time before the deal is accepted. Once it's accepted (by whoever started the group buy, on everyone's behalf), you get a **QR claim pass** — you pay and collect in person at the shop.
+- **PG & Hostel stays:** if a PG adds you as a resident, you can review dues, log UPI/cash rent payments, and file maintenance tickets. STRYT is **not** the landlord and never holds your rent or security deposit.
 - Anyone can suggest a **Place to Visit** for the Map (a trek, viewpoint, sports venue, etc.) — it only shows up for others after a STRYT admin reviews and approves it.
 
 ---

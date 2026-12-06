@@ -25,7 +25,6 @@ import { tokenStore }  from "@/lib/auth";
 import { clearSupabaseSession, getSupabase } from "@/lib/supabaseClient";
 import { finishProviderSignOut } from "@/lib/providerSignOut";
 import { toApiError }  from "@/lib/supabasePage";
-import { beginLoginAcceptance, cancelLoginAcceptance } from "@/lib/loginAcceptance";
 import { OtpError, otpErrorKey, providerErrorLabel } from "@/lib/authErrors";
 import { canSendOtp, recordOtpSent } from "@/lib/otpThrottle";
 import { isValidPhone, normalizePhone } from "@/lib/phone";
@@ -267,8 +266,6 @@ export const authService = {
    */
   async signInWithGoogle(): Promise<void> {
     await awaitProviderSignOut();
-    beginLoginAcceptance();
-    try {
     if (isNativePlatform()) {
       await nativeGoogleSignInViaFirebase();
       return;
@@ -281,10 +278,6 @@ export const authService = {
     }
 
     await firebaseGoogleSignIn();
-    } catch (error) {
-      cancelLoginAcceptance();
-      throw error;
-    }
   },
 
   // ── Sign out ───────────────────────────────────────────────────────────────

@@ -97,6 +97,11 @@ describe("ranking", () => {
   it("treats a business with no specific type as suited to everything", () => {
     expect(rank("generic").more).toEqual([]);
   });
+
+  it("recommends residents for stay/PG businesses while keeping it secondary for other shops", () => {
+    expect(ids(rank("stay").recommended)).toContain("residents");
+    expect(ids(rank("shop").more)).toContain("residents");
+  });
 });
 
 describe("paths", () => {

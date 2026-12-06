@@ -11,14 +11,64 @@ import { createServer } from "vite";
 
 const PAGES = [
   {
+    slug: "terms-and-conditions",
+    title: "Terms & Conditions | STRYT",
+    description: "Read STRYT's Terms & Conditions governing use of the STRYT platform, accounts, direct payments, and local interactions.",
+  },
+  {
+    slug: "TERMS_SUMMARY",
+    title: "Terms in Plain Language | STRYT",
+    description: "Plain-language summary of STRYT's Terms & Conditions for everyday users.",
+  },
+  {
     slug: "privacy-policy",
     title: "Privacy Policy | STRYT",
     description: "Read STRYT's privacy policy, including what data we collect, how we use it, and your choices.",
   },
   {
+    slug: "cookie-policy",
+    title: "Cookie & Local Storage Policy | STRYT",
+    description: "How STRYT uses cookies, browser local storage, and session identifiers.",
+  },
+  {
+    slug: "refund-cancellation-policy",
+    title: "Refund & Cancellation Policy | STRYT",
+    description: "How refunds and cancellations work on STRYT given direct UPI and cash payments between neighbours.",
+  },
+  {
+    slug: "merchant-terms",
+    title: "Merchant & Provider Terms | STRYT",
+    description: "Terms for Businesses, Service Providers, PG/Hostel operators, and Delegated Users on STRYT.",
+  },
+  {
+    slug: "acceptable-use-policy",
+    title: "Acceptable Use Policy | STRYT",
+    description: "Rules on prohibited content, goods, services, and conduct on STRYT.",
+  },
+  {
+    slug: "community-guidelines",
+    title: "Community Guidelines | STRYT",
+    description: "Expectations for respectful, honest behaviour across STRYT community surfaces.",
+  },
+  {
+    slug: "data-retention-policy",
+    title: "Data Retention Policy | STRYT",
+    description: "How long STRYT keeps each category of data and how deletion and anonymisation work.",
+  },
+  {
     slug: "account-deletion",
     title: "Delete Your Account | STRYT",
     description: "How to delete your STRYT account, what is deleted, what is kept and for how long.",
+  },
+  {
+    slug: "grievance-redressal-policy",
+    title: "Grievance Redressal Policy | STRYT",
+    description: "How to raise a grievance with STRYT's Grievance Officer under IT Rules 2021, DPDP Act 2023, and Consumer Protection law.",
+  },
+  {
+    slug: "disclaimer",
+    title: "Disclaimer | STRYT",
+    description: "Important disclaimers regarding STRYT's intermediary status, direct payments, listings, and safety tools.",
   },
 ];
 

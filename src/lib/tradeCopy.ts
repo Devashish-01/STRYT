@@ -19,6 +19,7 @@ export type TradeId =
   | "pro_consult"
   | "pro_services"
   | "events"
+  | "stay"
   | "generic";
 
 export type TradeCopySlot =
@@ -302,6 +303,25 @@ export const TRADE_COPY = {
     notesLabel: "tc_events_notes_label",
     notesPlaceholder: "tc_events_notes_ph",
   },
+  stay: {
+    ...SERVICE_SHARED,
+    catalogTitle: "tc_stay_title",
+    itemCountZero: "tc_stay_count_zero",
+    itemCountOne: "tc_stay_count_one",
+    itemCountMany: "tc_stay_count_many",
+    addItem: "tc_stay_add",
+    newItemTitle: "tc_stay_new",
+    editItemTitle: "tc_stay_edit",
+    emptyStateTitle: "tc_stay_empty_title",
+    emptyStateDesc: "tc_stay_empty_desc",
+    storeRowHint: "tc_stay_store_hint",
+    acceptingTitle: "tc_accept_visits_title",
+    acceptingOn: "tc_accept_visits_on",
+    acceptingOff: "tc_accept_visits_off",
+    appointmentsTitle: "tc_appts_visits",
+    notesLabel: "tc_stay_notes_label",
+    notesPlaceholder: "tc_stay_notes_ph",
+  },
   generic: {
     ...SERVICE_SHARED,
     catalogTitle: "tc_gen_title",
@@ -368,6 +388,11 @@ export const CATEGORY_ID_TO_PACKAGE: Record<string, BusinessPackageKey> = {
   "c-events-mehndi": "events",
   "c-pets-shop": "shop",
   "c-pets-groom": "salon",
+  "c-stay": "stay",
+  "c-stay-boys": "stay",
+  "c-stay-girls": "stay",
+  "c-stay-coliving": "stay",
+  "c-stay-hostel": "stay",
 };
 
 export const CATEGORY_SLUG_TO_PACKAGE: Record<string, BusinessPackageKey> = {
@@ -419,6 +444,11 @@ export const CATEGORY_SLUG_TO_PACKAGE: Record<string, BusinessPackageKey> = {
   mehndi: "events",
   "pet-shop": "shop",
   "pet-grooming": "salon",
+  "pg-hostels": "stay",
+  "boys-pg": "stay",
+  "girls-pg": "stay",
+  "coliving-shared": "stay",
+  "student-hostel": "stay",
 };
 
 export const SHOP_ID_TO_SUBTRADE: Record<string, "grocery" | "fashion" | "electronics" | "shop"> = {

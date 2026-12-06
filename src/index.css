@@ -2554,6 +2554,11 @@ textarea.input {
   --biz-accent-strong: var(--pink-800);
   --biz-accent-soft: var(--pink-100);
 }
+[data-biz-theme="stay"] {
+  --biz-accent: var(--blue-500);
+  --biz-accent-strong: var(--blue-700);
+  --biz-accent-soft: var(--blue-100);
+}
 
 /* Photo-forward grid catalog rendering (dining, takeaway, shop, events —
    see BusinessPackage.catalogRenderMode) instead of the default list. */

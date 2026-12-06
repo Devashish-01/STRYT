@@ -1,6 +1,6 @@
 # STRYT Documentation
 
-All project documentation lives under `docs/`.  
+All project documentation lives under `archive/docs/` (and must stay synchronized with code changes per [`AGENTS.md`](../../AGENTS.md) and `npm run check-docs`).  
 **Exception:** `legal/` and `guide/` stay at the repo root because the app bundles them at build time (`src/lib/legalDocs.ts`, `src/lib/guideDocs.ts`).
 
 ---
@@ -29,17 +29,22 @@ All project documentation lives under `docs/`.
 ## Folder structure
 
 ```
-docs/
+archive/docs/
 ├── README.md                 ← you are here
+├── CODE_OF_CONDUCT.md        Community guidelines & contributor standards
 ├── launch/                   Launch readiness, go-live, Play Console
-├── product/                  Features, strategy, product guides
+├── product/                  Features, screen atlas, strategy, product guides
 ├── design/                   UX/UI design docs per role
-├── engineering/              Codebase, deployment, build, debug
+├── engineering/              Architecture, codebase map, deployment, build, debug
+├── database/                 Schema catalog, drift baseline, migration wave reports
 ├── gaps/                     Field-tested gap logs per flow (Customer, Provider, Business, Community, Team)
 ├── analysis/                 Deep-dive audits (app-analysis)
-├── plans/                    Feature & implementation plans (app-plans)
+├── plans/                    Feature & release remediation plans (app-plans)
 ├── audits/                   Reviews, readiness, historical MD_FILES
-└── marketing/                SEO and growth docs
+├── marketing/                Pitch playbook, SEO and growth docs
+├── qa/                       Device test matrices & QA checklists
+├── security/                 Access matrices, storage & edge security audits
+└── trackers/                 UI & release trackers
 ```
 
 ---
@@ -82,6 +87,7 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 |------|-------------|
 | [PRODUCT_SCREEN_ATLAS.md](./product/PRODUCT_SCREEN_ATLAS.md) | Authoritative screen atlas, backend map & Phase 0–4 roadmap |
 | [PRODUCT_GUIDE.md](./product/PRODUCT_GUIDE.md) | End-to-end product guide |
+| [PUNE_PLACES_MASTER_CATALOG.md](./product/PUNE_PLACES_MASTER_CATALOG.md) | Draft catalog of Pune & near-Pune places ready for approval before app seeding |
 | [STRYT-FEATURES.md](./product/STRYT-FEATURES.md) | Feature inventory |
 | [STRYT-STRATEGY-MAPS.md](./product/STRYT-STRATEGY-MAPS.md) | Strategy & positioning maps |
 
@@ -100,6 +106,17 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 
 ---
 
+## database/
+
+| File | Description |
+|------|-------------|
+| [DATABASE_STRUCTURE.md](./database/DATABASE_STRUCTURE.md) | Authoritative PostgreSQL/PostGIS schema reference (`103` public tables) |
+| [HANDOFF.md](./database/HANDOFF.md) | Database rules, drift guardrails & migration verification checklist |
+| [DRIFT_BASELINE_2026-09-11.md](./database/DRIFT_BASELINE_2026-09-11.md) | Initial production schema reconciliation baseline |
+| `W2`–`W7_COMPLETION_REPORT.md` | Security & notification migration wave completion reports |
+
+---
+
 ## engineering/
 
 | File | Description |
@@ -107,6 +124,9 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 | [ARCHITECTURE.md](./engineering/ARCHITECTURE.md) | Full-stack technical architecture & telemetry |
 | [TEAM_ACCESS_ARCHITECTURE_AND_FLOW.md](./engineering/TEAM_ACCESS_ARCHITECTURE_AND_FLOW.md) | Multi-persona & shop-login access architecture |
 | [CODEBASE_MAP.md](./engineering/CODEBASE_MAP.md) | Repo structure & key modules |
+| [DELIVERY_SYSTEM_AS_BUILT.md](./engineering/DELIVERY_SYSTEM_AS_BUILT.md) | Implemented delivery dispatch, tracking & COD pipeline |
+| [STATE_MACHINES.md](./engineering/STATE_MACHINES.md) | Domain finite state machine transitions |
+| [SCALING_RUNBOOK.md](./engineering/SCALING_RUNBOOK.md) | Scaling thresholds, telemetry limits & runbooks |
 | [DEPLOYMENT_GUIDE.md](./engineering/DEPLOYMENT_GUIDE.md) | Deploy web + mobile |
 | [MUMBAI_MIGRATION.md](./engineering/MUMBAI_MIGRATION.md) | Tokyo → Mumbai dump/restore runbook |
 | [android_build_steps.md](./engineering/android_build_steps.md) | Android build steps |
@@ -137,6 +157,10 @@ Feature implementation plans (formerly `app-plans/`):
 
 | File | Description |
 |------|-------------|
+| [PG_MANAGEMENT_INTEGRATION_PLAN.md](./plans/PG_MANAGEMENT_INTEGRATION_PLAN.md) | **Phase 1 Implemented & Prod Live (Pending Deploy & Staging E2E):** Verticalized `"stay"` PG package, `"residents"` feature/scope, `pg_residents` / `pg_rent_dues` / `pg_tickets` ledger & RPCs, `/business/:id/manage/residents`, and conditional resident `/my-stay` portal |
+| [REACT_NATIVE_MIGRATION_PLAN.md](./plans/REACT_NATIVE_MIGRATION_PLAN.md) | **Phase 0 In Progress:** Side-by-side Expo Prebuild React Native app in [`mobile/`](../../mobile/) sharing the live Supabase backend (`mobile/src/core/` + native bridges) |
+| [PRE_RELEASE_2_REMEDIATION_PLAN.md](./plans/PRE_RELEASE_2_REMEDIATION_PLAN.md) | **Delivered in `v1.0.107`:** 6-pillar release hardening spec (logout, delegate/delivery, 12h multi-hat inbox, hat isolation, precise GPS, feature-first sellers) |
+| [STRYT_RELEASE_1_GEMINI_HANDOVER.md](./plans/STRYT_RELEASE_1_GEMINI_HANDOVER.md) | Release 1 candidate handover & verification checklist |
 | [00_INDEX.md](./plans/app-plans/00_INDEX.md) | Plans index |
 | [STRYT_REMEDIATION_PLAN.md](./plans/STRYT_REMEDIATION_PLAN.md) | Phase 0–4 production remediation plan |
 | [GEOFENCING_HARDENING_PLAN.md](./plans/GEOFENCING_HARDENING_PLAN.md) | Geofencing & PostGIS latency hardening plan |
@@ -180,6 +204,7 @@ Reviews and historical readiness reports:
 | Path | Why it stays |
 |------|--------------|
 | [`README.md`](../../README.md) | GitHub project home |
+| [`AGENTS.md`](../../AGENTS.md) | Compulsory repository documentation & coding agent rules |
 | [`legal/`](../../legal/) | Bundled into app for Terms / Privacy screens |
 | [`guide/`](../../guide/) | Bundled into app for in-app Help & FAQ |
 | [`supabase/README.md`](../../supabase/README.md) | Lives with Supabase config |

@@ -5,7 +5,7 @@ import { Search, Bell, ChevronDown, ChevronRight, X, QrCode, MessageSquare, Pack
 import { ActionIconBadge } from "@/components/ActionIconBadge";
 import { useApp } from "@/store";
 import { hasNoLocation } from "@/lib/locationPrompt";
-import { catalogService, requestService, appointmentService, businessService, locationService, discoveryService, bulkService } from "@/services";
+import { catalogService, requestService, appointmentService, businessService, locationService, discoveryService, bulkService, pgService } from "@/services";
 import { useQuery, useQueryWithRealtime } from "@/hooks/useApi";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { BusinessCardSmall, ProviderCardSmall } from "@/components/cards";
@@ -397,6 +397,22 @@ export default function Home() {
   const { data: myQueuesData, refetch: refetchQueues } = useQueryWithRealtime(() => businessService.myQueues(), "queue_tokens", [user.id], user.id ? `customer_user_id=eq.${user.id}` : undefined, `home:queues:${user.id}`);
   const { data: myBulkPledges, refetch: refetchBulkPledges } = useQuery(() => bulkService.myPledgedDeals(user.lat || 0, user.lng || 0), [user.id, user.lat, user.lng], `home:bulk-pledges:${user.id}`);
   const { data: pendingLocReqs, refetch: refetchPendingLoc } = useQueryWithRealtime(() => locationService.pendingForMe(), "location_share_grants", [user.id], user.id ? `owner_user_id=eq.${user.id}` : undefined, `home:pending-loc:${user.id}`);
+  const { data: myPgStays, refetch: refetchPgStays } = useQuery(
+    () => (user.id ? pgService.myStays() : Promise.resolve([])),
+    [user.id],
+    user.id ? `home:pg-stays:${user.id}` : undefined,
+  );
+  const { data: myPgInvites, refetch: refetchPgInvites } = useQuery(
+    () => (user.id ? pgService.myPendingInvites() : Promise.resolve([])),
+    [user.id],
+    user.id ? `home:pg-invites:${user.id}` : undefined,
+  );
+  const primaryPgStay = (myPgStays ?? [])[0];
+  const { data: primaryPgDues, refetch: refetchPgDues } = useQuery(
+    () => (primaryPgStay ? pgService.myDues(primaryPgStay.residentId) : Promise.resolve([])),
+    [primaryPgStay?.residentId],
+    primaryPgStay ? `pg:my-dues:${primaryPgStay.residentId}` : undefined,
+  );
 
   const handleRefresh = async () => {
     await Promise.allSettled([
@@ -408,6 +424,8 @@ export default function Home() {
       refetchQueues(),
       refetchPendingLoc(),
       refetchBulkPledges(),
+      ...(user.id ? [refetchPgStays(), refetchPgInvites()] : []),
+      ...(primaryPgStay ? [refetchPgDues()] : []),
     ]);
   };
 
@@ -540,6 +558,39 @@ export default function Home() {
         : t("locked_in_short"),
       sub: tf("pledged_n_units", { n: urgentPledge.myPledgeQuantity ?? 0 }) + (urgentPledge.businessName ? ` · ${urgentPledge.businessName}` : ""),
       onClick: () => nav("/community/activity"),
+    });
+  }
+  const firstPgInvite = (myPgInvites ?? [])[0];
+  if (firstPgInvite) {
+    todayItems.push({
+      key: `pg-inv:${firstPgInvite.residentId}`,
+      accent: "var(--blue-600)",
+      icon: "🏠",
+      kicker: t("stay_home_invite_kicker"),
+      title: firstPgInvite.businessName,
+      stat: tf("stay_home_invite_cta", { room: firstPgInvite.roomLabel }),
+      sub: `${inr(firstPgInvite.monthlyRent)}/mo`,
+      onClick: () => nav("/my-stay"),
+    });
+  } else if (primaryPgStay) {
+    const unpaid = (primaryPgDues ?? []).filter((d) => d.status === "UNPAID");
+    const pending = (primaryPgDues ?? []).filter((d) => d.status === "PENDING_CONFIRM");
+    const unpaidTotal = unpaid.reduce((s, d) => s + d.amount, 0);
+    todayItems.push({
+      key: `pg:${primaryPgStay.residentId}`,
+      accent: "var(--blue-600)",
+      icon: "🏠",
+      kicker: t("stay_home_kicker"),
+      title: primaryPgStay.businessName,
+      stat: unpaidTotal > 0
+        ? tf("stay_home_due", { amount: inr(unpaidTotal) })
+        : pending.length > 0
+          ? t("stay_home_pending")
+          : tf("pg_room_label", { room: primaryPgStay.roomLabel }),
+      sub: unpaidTotal > 0 || pending.length > 0
+        ? tf("pg_room_label", { room: primaryPgStay.roomLabel })
+        : t("stay_home_settled"),
+      onClick: () => nav("/my-stay"),
     });
   }
 

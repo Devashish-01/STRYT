@@ -89,8 +89,10 @@ export default function Profile() {
         appointments: data.appointments,
         agreements: data.agreements,
         currentUserId: user.id,
+        pgStays: data.pgStays,
+        pgInvites: data.pgInvites,
       }),
-    [data.myQueues, data.appointments, data.agreements, user.id]
+    [data.myQueues, data.appointments, data.agreements, user.id, data.pgStays, data.pgInvites]
   );
 
   const shareSubjects: ShareSubject[] = useMemo(() => {

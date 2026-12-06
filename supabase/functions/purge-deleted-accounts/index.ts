@@ -208,6 +208,65 @@ async function sweepVerificationOrphans(sb: SupabaseClient): Promise<number> {
   return paths.length;
 }
 
+const VERIFICATION_DOC_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * Deletes raw KYC scans from `verification-docs` 30 days after a manual review
+ * decision (APPROVED or REJECTED), leaving verification_status, is_verified,
+ * and admin_actions audit logs intact.
+ */
+async function sweepReviewedVerificationDocs(sb: SupabaseClient, nowMs: number): Promise<number> {
+  const cutoff = new Date(nowMs - VERIFICATION_DOC_RETENTION_MS).toISOString();
+  let removed = 0;
+
+  for (const table of ["businesses", "providers"] as const) {
+    const { data: rows, error } = await sb
+      .from(table)
+      .select("id, verification_documents, verification_document_url")
+      .in("verification_status", ["APPROVED", "REJECTED"])
+      .lt("verification_reviewed_at", cutoff)
+      .or("verification_document_url.not.is.null,verification_documents.neq.{}")
+      .limit(100);
+    if (error) throw error;
+
+    for (const row of (rows ?? []) as Array<{
+      id: string;
+      verification_documents?: unknown[] | null;
+      verification_document_url?: string | null;
+    }>) {
+      const paths = [
+        ...(Array.isArray(row.verification_documents) ? row.verification_documents : []),
+        ...(row.verification_document_url ? [row.verification_document_url] : []),
+      ];
+      removed += await removeVerificationDocs(sb, { paths });
+      const { error: clearErr } = await sb
+        .from(table)
+        .update({ verification_documents: [], verification_document_url: null })
+        .eq("id", row.id);
+      if (clearErr) throw clearErr;
+    }
+  }
+
+  return removed;
+}
+
+async function anonymizePgResidents(sb: SupabaseClient, targetId: string): Promise<void> {
+  const { error } = await sb
+    .from("pg_residents")
+    .update({
+      user_id: null,
+      resident_name: "Deleted User",
+      resident_phone: "0000000000",
+      invite_code: null,
+      link_status: "DECLINED",
+      notes: null,
+    })
+    .eq("user_id", targetId);
+  if (error && error.code !== "PGRST205" && error.code !== "42P01") {
+    throw error;
+  }
+}
+
 async function purgeCustomerAccount(
   sb: SupabaseClient,
   targetId: string,
@@ -244,6 +303,7 @@ async function purgeCustomerAccount(
   // Identity documents, before the account is anonymised: if this throws, the request stays pending and
   // the next run retries, rather than reporting a deletion that left the user's Aadhaar/PAN behind.
   await removeVerificationDocs(sb, { ownerId: targetId });
+  await anonymizePgResidents(sb, targetId);
 
   const { error: profileError } = await sb.from("users").update({
     name: "Deleted User",
@@ -361,10 +421,11 @@ serve(async (req) => {
       }
 
       const verificationFilesRemoved = await sweepVerificationOrphans(sb);
+      const reviewedVerificationFilesRemoved = await sweepReviewedVerificationDocs(sb, now);
       const ok = results.every((result) => result.status !== "error");
       return new Response(JSON.stringify({
         ok, mode: "cron", purged: results.filter((r) => r.status === "purged").length,
-        verificationFilesRemoved, results,
+        verificationFilesRemoved, reviewedVerificationFilesRemoved, results,
       }), { status: ok ? 200 : 500, headers: CORS });
     }
 

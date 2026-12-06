@@ -8,7 +8,7 @@
 
 **STRYT** is a hyperlocal community marketplace and live storefront app designed to connect neighbors, customers, local businesses, and independent service providers. Warm, trustworthy, fast, and decidedly non-corporate, STRYT acts as the digital heartbeat of your street.
 
-> **Documentation:** All project docs live under [`archive/docs/`](./archive/docs/README.md) — start at the [Product Screen Atlas](./archive/docs/product/PRODUCT_SCREEN_ATLAS.md), [Architecture](./archive/docs/engineering/ARCHITECTURE.md), or [Play Closed-Test Checklist](./archive/docs/launch/PLAY_CLOSED_TEST_TODAY.md).
+> **Documentation:** All project docs live under [`archive/docs/`](./archive/docs/README.md) — start at the [Product Screen Atlas](./archive/docs/product/PRODUCT_SCREEN_ATLAS.md), [Architecture](./archive/docs/engineering/ARCHITECTURE.md), or [Play Closed-Test Checklist](./archive/docs/launch/PLAY_CLOSED_TEST_TODAY.md). Contributor & agent doc-sync rules live in [`AGENTS.md`](./AGENTS.md).
 
 ---
 
@@ -30,7 +30,7 @@ In STRYT, one login equals one account, but a user can wear different "hats" by 
 | **Customer (A)** | Neighbor | `customer` | Browse, post requests, make bookings, join queues, submit counters, chat, rate businesses. |
 | **Business (B)** | Local Shop | `business` | Set up a storefront/catalog, manage live queues, verify appointments, offer loyalty stamps. |
 | **Provider (B)** | Freelancer | `provider` | Showcase portfolio work reels, offer instant cost estimates, set available booking slots. |
-| **Admin** | Moderator | — | Manage user verification, resolve transaction disputes, release escrowed payments. |
+| **Admin** | Moderator | — | Manage user & listing verification, category changes, moderation appeals, and agreement disputes. |
 
 ---
 
@@ -46,9 +46,9 @@ flowchart TD
     D -->|Customer Accepts Proposal| E[Pending Agreement]
     E -->|10-Minute Mutual Confirmation| F{Both Confirmed?}
     F -->|No| G[Auto-Cancelled / Re-open Bids]
-    F -->|Yes| H[Active Agreement & Escrow]
+    F -->|Yes| H[Active Agreement]
     H -->|Service Provider Starts Work| I[Live Status Tracking & Map]
-    I -->|Work Finished & Reviewed| J[Release Escrow Payment]
+    I -->|Direct UPI Claim Verified & Work Finished| J[Complete Agreement]
     J -->|Neighbor Rates Provider| K[Update Star Rating & Reputation]
 ```
 
@@ -90,7 +90,7 @@ STRYT is built using a modern, lightweight, reactive architecture:
 
 * **Frontend:** React 18, Vite, TypeScript, React Router v6.
 * **Backend (Supabase):** PostgreSQL with Row Level Security (RLS) policies, Realtime Database replication, Edge Functions, and triggers.
-* **Maps & Geolocation:** Leaflet and `react-leaflet` for mapping request radiuses and tracking providers.
+* **Maps & Geolocation:** MapLibre GL for interactive street discovery (`/map`) plus Leaflet and `react-leaflet` for delivery/live-share tracking overlays.
 * **Mobile Compilation:** CapacitorJS bridges the web bundle to native Android code.
 
 ---
@@ -98,9 +98,10 @@ STRYT is built using a modern, lightweight, reactive architecture:
 ## 📂 Core Repository Map
 
 To orient yourself in the codebase:
-* [src/main.tsx](file:///d:/zetax/name/STRYT/src/main.tsx) — Entry point mounting the app.
-* [src/App.tsx](file:///d:/zetax/name/STRYT/src/App.tsx) — Central route registry (`react-router-dom`) and auth-guarded layouts.
-* [src/store.tsx](file:///d:/zetax/name/STRYT/src/store.tsx) — Global state provider (`useApp()`) managing user authentication, bookmarks, and local social state.
-* [src/index.css](file:///d:/zetax/name/STRYT/src/index.css) — Hand-crafted CSS tokens, variables, typography, and utility classes.
-* [capacitor.config.ts](file:///d:/zetax/name/STRYT/capacitor.config.ts) — Mobile bridge configurations.
-* [supabase/](file:///d:/zetax/name/STRYT/supabase) — Database migrations, schemas, and helper edge functions.
+* [src/main.tsx](./src/main.tsx) — Entry point mounting the app.
+* [src/App.tsx](./src/App.tsx) — Central route registry (`react-router-dom`) and auth-guarded layouts.
+* [src/store.ts](./src/store.ts) — Global state context (`useApp()`, backed by [src/store/AppProvider.tsx](./src/store/AppProvider.tsx)) managing user authentication, hats, bookmarks, and local social state.
+* [src/index.css](./src/index.css) — Hand-crafted CSS tokens, variables, typography, and utility classes.
+* [capacitor.config.ts](./capacitor.config.ts) — Mobile bridge configurations.
+* [mobile/](./mobile/package.json) — Side-by-side Expo Prebuild (React Native) native application in parallel development (see [React Native Implementation Plan](./archive/docs/plans/REACT_NATIVE_MIGRATION_PLAN.md)).
+* [supabase/](./supabase/README.md) — Database migrations, schemas, and helper edge functions.

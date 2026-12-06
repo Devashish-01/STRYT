@@ -26,6 +26,7 @@ export function resolveBusinessToolVisibility(access: BusinessToolAccess, delive
     posts: access.isOwner && hasSellerFeature(business, "posts"),
     liveDeliveries: deliveryEnabled && hasSellerFeature(business, "delivery") && access.hasScope("appointments"),
     myDeliveries: deliveryEnabled && (access.hasActiveDeliveries || (hasSellerFeature(business, "delivery") && access.hasScope("delivery"))),
+    residents: access.hasScope("residents") && hasSellerFeature(business, "residents", false),
   };
 }
 
@@ -34,6 +35,7 @@ type BusinessVisibility = ReturnType<typeof resolveBusinessToolVisibility>;
 export function businessToolLinks(businessId: string, allowed: BusinessVisibility, queueUsed: boolean) {
   const base = `/business/${businessId}/manage`;
   return [
+    ...(allowed.residents ? [{ to: `${base}/residents`, labelKey: "console_pg_residents" }] : []),
     ...(allowed.appointments ? [{ to: `${base}/appointments`, labelKey: "nav_appointments" }] : []),
     ...(allowed.queue ? [{ to: `${base}/queue`, labelKey: queueUsed ? "nav_queue" : "console_queue_setup" }] : []),
     ...(allowed.liveDeliveries ? [{ to: `${base}/deliveries`, labelKey: "bdial_live_deliveries" }] : []),

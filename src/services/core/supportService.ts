@@ -1,6 +1,7 @@
 import { getSupabase, currentUserId } from "@/lib/supabaseClient";
 import { throwIfError } from "@/lib/supabasePage";
 import { config, functionUrl } from "@/config";
+import { scrubString } from "@/lib/scrubPii";
 
 export interface SupportTicket {
   id?: string;
@@ -90,7 +91,7 @@ export const supportService = {
               new Date().toISOString(),
               uid || "Anonymous",
               bug.reporterRole ?? "CUSTOMER",
-              bug.description
+              scrubString(bug.description),
             ]
           })
         });

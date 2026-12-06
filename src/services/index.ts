@@ -9,6 +9,7 @@ export { customPaymentService } from "./marketplace/customPaymentService";
 export { placesService } from "./marketplace/placesService";
 export { bulkService } from "./marketplace/bulkService";
 export { businessAccessService } from "./marketplace/businessAccessService";
+export { pgService } from "./marketplace/pgService";
 export { providerService, bustProviderGetCache } from "./marketplace/providerService";
 export { requestService } from "./engagement/requestService";
 export { uploadService } from "./core/uploadService";

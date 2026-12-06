@@ -1,7 +1,7 @@
 # STRYT — System Architecture & Technical Specification
 
-> **Document Version:** 1.1.0  
-> **Target Release:** v1.0.92+  
+> **Document Version:** 1.2.0  
+> **Target Release:** v1.0.107+  
 > **Source Base:** 100% verified against active codebase, components, store slices, services, Capacitor configurations, and PostgreSQL migrations.  
 > **Last Updated:** November 2026
 
@@ -19,7 +19,7 @@
    - [Responsive Design System & Token Architecture](#44-responsive-design-system--token-architecture)
    - [Offline Resiliency & Mutation Queuing](#45-offline-resiliency--mutation-queuing)
 5. [Backend & Database Architecture](#5-backend--database-architecture)
-   - [Data Modeling & Domain Partitioning (94 Tables)](#51-data-modeling--domain-partitioning-94-tables)
+   - [Data Modeling & Domain Partitioning (103 Public Tables / 3 Views)](#51-data-modeling--domain-partitioning-103-public-tables--3-views)
    - [PostGIS Geospatial Engine & Dual-Track Geofencing Architecture](#52-postgis-geospatial-engine--dual-track-geofencing-architecture)
      - [5.2.1 Discovery Geofencing Subsystem (Privacy & Anti-Enumeration)](#521-discovery-geofencing-subsystem-privacy--anti-enumeration)
      - [5.2.2 Delivery Geofencing Subsystem (High-Precision Telemetry & Anti-Spoofing)](#522-delivery-geofencing-subsystem-high-precision-telemetry--anti-spoofing)
@@ -34,7 +34,7 @@
    - [Physical Terminal Authentication & PIN Protection](#64-physical-terminal-authentication--pin-protection)
 7. [Core Business Workflows & Finite State Machines](#7-core-business-workflows--finite-state-machines)
    - [Appointment & Order Lifecycle Machine](#71-appointment--order-lifecycle-machine)
-   - [Pillar C: Request-Proposal-Agreement Escrow Machine](#72-pillar-c-request-proposal-agreement-escrow-machine)
+   - [Pillar C: Request-Proposal-Agreement Workflow](#72-pillar-c-request-proposal-agreement-workflow)
    - [Hyperlocal Delivery & Rider Dispatch Machine](#73-hyperlocal-delivery--rider-dispatch-machine)
    - [Bulk Deals & Neighborhood Group Buying](#74-bulk-deals--neighborhood-group-buying)
 8. [Real-Time Telemetry & Background Processing](#8-real-time-telemetry--background-processing)
@@ -70,7 +70,7 @@ Users transition fluidly across multiple roles without maintaining disjoint acco
 2. **Local Business (Physical Retail / Salon / Restaurant):** Manages a verified storefront, inventory catalog, live queue tokens, appointment slots, customer Q&A, broadcast radii, bulk discount campaigns, and shared terminal staff access.
 3. **Independent Service Provider (Solo Pro / Freelancer):** Operates without a physical commercial storefront; offers hourly/packaged services, manages dynamic service radii, accepts leads, submits milestone bids, and tracks earnings.
 4. **Delivery Agent / Team Rider:** Operates on-duty fulfillment for local orders with turn-by-turn live location tracking, batched assignments, and secure PIN-verified customer handoffs.
-5. **Platform Administrator:** Moderates user appeals, flags content, inspects marketplace health metrics, and resolves escrow disputes.
+5. **Platform Administrator:** Moderates user appeals, flags content, inspects marketplace health metrics, and resolves agreement disputes.
 
 ### Five Architectural Pillars
 - **Pillar A — Storefront & Discovery Engine:** Real-time map with MapLibre GL, category hierarchies, dynamic search, live open/closed statuses, and inventory search.
@@ -288,9 +288,9 @@ STRYT includes dual offline synchronization queues:
 
 The backend is built entirely on Supabase's PostgreSQL engine, taking advantage of PostGIS spatial operations, transactional PL/pgSQL stored procedures, and declarative Row Level Security.
 
-### 5.1 Data Modeling & Domain Partitioning (94 Tables)
+### 5.1 Data Modeling & Domain Partitioning (103 Public Tables / 3 Views)
 
-The 94 tables are partitioned across twelve functional domains:
+The live `public` schema catalog spans **103 tables and 3 views** partitioned across twelve functional domains:
 
 ```mermaid
 erDiagram
@@ -304,7 +304,7 @@ erDiagram
 
     BUSINESSES ||--o{ CATALOG_ITEMS : sells
     BUSINESSES ||--o{ QUEUE_TOKENS : queues
-    BUSINESSES ||--o{ BUSINESS_TEAM_MEMBERS : employs
+    BUSINESSES ||--o{ BUSINESS_ACCESS_SESSIONS : delegates
     BUSINESSES ||--o{ BULK_DEALS : offers
     BUSINESSES ||--o{ APPOINTMENT_DELIVERIES : fulfills
 
@@ -323,9 +323,9 @@ erDiagram
 | :--- | :--- | :--- |
 | **1. Identity & Compliance** | `users`, `terms_acceptances`, `customer_onboarding_state`, `profile_deletion_requests`, `user_blocks`, `account_appeals` | User identities, verified badges, clickwrap audit trail, GDPR deletion schedules, and peer blocking. |
 | **2. Physical Businesses** | `businesses`, `catalog_items`, `categories`, `queue_settings`, `queue_tokens`, `business_portfolio_items`, `business_packages`, `business_view_logs` | Merchant profiles, operating hours, geolocation coordinates, inventory stock, walk-in token counters, and analytics logs. |
-| **3. Delegated Team Access** | `business_team_members`, `business_access_sessions`, `business_login_credentials`, `business_login_attempts`, `entity_password_attempts`, `switch_pin_attempts`, `entity_recovery_attempts` | Roster permissions, shared till sessions, approval workflows, PBKDF2/cryptographic password records, and brute-force throttling logs. |
-| **4. Solo Service Pros** | `providers`, `provider_packages`, `portfolio_items`, `provider_view_logs`, `leads` | Freelancer profiles, hourly/fixed service packages, work radius geofencing, and direct customer lead inboxes. |
-| **5. Pillar C Reverse Market** | `requests`, `request_me_toos`, `proposals`, `proposal_counters`, `agreements` | Customer asks, peer upvotes ("Me Too"), merchant bidding, counter-proposals, milestone agreements, and escrow dispute logs. |
+| **3. Delegated Team Access** | `business_access_sessions`, `business_login_credentials`, `business_login_attempts`, `entity_password_attempts`, `switch_pin_attempts`, `entity_recovery_attempts` *(plus legacy unused `business_team_members`)* | Granular delegated role sessions, shared till sessions, approval workflows, cryptographic password records, and brute-force throttling logs. |
+| **4. Solo Service Pros** | `providers`, `provider_packages`, `portfolio_items`, `provider_view_logs`, `leads`, `listing_category_change_requests` | Freelancer profiles, feature-gated storefronts, service offerings, work radius geofencing, category changes, and protected direct lead inboxes. |
+| **5. Pillar C Reverse Market** | `requests`, `request_me_toos`, `proposals`, `proposal_counters`, `agreements` | Customer asks, peer upvotes ("Me Too"), merchant bidding, counter-proposals, milestone agreements (direct UPI/cash verification), and dispute logs. |
 | **6. Appointments & Commerce** | `appointments`, `appointment_items`, `blocked_slots`, `custom_payments` | Slot scheduling, walk-in reservations, itemized orders, merchant slot capacities, and direct UPI/custom payment logging. |
 | **7. Logistics & Delivery** | `delivery_agent_duty`, `delivery_batches`, `appointment_deliveries`, `delivery_location_history`, `tracking_tokens`, `handoff_attempts` | Rider on-duty status, batched multi-drop delivery, live rider GPS positions, decoupled telemetry history (`delivery_location_history`), customer tracking tokens, and secure PIN handoff attempts. |
 | **8. Hyperlocal Community** | `community_posts`, `post_comments`, `post_likes`, `post_saves`, `comment_reactions`, `poll_votes`, `societies`, `society_members` | Neighborhood feeds, threaded comments, upvotes, poll voting counters, residential society gating, and recommendation tagging. |
@@ -427,9 +427,9 @@ High-concurrency, financially sensitive, and multi-table state changes are execu
 
 ### 5.4 Row-Level Security (RLS) & Anti-IDOR Governance
 
-All 94 tables have PostgreSQL Row Level Security enabled (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`).
-- **No Direct Table Mutation for Critical Flows:** Tables like `agreements`, `appointment_deliveries`, and `business_access_sessions` have **no permissive client UPDATE policies**. State changes must occur via authenticated RPCs containing embedded authorization checks.
-- **Owner and Delegate Scoping:** RLS policies evaluate `auth.uid()` against ownership columns (`owner_user_id`), team rosters (`business_team_members`), or active session tokens (`business_access_sessions`).
+All 106 public application tables have PostgreSQL Row Level Security enabled (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`).
+- **No Direct Table Mutation for Critical Flows:** Tables like `agreements`, `appointment_deliveries`, `business_access_sessions`, `pg_residents`, `pg_rent_dues`, and `pg_tickets` have **no permissive client UPDATE policies**. State changes must occur via authenticated `SECURITY DEFINER` RPCs containing embedded authorization checks (`pg_upsert_resident`, `pg_generate_monthly_rent`, `pg_claim_rent_payment`, `pg_decide_rent_payment`, etc.).
+- **Owner and Delegate Scoping:** RLS policies evaluate `auth.uid()` against ownership columns (`owner_user_id`), active delegate access sessions (`business_access_sessions`), or `has_business_scope()`. Also enforces feature-first visibility (`sellerFeatures`, `enabled_features`) and hat-isolated navigation (`hatNavigation`).
 - **IDOR Audit Automation:** The project pipeline includes `scripts/db-tests/idor-sweep.mjs` which validates that non-owners cannot mutate records by guessing surrogate UUIDs.
 
 ---
@@ -439,8 +439,8 @@ All 94 tables have PostgreSQL Row Level Security enabled (`ALTER TABLE ... ENABL
 ### 6.1 Authentication & Session Lifecycle
 
 STRYT implements a resilient hybrid authentication architecture:
-1. **Phone OTP Gateway:** Mobile native clients utilize `@capacitor-firebase/authentication` for carrier-verified hardware SMS verification. Web clients use Supabase Phone/Email OTP.
-2. **Profile Self-Healing:** Upon successful login, the client evaluates whether a corresponding record exists in `public.users`. If absent (e.g., brand-new OAuth or phone sign-up), a database trigger or client self-heal RPC seeds a baseline profile, avoiding orphan session states.
+1. **Firebase Auth Bridge (Google & Phone OTP):** Mobile native clients utilize `@capacitor-firebase/authentication` and web clients use the Firebase Web SDK (bridging Google ID tokens via `signInWithIdToken` and phone OTP tokens via `firebase-phone-auth`), all terminating in Supabase JWT sessions. Both Google and Phone users pass the explicit unticked clickwrap gate (`TermsAccept.tsx` -> `record_terms_acceptance`); browsewrap login acceptance (`record_login_acceptance`) is retired.
+2. **Profile Self-Healing:** Upon successful login, the client evaluates whether a corresponding record exists in `public.users`. If absent (e.g., brand-new OAuth or phone sign-up), a database trigger or client self-heal RPC (`customer_onboarding`) seeds a baseline profile, avoiding orphan session states.
 3. **Session Persistence:** Supabase JWT tokens are securely stored in native device storage via Capacitor Preferences on mobile, and secure browser storage on web.
 
 ### 6.2 Account Gate Finite State Machine
@@ -465,9 +465,9 @@ stateDiagram-v2
 ### 6.3 Dual-Mechanism Business Team Access
 
 For complete architectural details, see [TEAM_ACCESS_ARCHITECTURE_AND_FLOW.md](./TEAM_ACCESS_ARCHITECTURE_AND_FLOW.md). In summary:
-1. **Named Team Member Grants:** The business owner invites a named user via phone, email, or `@username`. The user is granted granular permissions (`catalog`, `queue`, `appointments`, `leads`) or role presets (`Cashier`, `Manager`, `Rider`).
+1. **Named Team Member Grants:** The business owner invites a named user via phone, email, or `@username`. The user is granted granular permissions (`catalog`, `queue`, `appointments`, `leads`, `delivery`, `money`, and `residents` when the business has the PG `residents` feature enabled) or role presets (`Cashier`, `Manager`, `Rider`).
 2. **Shop / Terminal Login (Shared Till):** For shared physical tablets/counters, the owner configures a single Business Login ID and Password. Employees sign in via `/business-login`, creating a time-bounded session (e.g., 8 hours) with optional real-time owner approval.
-3. **Sub-Route Enforcement:** Route guards (`RequireScope.tsx`, `RequireOwner.tsx`, `RequireBusinessDeliveryMember.tsx`) mirror the backend RLS constraints on the UI level, preventing unauthorized access to financial settings or catalog edits.
+3. **Sub-Route & Feature Enforcement:** Route guards (`RequireScope.tsx`, `RequireOwner.tsx`, `RequireBusinessDeliveryMember.tsx`, `SellerFeatureGuard.tsx`) mirror the backend RLS and feature-flag constraints (`enabled_features`) on the UI level, preventing unauthorized access to financial settings, catalog edits, or PG resident/rent ledgers.
 
 ### 6.4 Physical Terminal Authentication & PIN Protection
 
@@ -504,7 +504,7 @@ stateDiagram-v2
 
 - **Fulfillment Distinction:** Slot bookings allow the merchant to mark "Done" or "No Show" via `visitOutcomeActions()`. Delivery orders cannot be marked completed by the merchant directly; they require rider delivery confirmation.
 
-### 7.2 Pillar C: Request-Proposal-Agreement Escrow Machine
+### 7.2 Pillar C: Request-Proposal-Agreement Workflow
 
 The reverse marketplace follows a strict finite state machine (`src/lib/machines/agreement.ts`):
 
@@ -522,7 +522,7 @@ sequenceDiagram
     Customer->>System: Counter Proposal / Accept Proposal
     System->>System: RPC: accept_proposal()
     Note over System: Auto-generates AGREEMENT (Status: ACTIVE)
-    Customer->>System: Claim / Deposit Escrow Payment
+    Customer->>System: Claim / Confirm Deposit Payment (Direct UPI / Cash)
     Note over System: Status: DEPOSIT_PAID
     Merchant->>System: Start Work (Status: IN_PROGRESS)
     Merchant->>System: Submit Work for Review (Status: REVIEW)
@@ -852,7 +852,7 @@ The table below outlines concurrent user load, daily active users (DAU), and thr
 
 #### D. Row-Level Security (RLS) Execution Overhead
 - **The Load:** Every PostgREST request executes PostgreSQL RLS policies before returning data.
-- **Evaluation Cost:** Simple `auth.uid() = user_id` policies execute in $< 1\text{ ms}$. However, policies requiring relational lookups (such as `has_business_scope()`, `user_blocks`, or `business_team_members`) add **5 ms – 25 ms** of CPU evaluation time per request.
+- **Evaluation Cost:** Simple `auth.uid() = user_id` policies execute in $< 1\text{ ms}$. However, policies requiring relational lookups (such as `has_business_scope()`, `user_blocks`, or `business_access_sessions`) add **5 ms – 25 ms** of CPU evaluation time per request.
 - **Capacity Impact:** At 1,500+ API requests/sec, RLS CPU consumption requires vertical compute scaling (4+ vCPUs).
 
 #### E. Phone Authentication & Carrier SMS Quotas

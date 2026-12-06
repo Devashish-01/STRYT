@@ -23,7 +23,6 @@
 
 import { Capacitor } from "@capacitor/core";
 import { getSupabase }            from "@/lib/supabaseClient";
-import { completeLoginAcceptance } from "./loginAcceptance";
 import { OtpError } from "./authErrors";
 
 // ---------------------------------------------------------------------------
@@ -60,7 +59,6 @@ export async function nativeGoogleSignInViaFirebase(): Promise<void> {
     nonce:    result.credential?.nonce,
   });
   if (error) throw error;
-  await completeLoginAcceptance();
 }
 
 // ---------------------------------------------------------------------------

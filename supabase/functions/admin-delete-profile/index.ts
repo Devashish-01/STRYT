@@ -99,6 +99,23 @@ async function removeVerificationDocs(
 }
 // <<< verification-docs cleanup
 
+async function anonymizePgResidents(sb: ReturnType<typeof createClient>, targetId: string): Promise<void> {
+  const { error } = await sb
+    .from("pg_residents")
+    .update({
+      user_id: null,
+      resident_name: "Deleted User",
+      resident_phone: "0000000000",
+      invite_code: null,
+      link_status: "DECLINED",
+      notes: null,
+    })
+    .eq("user_id", targetId);
+  if (error && error.code !== "PGRST205" && error.code !== "42P01") {
+    throw error;
+  }
+}
+
 serve(async (req) => {
   const CORS = corsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -214,6 +231,7 @@ serve(async (req) => {
       }
       // Identity documents, which live in the private bucket and were never removed here.
       await removeVerificationDocs(sb, { ownerId: targetId });
+      await anonymizePgResidents(sb, targetId);
 
       // 4. Anonymize user record
       await sb.from("users").update({

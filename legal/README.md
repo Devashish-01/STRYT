@@ -26,15 +26,15 @@ Indian Contract Act 1872; Information Technology Act 2000 and the IT (Intermedia
 
 ## Product facts these documents are built on (verified in code)
 
-- **No money custody.** STRYT is not a payment gateway/aggregator/escrow. Payments are direct Customer to Seller via UPI deep-link/QR or cash; the app only records claim/confirm/reject **status** — including a "Pay any amount" custom payment with no booking attached. No Razorpay/gateway is wired. Therefore **STRYT issues no refunds**.
+- **No money custody.** STRYT is not a payment gateway/aggregator/escrow. Payments are direct Customer to Seller via UPI deep-link/QR or cash; the app only records claim/confirm/reject **status** — including a "Pay any amount" custom payment with no booking attached and PG/Hostel rent or security-deposit ledger entries. No Razorpay/gateway is wired. Therefore **STRYT issues no refunds**.
 - **Places to Visit.** Any signed-in user can submit a non-commercial point of interest (mountain/trek/sports venue/tourist spot/other) for the Map; it stays `PENDING` and visible only to the submitter and admins until a STRYT admin approves it.
 - **Bulk Deals and Group Buys.** Businesses can post quantity-tiered wholesale offers ordered directly. Separately, a Customer's group-buy Request lets others pledge a quantity (non-binding, withdrawable); only the Request's initiator accepts a Quote on the pool's behalf, after which every pledger gets a redeemable QR claim pass paid for and collected in person at the Business — STRYT never pools or holds the money.
 - **Paid features are dormant.** Pro plans, provider lead packs, boosts, wallet/loyalty/coupons, recurring subscriptions, and the society/gate-pass module exist in the schema/codebase but are **not available to users** — documented as such, not as live offerings.
 - **"AI" is statistics.** The price suggestion is SQL aggregation of recent quotes; the deployed `ai-assist` function calls no external LLM and does not process user free-text. (A Gemini key is referenced in config but not wired into the deployed function.)
-- **Auth** supports phone OTP and Google Sign-In via Firebase Authentication; guests are capped to ~1 km. Home delivery (`VITE_DELIVERY_AGENT_ENABLED=true` on Android release builds) is enabled with progress/ETA for customers and live rider coordinates visible only to the shop while a delivery is active.
-- **Sensitive data:** optional KYC/verification documents are uploaded and stored; exact location is used but only the **last-known** point is stored (no history); privacy-by-default (real name/contact/location private).
-- **Deletion** = 30-day recoverable grace period, then anonymise user record + delete Auth identity + purge storage/KYC files; blocked while active deals exist; admin actions audit-logged; full customer deletion needs Super Admin + typed confirmation.
-- **Integrations:** Supabase (data/auth/storage), Google/Firebase (auth + FCM push), Mapbox (primary geocoding/place search), OpenStreetMap/Nominatim (fallback geocoding + map tiles), Vercel (hosting + anonymous analytics), SMTP/Gmail (support email to support@stryt.in), Web Push. Domain: **stryt.in**.
+- **Auth** supports phone OTP and Google Sign-In via Firebase Authentication, with an explicit unticked clickwrap Terms + 18+ gate for both methods (`TermsAccept.tsx`); guests are capped to ~1 km. Home delivery (`DELIVERY_AGENT_ENABLED`) is live with progress/ETA for customers and live rider coordinates visible only to the shop while a delivery is active.
+- **Sensitive data:** optional KYC/verification documents (masked Aadhaar or business proofs) are uploaded and stored in `verification-docs`, reviewed manually, and raw files are automatically purged 30 days after the verification decision; exact location is used but only the **last-known** point is stored (no history); privacy-by-default (real name/contact/location private).
+- **Deletion** = 30-day recoverable grace period, then anonymise user record (plus any linked PG resident record) + delete Auth identity + purge storage/KYC files; blocked while active deals exist; admin actions audit-logged; full customer deletion needs Super Admin + typed confirmation.
+- **Integrations:** Supabase (data/auth/storage), Google/Firebase (auth + FCM push), Mapbox (primary geocoding/place search), OpenStreetMap/Nominatim (fallback geocoding + map tiles), Vercel (hosting + anonymous analytics), SMTP/Gmail (support email to support@stryt.in), Google Apps Script / Sheets (optional PII-scrubbed bug-report triage sheet), Sentry (PII-scrubbed error telemetry), TypeSafe (PII-masked public content-safety checks), Web Push. Domain: **stryt.in**.
 
 ## ⚠️ Must be completed before publication (fill-ins)
 
@@ -55,7 +55,7 @@ Search the documents for these bracketed tokens if editing by hand:
 
 - **Age assurance / children (DPDP):** no technical age gate exists; Terms set 18+ by representation only. Decide on age-verification and verifiable parental-consent controls.
 - **Data residency:** confirm the actual hosting region(s) of Supabase/Vercel/Firebase and state them in Privacy Policy §9 and Terms §44; assess DPDP cross-border rules.
-- **Retention enforcement:** the periods in the Data Retention Policy marked "(policy default — configure)" are targets, not yet all hard-coded — implement pruning (logs/notifications) and prompt KYC-document deletion after a verification decision.
+- **Retention enforcement:** 180-day IT Rules registration copies and 12/24/36-month log/ticket pruning are implemented in SQL (`20261020_retention.sql`), and 30-day post-decision KYC document purging runs in `purge-deleted-accounts`. Verify pg_cron and GitHub Actions secrets in production.
 - **Significant Data Fiduciary / significant intermediary status:** if thresholds are met, appoint a DPO / Chief Compliance Officer / Resident Grievance Officer and adopt stricter timelines.
 - **Cookie-consent banner:** add one if operating in regions that require it before any non-essential cookies.
 - **Before enabling any paid feature or payment gateway:** add gateway terms and a paid-feature-specific refund policy at checkout.
@@ -65,16 +65,16 @@ Search the documents for these bracketed tokens if editing by hand:
 
 *Published 12 November 2026. Update via operator.yaml + apply-legal-operator.mjs.*
 
-## Pending review — changes of 2026-09-18
+## Pending review — changes of 2026-09-18 (updated 2026-12-06)
 
-`privacy-policy.md` was amended from `docs/launch/DATA_SAFETY_DIFF.md`, which compared the policy against the
-code and schema. Three factual corrections, no compliance judgement:
+`privacy-policy.md` was amended from `docs/launch/DATA_SAFETY_DIFF.md` and synced with live code on 2026-12-06:
 
-1. §3.1 — Google Sign-In is currently the **only** sign-in method, so email is required and phone optional.
-2. §5.2 — "your raw coordinates are not exposed" was true of other Users but not of the geocoding provider,
-   which receives the coordinate pair by design. Scoped, and the processors stated separately.
-3. §8.2 — named the map-tile providers (OpenFreeMap, CARTO, Mapbox) and the Overpass API, all of which the
-   code calls and which receive the area you are viewing.
+1. §3.1 & Terms §30.1 — Both Google Sign-In and Phone OTP (via Firebase Authentication) are active, and both pass through the explicit clickwrap `TermsAccept.tsx` gate.
+2. §3.3 & Retention §5 — Added masked-Aadhaar / business-proof guidance and 30-day post-decision KYC purge.
+3. §3.5A & Terms §11B — Added PG & Hostel resident/rent/deposit ledger disclosures.
+4. §3.10 & §8.2 — Disclosed Google Apps Script / Sheets bug-triage sink (PII-scrubbed).
+5. §5.2 — Scoped coordinate privacy to other Users while disclosing Mapbox / Nominatim geocoding.
+6. §8.2 — Named the map-tile providers (OpenFreeMap, CARTO, Mapbox) and the Overpass API.
 
 **These are unreviewed.** P15 §15.B.4 requires a qualified Indian lawyer to review for DPDP Act and IT Rules
 obligations; nothing here claims compliance. Record the reviewer and date below when that happens.

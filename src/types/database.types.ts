@@ -3296,6 +3296,212 @@ export type Database = {
           },
         ]
       }
+      pg_rent_dues: {
+        Row: {
+          amount: number
+          billing_month: string
+          business_id: string
+          claimed_at: string | null
+          claimed_by_user_id: string | null
+          confirmed_at: string | null
+          confirmed_by_user_id: string | null
+          created_at: string
+          due_date: string
+          id: string
+          payment_method: string | null
+          reference: string | null
+          rejection_reason: string | null
+          resident_id: string
+          status: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          billing_month: string
+          business_id: string
+          claimed_at?: string | null
+          claimed_by_user_id?: string | null
+          confirmed_at?: string | null
+          confirmed_by_user_id?: string | null
+          created_at?: string
+          due_date: string
+          id?: string
+          payment_method?: string | null
+          reference?: string | null
+          rejection_reason?: string | null
+          resident_id: string
+          status?: string
+          title?: string
+        }
+        Update: {
+          amount?: number
+          billing_month?: string
+          business_id?: string
+          claimed_at?: string | null
+          claimed_by_user_id?: string | null
+          confirmed_at?: string | null
+          confirmed_by_user_id?: string | null
+          created_at?: string
+          due_date?: string
+          id?: string
+          payment_method?: string | null
+          reference?: string | null
+          rejection_reason?: string | null
+          resident_id?: string
+          status?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pg_rent_dues_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pg_rent_dues_resident_id_fkey"
+            columns: ["resident_id"]
+            isOneToOne: false
+            referencedRelation: "pg_residents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pg_residents: {
+        Row: {
+          bed_label: string | null
+          business_id: string
+          catalog_item_id: string | null
+          created_at: string
+          deposit_amount: number
+          due_day: number
+          id: string
+          invite_code: string | null
+          link_status: string
+          monthly_rent: number
+          move_in_date: string
+          move_out_date: string | null
+          notes: string | null
+          resident_name: string
+          resident_phone: string
+          room_label: string
+          status: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          bed_label?: string | null
+          business_id: string
+          catalog_item_id?: string | null
+          created_at?: string
+          deposit_amount?: number
+          due_day?: number
+          id?: string
+          invite_code?: string | null
+          link_status?: string
+          monthly_rent: number
+          move_in_date?: string
+          move_out_date?: string | null
+          notes?: string | null
+          resident_name: string
+          resident_phone: string
+          room_label: string
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          bed_label?: string | null
+          business_id?: string
+          catalog_item_id?: string | null
+          created_at?: string
+          deposit_amount?: number
+          due_day?: number
+          id?: string
+          invite_code?: string | null
+          link_status?: string
+          monthly_rent?: number
+          move_in_date?: string
+          move_out_date?: string | null
+          notes?: string | null
+          resident_name?: string
+          resident_phone?: string
+          room_label?: string
+          status?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pg_residents_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pg_tickets: {
+        Row: {
+          business_id: string
+          category: string
+          created_at: string
+          created_by_user_id: string
+          description: string | null
+          id: string
+          resident_id: string
+          resolution_note: string | null
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          business_id: string
+          category?: string
+          created_at?: string
+          created_by_user_id: string
+          description?: string | null
+          id?: string
+          resident_id: string
+          resolution_note?: string | null
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          business_id?: string
+          category?: string
+          created_at?: string
+          created_by_user_id?: string
+          description?: string | null
+          id?: string
+          resident_id?: string
+          resolution_note?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pg_tickets_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "pg_tickets_resident_id_fkey"
+            columns: ["resident_id"]
+            isOneToOne: false
+            referencedRelation: "pg_residents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       phone_login_lease: {
         Row: {
           leased_until: string
@@ -8842,6 +9048,110 @@ export type Database = {
         Returns: string
       }
       postgis_version: { Args: Record<PropertyKey, never>; Returns: string }
+      pg_accept_stay_invite: {
+        Args: { p_invite_code?: string; p_resident_id?: string }
+        Returns: Database["public"]["Tables"]["pg_residents"]["Row"]
+      }
+      pg_claim_rent_payment: {
+        Args: { p_due_id: string; p_method: string; p_reference?: string }
+        Returns: Database["public"]["Tables"]["pg_rent_dues"]["Row"]
+      }
+      pg_create_rent_due: {
+        Args: {
+          p_amount: number
+          p_billing_month: string
+          p_due_date?: string
+          p_resident_id: string
+          p_title: string
+        }
+        Returns: Database["public"]["Tables"]["pg_rent_dues"]["Row"]
+      }
+      pg_create_ticket: {
+        Args: {
+          p_category: string
+          p_description?: string
+          p_resident_id: string
+          p_title: string
+        }
+        Returns: Database["public"]["Tables"]["pg_tickets"]["Row"]
+      }
+      pg_decide_rent_payment: {
+        Args: { p_action: string; p_due_id: string; p_reason?: string }
+        Returns: Database["public"]["Tables"]["pg_rent_dues"]["Row"]
+      }
+      pg_decline_stay_invite: {
+        Args: { p_resident_id: string }
+        Returns: undefined
+      }
+      pg_generate_monthly_rent: {
+        Args: { p_billing_month: string; p_business_id: string; p_title?: string }
+        Returns: Json
+      }
+      pg_my_pending_invites: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          bed_label: string | null
+          business_area: string | null
+          business_avatar: string | null
+          business_id: string
+          business_name: string
+          deposit_amount: number
+          due_day: number
+          link_status: string
+          monthly_rent: number
+          resident_id: string
+          room_label: string
+        }[]
+      }
+      pg_my_stays: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          bed_label: string | null
+          business_area: string | null
+          business_avatar: string | null
+          business_city: string | null
+          business_id: string
+          business_name: string
+          business_phone: string | null
+          business_upi_id: string | null
+          business_upi_qr_path: string | null
+          deposit_amount: number
+          due_day: number
+          link_status: string
+          monthly_rent: number
+          move_in_date: string
+          move_out_date: string | null
+          resident_id: string
+          room_label: string
+          status: string
+        }[]
+      }
+      pg_update_resident_status: {
+        Args: { p_move_out_date?: string; p_resident_id: string; p_status: string }
+        Returns: Database["public"]["Tables"]["pg_residents"]["Row"]
+      }
+      pg_update_ticket_status: {
+        Args: { p_resolution_note?: string; p_status: string; p_ticket_id: string }
+        Returns: Database["public"]["Tables"]["pg_tickets"]["Row"]
+      }
+      pg_upsert_resident: {
+        Args: {
+          p_bed_label?: string
+          p_business_id: string
+          p_catalog_item_id?: string
+          p_deposit_amount?: number
+          p_due_day?: number
+          p_invite_alias?: string
+          p_monthly_rent: number
+          p_move_in_date?: string
+          p_notes?: string
+          p_resident_id?: string
+          p_resident_name: string
+          p_resident_phone: string
+          p_room_label: string
+        }
+        Returns: Database["public"]["Tables"]["pg_residents"]["Row"]
+      }
       postgis_wagyu_version: {
         Args: Record<PropertyKey, never>
         Returns: string

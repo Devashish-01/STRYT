@@ -23,6 +23,7 @@ const SWIPE_UP_PX = 26;
 const HINT_KEY = "stryt_console_dial_hint_v1";
 
 const ICON: Record<DialId, ReactNode> = {
+  residents: <Users size={22} />,
   appointments: <CalendarClock size={22} />,
   queue: <Users size={22} />,
   deliveries: <Package size={22} />,
@@ -38,6 +39,7 @@ const ICON: Record<DialId, ReactNode> = {
 
 /** Reuses the console's capability colours so a circle looks like the tile for the same thing on the Home page. */
 const TONE: Record<DialId, ConsoleCapability> = {
+  residents: "residents",
   appointments: "bookings",
   queue: "queue",
   deliveries: "delivery",
@@ -97,6 +99,7 @@ export default function ManageNav({ bizId, waitingCount }: {
     deliveryOn: DELIVERY_AGENT_ENABLED && (business?.deliveryEnabled === true || hasActiveDeliveries),
     deliveryEnabled: DELIVERY_AGENT_ENABLED,
     hasActiveDeliveries,
+    residentsOn: hasSellerFeature(business, "residents", false),
     storeLabel: t(tradeCopy.catalogTitle),
     consoleOrder: consoleCfg.actions.map((a) => a.id),
     consoleLabels: {
@@ -106,7 +109,7 @@ export default function ManageNav({ bizId, waitingCount }: {
     },
   }).filter(({ id }) => {
     const feature = sellerToolFeature(id, "business");
-    return !feature || hasSellerFeature(business, feature);
+    return !feature || hasSellerFeature(business, feature, feature !== "residents");
   }), [bizId, base, isOwner, hasScope, bookingsOn, hasCurrentWork, queueUsed, queueWaiting, business, hasActiveDeliveries, consoleCfg, t, tradeCopy]);
 
   const circles: DialCircle[] = useMemo(() => items.map((item) => ({

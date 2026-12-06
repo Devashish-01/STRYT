@@ -13,7 +13,7 @@ describe("Non-medical marketplace scope", () => {
   it("offers only non-medical page types during onboarding and settings (while keeping fitness)", () => {
     expect(MARKETPLACE_PACKAGE_KEYS).toEqual([
       "dining", "takeaway", "salon", "shop", "homeservice",
-      "learning", "fitness", "professional", "events", "generic",
+      "learning", "fitness", "professional", "events", "stay", "generic",
     ]);
   });
 
@@ -51,6 +51,7 @@ describe("Non-medical marketplace scope", () => {
     { name: "PowerHouse Gym", categoryName: "Fitness & Wellness", packageKey: "fitness" },
     { name: "Android Tablet 10-inch", categoryName: "Mobile & Electronics" },
     { name: "Rose Syrup 500ml", categoryName: "Kirana / Grocery" },
+    { name: "Lakshmi Boys PG", categoryName: "PG & Hostels", packageKey: "stay" },
   ])("keeps general shopping, fitness, and service listings: %j", (row) => {
     expect(isExcludedMarketplaceEntry(row)).toBe(false);
   });

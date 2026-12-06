@@ -1,6 +1,6 @@
 import { isAgreementClosed } from "@/lib/machines/agreement";
 import { isLiveOrder, isOrderActivity } from "@/lib/orderLists";
-import type { Agreement, AppointmentRecord, CommunityPost, MyQueueEntry, Story } from "@/types";
+import type { Agreement, AppointmentRecord, CommunityPost, MyPgStay, MyQueueEntry, PgPendingInvite, Story } from "@/types";
 
 export type ProfileTabKey = "posts" | "activity" | "saved" | "badges";
 export type ProfilePostsFilter = "all" | "visual" | "posts";
@@ -27,7 +27,7 @@ export type ProfileGridItem =
 
 export interface ProfileLiveItem {
   id: string;
-  kind: "queue" | "order" | "appointment" | "agreement";
+  kind: "queue" | "order" | "appointment" | "agreement" | "stay";
   title: string;
   chip: string;
   chipTone: "amber" | "green" | "brand" | "delivery";
@@ -129,13 +129,39 @@ export function buildProfileLiveItems({
   appointments,
   agreements,
   currentUserId,
+  pgStays = [],
+  pgInvites = [],
 }: {
   queues: MyQueueEntry[];
   appointments: AppointmentRecord[];
   agreements: Agreement[];
   currentUserId: string;
+  pgStays?: MyPgStay[];
+  pgInvites?: PgPendingInvite[];
 }): ProfileLiveItem[] {
   const items: ProfileLiveItem[] = [];
+
+  if (pgInvites[0]) {
+    items.push({
+      id: `pg-inv:${pgInvites[0].residentId}`,
+      kind: "stay",
+      title: pgInvites[0].businessName,
+      chip: "PG Invite",
+      chipTone: "brand",
+      sub: `Room ${pgInvites[0].roomLabel}`,
+      to: "/my-stay",
+    });
+  } else if (pgStays[0]) {
+    items.push({
+      id: `pg:${pgStays[0].residentId}`,
+      kind: "stay",
+      title: pgStays[0].businessName,
+      chip: "My PG",
+      chipTone: "brand",
+      sub: `Room ${pgStays[0].roomLabel}`,
+      to: "/my-stay",
+    });
+  }
 
   for (const q of queues) {
     if (q.status !== "WAITING" && q.status !== "CALLED") continue;

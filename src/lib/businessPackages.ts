@@ -48,11 +48,12 @@ export type BusinessPackageKey =
   | "fitness"
   | "professional"
   | "events"
+  | "stay"
   | "generic";
 
 export const PACKAGE_KEYS: BusinessPackageKey[] = [
   "dining", "takeaway", "salon", "shop", "homeservice", "learning",
-  "fitness", "professional", "events", "generic",
+  "fitness", "professional", "events", "stay", "generic",
 ];
 
 /** One of a small closed set of accent families, each mapped to CSS custom
@@ -118,6 +119,7 @@ export type ConsoleCapability =
   | "payments"
   | "verify"
   | "promote"
+  | "residents"
   /** Calls and messages from customers (the leads inbox). */
   | "inbox";
 
@@ -223,6 +225,13 @@ const KEYWORDS: { key: BusinessPackageKey; words: string[] }[] = [
     words: [
       "event planner", "decorator", "mehndi", "photographer", "caterer",
       "catering", "home cook", "chef", "events & personal",
+    ],
+  },
+  {
+    key: "stay",
+    words: [
+      "pg & hostels", "paying guest", "boys pg", "girls pg", "co-living",
+      "coliving", "student hostel", "hostel", "dormitory",
     ],
   },
 ];
@@ -809,6 +818,51 @@ export const BUSINESS_PACKAGES: Record<BusinessPackageKey, BusinessPackage> = {
         { id: "payments", label: "Payments", hint: "Money received" },
       ],
       storeTabLabel: "Packages",
+    },
+  },
+  stay: {
+    key: "stay",
+    label: "PG & Stay",
+    icon: "🏠",
+    blurb: "Room & sharing tiers with visit scheduling plus resident & monthly rent management.",
+    badgeTone: "blue",
+    accentTone: "teal",
+    catalogNoun: "Rooms & Sharing",
+    catalogEmptyText: "This PG hasn't listed room types yet.",
+    catalogRenderMode: "list",
+    showCartStepper: false,
+    catalogItemCta: { show: true, label: "📅 Schedule a Visit" },
+    bookingsDefault: true,
+    primaryCtaLabel: "Schedule a Visit",
+    bookingClosedLabel: "Not taking new visits right now",
+    hoursLabel: "Visiting Hours",
+    slotCapacityLabel: "Visits at the same time",
+    showSlotCapacitySection: true,
+    itemNounSingular: "room type",
+    itemNamePlaceholder: "e.g. 2-Sharing AC Room, Single Room, Bed + Meals",
+    foodToggleMode: "manual",
+    onboardSubcategoryHint: "Pick who this property hosts (Boys, Girls, Co-living, Student Hostel).",
+    onboardPhotoHint: "Show rooms, common areas, and dining — real room photos drive inquiries.",
+    vocabulary: {
+      noun: "visit", nounCap: "Visit", nounPlural: "visits",
+      sheetTitleNew: "Schedule a PG Visit", sheetTitleReschedule: "Reschedule Visit",
+      bookedVerb: "Visit scheduled",
+    },
+    console: {
+      setupTitle: "Get your PG ready",
+      setup: [
+        { id: "residents", label: "Add your current residents", hint: "Track rooms, beds, and monthly rent in one place" },
+        { id: "catalog", label: "List room & sharing options", hint: "Single, 2-sharing, 3-sharing with monthly rent" },
+        { id: "photos", label: "Add room & property photos", hint: "Real photos help prospective tenants decide fast" },
+        { id: "verify", label: "Upload verification" },
+      ],
+      actions: [
+        { id: "residents", label: "Residents & Rent", hint: "Rooms, tenants & dues" },
+        { id: "catalog", label: "Rooms", hint: "Sharing types & beds" },
+        { id: "bookings", label: "Visit requests", hint: "Prospective tenants" },
+        { id: "payments", label: "Payments", hint: "Rent & claims" },
+      ],
+      storeTabLabel: "Rooms",
     },
   },
   generic: {

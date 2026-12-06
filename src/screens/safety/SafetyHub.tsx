@@ -5,7 +5,8 @@ import { useQuery } from "@/hooks/useApi";
 import { useApp } from "@/store";
 import { useLiveShare } from "@/features/live-share/useLiveShare";
 import { emergencyService, type ContactUser } from "@/services/engagement/emergencyService";
-import { MapPin, ChevronRight, Users, X } from "@/components/Icons";
+import { MapPin, ChevronRight, Users, X, Shield } from "@/components/Icons";
+import { useI18n } from "@/lib/i18n";
 
 /**
  * My People — start/stop sharing your live location with your emergency
@@ -16,6 +17,7 @@ import { MapPin, ChevronRight, Users, X } from "@/components/Icons";
 export default function SafetyHub() {
   const nav = useNavigate();
   const { showToast } = useApp();
+  const { t } = useI18n();
   const { activeShareId, busy, start, stop } = useLiveShare();
 
   const { data: contacts, loading } = useQuery<ContactUser[]>(
@@ -169,6 +171,11 @@ export default function SafetyHub() {
             ))}
           </div>
         )}
+
+        <div className="card row gap-10" style={{ padding: 12, alignItems: "flex-start", background: "var(--ink-50)" }}>
+          <Shield size={16} color="var(--ink-600)" style={{ flexShrink: 0, marginTop: 2 }} />
+          <p className="tiny muted" style={{ margin: 0, lineHeight: 1.5 }}>{t("safety_emergency_note")}</p>
+        </div>
       </div>
     </div>
   );
