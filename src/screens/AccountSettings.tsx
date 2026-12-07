@@ -5,7 +5,7 @@ import { AppBar } from "@/components/common";
 import { SettingsSection, SettingsRow } from "@/components/settings";
 import {
   Globe, Shield, HelpCircle, Bug, LogOut, UserCircle, Key, MapPin, BookOpen,
-  FileText, Bell, Lock, Search, Users, Pencil, Download, Trash2,
+  FileText, Bell, Lock, Search, Users, Pencil, Download, Trash2, Home,
 } from "@/components/Icons";
 import { useApp } from "@/store";
 import { LANGUAGES_ENABLED } from "@/lib/features";
@@ -32,7 +32,7 @@ interface Row {
 export default function AccountSettings() {
   const nav = useNavigate();
   const { user, signOut, ownedBusinessIds, ownedProviderId } = useApp();
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   const [q, setQ] = useState("");
 
   // The admin-console entry point is gated on the real DB `roles` claim only
@@ -52,6 +52,7 @@ export default function AccountSettings() {
       rows: [
         { icon: <UserCircle size={19} color="var(--brand-600)" />, label: "Public profile", hint: "How neighbours see you", onClick: () => nav(`/u/${user.id}`) },
         { icon: <Pencil size={19} color="var(--brand-600)" />, label: "Edit profile", hint: "Name, handle, photo, area", onClick: () => nav("/profile/edit") },
+        { icon: <Home size={19} color="var(--brand-600)" />, label: t("stay_menu_entry"), hint: t("stay_menu_hint"), keywords: "pg hostel stay rent join code resident", onClick: () => nav("/my-stay") },
         { icon: <Key size={19} color="var(--orange-500)" />, label: "Team & access", hint: "Add team members", keywords: "business delegate staff", onClick: () => nav("/account/business-access") },
       ],
     },
@@ -121,7 +122,7 @@ export default function AccountSettings() {
         { icon: <Trash2 size={19} color="var(--red-600)" />, label: "Delete account", hint: "Permanently close your account", danger: true, keywords: "close remove erase", onClick: () => nav("/settings/data?action=delete") },
       ],
     },
-  ], [nav, user.id, lang, isAdmin, hasHats]);
+  ], [nav, user.id, lang, t, isAdmin, hasHats]);
 
   // Search filters rows by label, hint and keywords — the single thing that
   // keeps a settings tree usable as it grows, instead of making people

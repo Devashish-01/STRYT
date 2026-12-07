@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { hasSellerFeature, type SellerFeature } from "@/lib/sellerFeatures";
+import { BUSINESS_PACKAGES, resolvePackage } from "@/lib/businessPackages";
 import { useNavigate } from "react-router-dom";
 import { Camera, ChevronRight, ImageIcon, Package, Tag, Users } from "@/components/Icons";
 import { ActionIconBadge } from "@/components/ActionIconBadge";
@@ -27,6 +28,8 @@ export default function BusinessCreateSheet({
   const nav = useNavigate();
   const { t } = useI18n();
   const base = `/business/${encodeURIComponent(businessId)}/manage`;
+  const pkg = BUSINESS_PACKAGES[resolvePackage(seller ?? {})];
+  const photoRoute = pkg.photoManagerTarget === "gallery" ? `${base}/edit-profile#photos` : `${base}/portfolio`;
   const sellerState = {
     businessId,
     businessName,
@@ -69,9 +72,9 @@ export default function BusinessCreateSheet({
       feature: "portfolio" as SellerFeature,
       variant: "violet" as const,
       icon: ImageIcon,
-      title: t("biz_create_photos"),
-      sub: t("biz_create_photos_sub"),
-      to: `${base}/portfolio`,
+      title: pkg.photoManagerTarget === "gallery" ? t("pedit_gallery_title") : t("biz_create_photos"),
+      sub: pkg.photoManagerTarget === "gallery" ? t("pedit_gallery_sub") : t("biz_create_photos_sub"),
+      to: photoRoute,
       state: undefined,
     },
     {

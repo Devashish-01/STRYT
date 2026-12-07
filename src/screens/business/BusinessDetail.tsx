@@ -8,6 +8,7 @@ import {
   BadgeCheck,
   Bell,
   Camera,
+  ChevronRight,
   Clock,
   Edit3,
   Eye,
@@ -326,7 +327,11 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   const sfActions = resolveStorefrontActions(b, t);
   const bookingsOn = hasSellerFeature(b, "bookings", b.bookingsEnabled ?? bizTheme.bookingsDefault);
   const catalogOn = hasSellerFeature(b, "catalog");
-  const portfolioOn = hasSellerFeature(b, "portfolio");
+  const portfolioOn =
+    hasSellerFeature(b, "portfolio") ||
+    Boolean(b.coverImage) ||
+    (b.gallery?.length ?? 0) > 0 ||
+    bizTheme.photoManagerTarget === "gallery";
   const postsOn = hasSellerFeature(b, "posts");
   const paymentsOn = hasSellerFeature(b, "payments");
   const liveStories = postsOn ? rawLiveStories : [];
@@ -1004,7 +1009,9 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                   )}
                   {item.stockStatus === "LIMITED" && <span className="badge badge-amber" style={{ marginTop: 6 }}>Few left</span>}
                   {item.inventoryType === "FINITE" && item.stockStatus !== "OUT_OF_STOCK" && (item.quantity ?? 0) > 0 && (
-                    <span className="badge badge-amber" style={{ marginTop: 6 }}>{item.quantity} left</span>
+                    <span className="badge badge-amber" style={{ marginTop: 6 }}>
+                      {bizTheme.key === "stay" ? tf("pg_tier_beds_left", { left: item.quantity! }) : `${item.quantity} left`}
+                    </span>
                   )}
                   {!isOwner && !isGuest && bookingsOn && bizTheme.catalogItemCta.show && item.stockStatus !== "OUT_OF_STOCK" && (
                     <button
@@ -1104,7 +1111,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
               <button
                 type="button"
                 className="btn btn-outline btn-sm"
-                onClick={() => nav(`${manageBase}/portfolio`)}
+                onClick={() => nav(`${manageBase}/${bizTheme.photoManagerTarget === "gallery" ? "edit-profile#photos" : "portfolio"}`)}
               >
                 <Plus size={13} /> {t("biz_manage_photos")}
               </button>
@@ -1142,6 +1149,91 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
             <div className="small semi" style={{ marginTop: 10, marginBottom: 6 }}>{t("address_label")}</div>
             <p className="small muted" style={{ lineHeight: 1.5 }}>{b.addressLine1}, {b.city} – {b.pincode}</p>
           </div>
+          {bizTheme.key === "stay" && (
+            <>
+              {b.stayProfile && (b.stayProfile.pgType || b.stayProfile.mealPlan || (b.stayProfile.amenities?.length ?? 0) > 0 || b.stayProfile.houseRules) && (
+                <div className="card col gap-10" style={{ padding: 16 }}>
+                  <div className="small semi">{t("pg_detail_stay_overview")}</div>
+                  <div className="row gap-6" style={{ flexWrap: "wrap" }}>
+                    {b.stayProfile.pgType && (
+                      <span className="badge badge-brand">
+                        {t(
+                          b.stayProfile.pgType === "boys"
+                            ? "pg_setup_type_boys"
+                            : b.stayProfile.pgType === "girls"
+                            ? "pg_setup_type_girls"
+                            : b.stayProfile.pgType === "family_hostel"
+                            ? "pg_setup_type_hostel"
+                            : "pg_setup_type_coed",
+                        )}
+                      </span>
+                    )}
+                    {b.stayProfile.audience && (
+                      <span className="badge badge-gray">
+                        {t(
+                          b.stayProfile.audience === "students"
+                            ? "pg_setup_aud_students"
+                            : b.stayProfile.audience === "professionals"
+                            ? "pg_setup_aud_working"
+                            : "pg_setup_aud_any",
+                        )}
+                      </span>
+                    )}
+                    {b.stayProfile.mealPlan && (
+                      <span className="badge badge-green">
+                        {t(
+                          b.stayProfile.mealPlan === "all_meals"
+                            ? "pg_setup_meals_all"
+                            : b.stayProfile.mealPlan === "breakfast_dinner"
+                            ? "pg_setup_meals_two"
+                            : "pg_setup_meals_none",
+                        )}
+                      </span>
+                    )}
+                    {b.stayProfile.noticePeriodDays != null && (
+                      <span className="badge badge-amber">
+                        {tf("pg_detail_notice", { days: b.stayProfile.noticePeriodDays })}
+                      </span>
+                    )}
+                    {b.stayProfile.defaultDepositAmount != null && b.stayProfile.defaultDepositAmount > 0 && (
+                      <span className="badge badge-gray">
+                        {tf("pg_detail_deposit", { amount: inr(b.stayProfile.defaultDepositAmount) })}
+                      </span>
+                    )}
+                  </div>
+                  {(b.stayProfile.amenities?.length ?? 0) > 0 && (
+                    <div className="row gap-6" style={{ flexWrap: "wrap" }}>
+                      {b.stayProfile.amenities!.map((am) => (
+                        <span key={am} className="chip">{t(`pg_amenity_${am}`)}</span>
+                      ))}
+                    </div>
+                  )}
+                  {b.stayProfile.houseRules && (
+                    <div style={{ borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+                      <div className="tiny semi muted" style={{ marginBottom: 4 }}>{t("pg_detail_rules")}</div>
+                      <p className="small" style={{ margin: 0, whiteSpace: "pre-line", color: "var(--ink-700)" }}>
+                        {b.stayProfile.houseRules}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+              {!preview && (
+                <button
+                  type="button"
+                  className="card row between center-v gap-10"
+                  style={{ padding: 14, textAlign: "left", borderColor: "var(--brand-200)", background: "var(--brand-50)" }}
+                  onClick={() => nav("/my-stay")}
+                >
+                  <div className="col" style={{ gap: 2 }}>
+                    <span className="semi small" style={{ color: "var(--brand-700)" }}>{t("pg_detail_join_cta")}</span>
+                    <span className="tiny muted">{t("pg_detail_join_sub")}</span>
+                  </div>
+                  <ChevronRight size={16} color="var(--brand-600)" />
+                </button>
+              )}
+            </>
+          )}
           <MiniMap
             lat={b.lat}
             lng={b.lng}

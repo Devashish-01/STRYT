@@ -212,28 +212,36 @@ export const adminService = {
       // is not showing correct" — the data wasn't wrong, it was absent.
       const { data, error } = await sb
         .from("businesses")
-        .select("id, name, sub_category, category_name, cover_image, address_line1, city, pincode, phone, email, hours, opening_date, lat, lng, created_at")
+        .select("id, name, sub_category, category_name, package_key, cover_image, gallery, stay_profile, address_line1, city, pincode, phone, email, hours, opening_date, lat, lng, created_at")
         .eq("status", "PENDING")
         .order("created_at", { ascending: true }); // oldest first — fairest queue
       throwIfError(error);
-      return (data ?? []).map((b) => ({
-        id: b.id,
-        name: b.name,
-        sub: b.sub_category || b.category_name || "",
-        image: b.cover_image || "",
-        kind: "business" as const,
-        details: {
-          Category: b.category_name || null,
-          Address: [b.address_line1, b.city, b.pincode].filter(Boolean).join(", ") || null,
-          Phone: b.phone || null,
-          Email: b.email || null,
-          // Stored as a JSON schedule; moderators saw the raw JSON (E2E-032).
-          Hours: b.hours ? formatHoursForDisplay(b.hours) : null,
-          "Opening date": b.opening_date || null,
-          Location: b.lat != null && b.lng != null ? `${Number(b.lat).toFixed(5)}, ${Number(b.lng).toFixed(5)}` : null,
-          Submitted: b.created_at ? new Date(b.created_at).toLocaleString() : null,
-        } as Record<string, string | null>,
-      }));
+      return (data ?? []).map((b) => {
+        const sp = b.stay_profile && typeof b.stay_profile === "object" && !Array.isArray(b.stay_profile)
+          ? (b.stay_profile as Record<string, unknown>)
+          : null;
+        return {
+          id: b.id,
+          name: b.name,
+          sub: b.sub_category || b.category_name || "",
+          image: b.cover_image || "",
+          kind: "business" as const,
+          details: {
+            Category: b.category_name || null,
+            ...(b.package_key ? { "Package": b.package_key } : {}),
+            ...(Array.isArray(b.gallery) ? { "Gallery photos": String(b.gallery.length) } : {}),
+            ...(sp?.pg_type ? { "PG occupancy": String(sp.pg_type) } : {}),
+            Address: [b.address_line1, b.city, b.pincode].filter(Boolean).join(", ") || null,
+            Phone: b.phone || null,
+            Email: b.email || null,
+            // Stored as a JSON schedule; moderators saw the raw JSON (E2E-032).
+            Hours: b.hours ? formatHoursForDisplay(b.hours) : null,
+            "Opening date": b.opening_date || null,
+            Location: b.lat != null && b.lng != null ? `${Number(b.lat).toFixed(5)}, ${Number(b.lng).toFixed(5)}` : null,
+            Submitted: b.created_at ? new Date(b.created_at).toLocaleString() : null,
+          } as Record<string, string | null>,
+        };
+      });
     }
 
     if (type === "provider") {

@@ -90,6 +90,8 @@ export interface BusinessPackage {
   itemNounSingular: string;
   itemNamePlaceholder: string;
   foodToggleMode: "auto-nonfood" | "auto-food" | "manual";
+  /** Where "Manage photos" and the photo setup capability route ("gallery" edits businesses.cover_image + gallery[]; "portfolio" opens business_portfolio_items). */
+  photoManagerTarget?: "gallery" | "portfolio";
   /** Onboarding hint shown under the sub-category chips, only when this package was suggested. */
   onboardSubcategoryHint?: string;
   /** Onboarding hint replacing the generic "great cover photo" line. */
@@ -230,8 +232,9 @@ const KEYWORDS: { key: BusinessPackageKey; words: string[] }[] = [
   {
     key: "stay",
     words: [
-      "pg & hostels", "paying guest", "boys pg", "girls pg", "co-living",
-      "coliving", "student hostel", "hostel", "dormitory",
+      "pg & hostels", "paying guest", "boys pg", "girls pg", "ladies pg",
+      "mens pg", "gents pg", "pg accommodation", "pg hostel", "co-living",
+      "coliving", "student hostel", "working women hostel", "hostel", "dormitory",
     ],
   },
 ];
@@ -256,6 +259,7 @@ export function getBusinessTheme(
     .filter(Boolean);
 
   for (const hay of haystacks) {
+    if (/\bp\.?g\.?\b/.test(hay)) return "stay";
     for (const bucket of KEYWORDS) {
       if (bucket.words.some((w) => hay.includes(w))) return bucket.key;
     }
@@ -840,7 +844,8 @@ export const BUSINESS_PACKAGES: Record<BusinessPackageKey, BusinessPackage> = {
     showSlotCapacitySection: true,
     itemNounSingular: "room type",
     itemNamePlaceholder: "e.g. 2-Sharing AC Room, Single Room, Bed + Meals",
-    foodToggleMode: "manual",
+    foodToggleMode: "auto-nonfood",
+    photoManagerTarget: "gallery",
     onboardSubcategoryHint: "Pick who this property hosts (Boys, Girls, Co-living, Student Hostel).",
     onboardPhotoHint: "Show rooms, common areas, and dining — real room photos drive inquiries.",
     vocabulary: {

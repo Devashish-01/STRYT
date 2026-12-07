@@ -734,6 +734,10 @@ h3, .h3 {
   to { transform: rotate(360deg); }
 }
 
+.spin {
+  animation: feedRefreshSpin 0.85s linear infinite;
+}
+
 /* ---- "N new posts" pill ----
    Floats over the feed instead of pushing it: the list must not move until the
    reader asks it to. */

@@ -311,4 +311,13 @@ describe("granular trade copy & mismatch guard", () => {
       })
     ).toBeNull();
   });
+
+  it("maps PG, Girls PG, Hostel & Co-living category variations cleanly to stay with gallery target", () => {
+    for (const label of ["PG & Hostels", "Boys PG", "Girls PG", "Co-living & Shared", "Student Hostel", "Paying Guest", "PG"]) {
+      expect(getBusinessTheme(label)).toBe("stay");
+    }
+    expect(getBusinessTheme("Hostel", undefined, "c-stay-boys", "boys-pg")).toBe("stay");
+    expect(BUSINESS_PACKAGES.stay.photoManagerTarget).toBe("gallery");
+    expect(BUSINESS_PACKAGES.stay.foodToggleMode).toBe("auto-nonfood");
+  });
 });

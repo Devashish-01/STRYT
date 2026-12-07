@@ -3,6 +3,7 @@ import { ArrowLeft, Star, RefreshCw } from "@/components/Icons";
 import { useState, useEffect, type ReactNode, type CSSProperties, type MouseEventHandler } from "react";
 import { useApp } from "@/store";
 import { useI18n } from "@/lib/i18n";
+import { config } from "@/config";
 
 /** Visual for `usePullToRefresh` — a self-sizing box that grows with the
  * pull gesture and naturally pushes the content below it down, so no
@@ -283,17 +284,18 @@ export function SafeImg({
   onClick?: MouseEventHandler<HTMLImageElement>;
 }) {
   const fallback = variant === "avatar" ? FALLBACK_AVATAR : FALLBACK_IMG;
-  const [loadState, setLoadState] = useState<"optimized" | "original" | "fallback">("optimized");
+  const allowTransform = config.supabaseImageTransform;
+  const [loadState, setLoadState] = useState<"optimized" | "original" | "fallback">(allowTransform ? "optimized" : "original");
   const { dataSaver } = useApp();
 
   useEffect(() => {
-    setLoadState("optimized");
-  }, [src]);
+    setLoadState(allowTransform ? "optimized" : "original");
+  }, [src, allowTransform]);
 
   let displaySrc = src || "";
   const isSupabase = displaySrc.includes(".supabase.co/storage/v1/object/public/");
 
-  if (isSupabase && loadState === "optimized") {
+  if (allowTransform && isSupabase && loadState === "optimized") {
     const width = variant === "avatar" ? (dataSaver ? 80 : 120) : (dataSaver ? 300 : 600);
     const quality = dataSaver ? 60 : 80;
     displaySrc = displaySrc
@@ -304,7 +306,7 @@ export function SafeImg({
   }
 
   const handleError = () => {
-    if (loadState === "optimized" && isSupabase) {
+    if (allowTransform && loadState === "optimized" && isSupabase) {
       setLoadState("original");
     } else {
       setLoadState("fallback");

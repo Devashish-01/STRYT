@@ -31,14 +31,18 @@ export default function BusinessStoreHub() {
   // wholesale UNITS of a countable product; clinic/salon/homeservice/etc.
   // sell encounters, not units, so the tile offered a feature with nothing
   // sensible to configure for 8 of 13 packages.
-  const showBulkDeals = hasSellerFeature(business, "bulk_deals", business ? BUSINESS_PACKAGES[resolvePackage(business)].showCartStepper : true);
+  const pkg = BUSINESS_PACKAGES[resolvePackage(business ?? {})];
+  const showBulkDeals = hasSellerFeature(business, "bulk_deals", business ? pkg.showCartStepper : true);
   const tradeCopy = resolveTradeCopy(business ?? {});
+  const isGalleryPhotos = pkg.photoManagerTarget === "gallery";
 
   const sections = [
     { icon: <FileText size={20} color="var(--brand-600)" />, title: t(tradeCopy.catalogTitle), text: t(tradeCopy.storeRowHint), to: `${base}/catalog` },
     { icon: <AlertTriangle size={20} color="var(--red-600)" />, title: "Inventory management", text: flaggedCount > 0 ? `${flaggedCount} item${flaggedCount === 1 ? "" : "s"} need restocking` : "Out-of-stock and low items", to: `${base}/inventory` },
     ...(showBulkDeals ? [{ icon: <Package size={20} color="var(--amber-700)" />, title: "Bulk-buying campaigns", text: "Pooled pledges, deposits & claim passes", to: `${base}/bulk-deals` }] : []),
-    { icon: <Image size={20} color="var(--pink-500)" />, title: "Portfolio", text: "Show customers your best work", to: `${base}/portfolio` },
+    isGalleryPhotos
+      ? { icon: <Image size={20} color="var(--pink-500)" />, title: t("pedit_gallery_title"), text: t("pedit_gallery_sub"), to: `${base}/edit-profile#photos` }
+      : { icon: <Image size={20} color="var(--pink-500)" />, title: "Portfolio", text: "Show customers your best work", to: `${base}/portfolio` },
     { icon: <Clock size={20} color="var(--blue-500)" />, title: t("bdial_hours"), text: t(tradeCopy.hoursHint), to: `${base}/hours` },
     ...(isOwner ? [{ icon: <Store size={20} color="var(--orange-500)" />, title: t("pdash_edit_profile"), text: "Name, cover, contact and location", to: `${base}/edit-profile` }] : []),
   ].filter(({ to }) => {

@@ -85,4 +85,16 @@ describe("curatedImages engine", () => {
     expect(portfolio[0].url).toContain("unsplash.com");
     expect(portfolio[0].caption.toLowerCase()).toContain("resin");
   });
+
+  it("resolves PG & Hostel stay fallback imagery instead of generic photography", () => {
+    expect(resolveCategoryKey("PG & Hostels", "Boys PG", "Sai Kripa PG")).toBe("stay");
+    expect(resolveCategoryKey("Student Hostel", "Dormitory", "Sunrise Residence")).toBe("stay");
+    expect(resolveCategoryKey("Co-living & Shared", undefined, "Nest Stay")).toBe("stay");
+
+    const cover = getRelatableBusinessCover({ name: "Sai Kripa Boys PG", categoryName: "PG & Hostels" });
+    const gallery = getRelatableBusinessGallery({ name: "Sai Kripa Boys PG", categoryName: "PG & Hostels" });
+    expect(cover).toContain("unsplash.com");
+    expect(gallery.length).toBeGreaterThanOrEqual(2);
+    expect(cover).not.toBe(getRelatableBusinessCover({ name: "Unknown Misc", categoryName: "Other" }));
+  });
 });

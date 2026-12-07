@@ -67,7 +67,7 @@ export const FEATURES: FeatureDef[] = [
   { id: "catalog", icon: "grid", titleKey: "bfeat_catalog_t", pitchKey: "bfeat_catalog_p", capability: "catalog",
     bestFor: "all", action: { kind: "route", path: "/catalog" } },
   { id: "photos", icon: "image", titleKey: "bfeat_photos_t", pitchKey: "bfeat_photos_p", capability: "photos",
-    bestFor: "all", action: { kind: "route", path: "/portfolio" } },
+    bestFor: "all", action: { kind: "route", path: "/edit-profile#photos" } },
   { id: "hours", icon: "clock", titleKey: "bfeat_hours_t", pitchKey: "bfeat_hours_p", capability: "hours",
     bestFor: "all", action: { kind: "route", path: "/hours" } },
   { id: "payments", icon: "wallet", titleKey: "bfeat_payments_t", pitchKey: "bfeat_payments_p", capability: "payments",

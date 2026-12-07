@@ -4,28 +4,72 @@ import { toApiError } from "@/lib/supabasePage";
 // Supabase Storage bucket name. Create a PUBLIC bucket called "uploads"
 // in the Supabase dashboard (Storage -> New bucket -> Public).
 const BUCKET = "uploads";
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+const IMAGE_EXT_RE = /\.(jpe?g|png|webp|heic|heif|avif|bmp)$/i;
 
-function randomPath(uid: string, kind: string, contentType: string) {
-  const ext = contentType.split("/")[1]?.replace("jpeg", "jpg") ?? "jpg";
+export function isImageFile(file: File | null | undefined): file is File {
+  if (!file) return false;
+  return Boolean(file.type?.startsWith("image/") || IMAGE_EXT_RE.test(file.name || ""));
+}
+
+function inferImageMime(file: File): string {
+  if (file.type && file.type.startsWith("image/")) {
+    return file.type === "image/jpg" ? "image/jpeg" : file.type;
+  }
+  const ext = (file.name.split(".").pop() ?? "").toLowerCase();
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  if (ext === "avif") return "image/avif";
+  return "image/jpeg";
+}
+
+function randomPath(uid: string, kind: string, contentType: string, fileName?: string) {
+  const rawExt = (contentType.split("/")[1] || fileName?.split(".").pop() || "jpg")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  const ext = rawExt === "jpeg" || !rawExt ? "jpg" : rawExt;
   const rand = Math.random().toString(36).slice(2) + Date.now().toString(36);
   return `${uid}/${kind}/${rand}.${ext}`;
 }
 
-async function compressImage(file: File): Promise<File> {
-  if (!file.type.startsWith("image/") || file.size <= 200 * 1024) {
-    return file;
+async function compressImage(file: File): Promise<{ file: File; decoded: boolean }> {
+  const mime = inferImageMime(file);
+  const normalizedInput = file.type === mime ? file : new File([file], file.name || "photo.jpg", { type: mime });
+  const needsReencode =
+    normalizedInput.size > 200 * 1024 ||
+    !["image/jpeg", "image/png", "image/webp"].includes(mime);
+  if (!isImageFile(normalizedInput)) {
+    return { file: normalizedInput, decoded: true };
+  }
+  if (!needsReencode) {
+    // Materialize small files into memory right away so Android WebView URI
+    // permission revocation across activity switches cannot break later reads.
+    try {
+      const buf = await normalizedInput.arrayBuffer();
+      return {
+        file: new File([buf], normalizedInput.name || "photo.jpg", { type: mime }),
+        decoded: true,
+      };
+    } catch {
+      return { file: normalizedInput, decoded: false };
+    }
+  }
+
+  if (typeof Image === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") {
+    return { file: normalizedInput, decoded: false };
   }
 
   return new Promise((resolve) => {
     const img = new Image();
-    img.src = URL.createObjectURL(file);
+    const objUrl = URL.createObjectURL(normalizedInput);
+    img.src = objUrl;
 
     img.onload = () => {
-      URL.revokeObjectURL(img.src);
+      URL.revokeObjectURL(objUrl);
       const longestSide = Math.max(img.width, img.height);
       const scale = longestSide > 1200 ? 1200 / longestSide : 1;
-      const width = img.width * scale;
-      const height = img.height * scale;
+      const width = Math.max(1, Math.round(img.width * scale));
+      const height = Math.max(1, Math.round(img.height * scale));
 
       const canvas = document.createElement("canvas");
       canvas.width = width;
@@ -33,7 +77,7 @@ async function compressImage(file: File): Promise<File> {
 
       const ctx = canvas.getContext("2d");
       if (!ctx) {
-        resolve(file);
+        resolve({ file: normalizedInput, decoded: true });
         return;
       }
 
@@ -42,12 +86,13 @@ async function compressImage(file: File): Promise<File> {
       canvas.toBlob(
         (blob) => {
           if (!blob) {
-            resolve(file);
+            resolve({ file: normalizedInput, decoded: false });
             return;
           }
-          const lastDot = file.name.lastIndexOf(".");
-          const name = lastDot !== -1 ? file.name.slice(0, lastDot) + ".jpg" : file.name + ".jpg";
-          resolve(new File([blob], name, { type: "image/jpeg" }));
+          const rawName = normalizedInput.name || "photo.jpg";
+          const lastDot = rawName.lastIndexOf(".");
+          const name = lastDot !== -1 ? `${rawName.slice(0, lastDot)}.jpg` : `${rawName}.jpg`;
+          resolve({ file: new File([blob], name, { type: "image/jpeg" }), decoded: true });
         },
         "image/jpeg",
         0.82
@@ -55,8 +100,8 @@ async function compressImage(file: File): Promise<File> {
     };
 
     img.onerror = () => {
-      URL.revokeObjectURL(img.src);
-      resolve(file);
+      URL.revokeObjectURL(objUrl);
+      resolve({ file: normalizedInput, decoded: false });
     };
   });
 }
@@ -89,11 +134,18 @@ export const uploadService = {
     if (!uid) throw toApiError({ code: "UNAUTHENTICATED", message: "Sign in to upload files" }, 401);
 
     let f = file as File;
-    if (f.type.startsWith("image/")) {
-      f = await compressImage(f);
+    if (isImageFile(f)) {
+      const compressed = await compressImage(f);
+      f = compressed.file;
+      if (!compressed.decoded && f.size > MAX_UPLOAD_BYTES) {
+        throw toApiError({ code: "IMAGE_UNREADABLE", message: "That photo format couldn't be opened — try a JPG or PNG." }, 400);
+      }
     }
-    const contentType = f?.type ?? "image/jpeg";
-    const path = randomPath(uid, kind, contentType);
+    if (f.size > MAX_UPLOAD_BYTES) {
+      throw toApiError({ code: "FILE_TOO_LARGE", message: "That photo is over 8 MB after compression — please pick a smaller image." }, 400);
+    }
+    const contentType = inferImageMime(f);
+    const path = randomPath(uid, kind, contentType, f.name);
     const sb = getSupabase();
     // Plain insert, never upsert: every path is random, and an upsert needs SELECT/UPDATE rights on
     // storage.objects that the bucket policies (rightly) don't grant — it was refused with "new row violates
@@ -151,11 +203,15 @@ export const uploadService = {
     if (!uid) throw toApiError({ code: "UNAUTHENTICATED", message: "Sign in to upload files" }, 401);
 
     let f = file;
-    if (f.type.startsWith("image/")) {
-      f = await compressImage(f);
+    if (isImageFile(f)) {
+      const compressed = await compressImage(f);
+      f = compressed.file;
+      if (!compressed.decoded && f.size > MAX_UPLOAD_BYTES) {
+        throw toApiError({ code: "IMAGE_UNREADABLE", message: "That photo format couldn't be opened — try a JPG or PNG." }, 400);
+      }
     }
-    const contentType = f?.type ?? "image/jpeg";
-    const path = randomPath(uid, kind, contentType);
+    const contentType = f.type || (isImageFile(f) ? inferImageMime(f) : "application/pdf");
+    const path = randomPath(uid, kind, contentType, f.name);
     const sb = getSupabase();
     // Plain insert (see upload()): verification-docs grants INSERT only, so an upsert was refused (E2E-015).
     const { error } = await sb.storage.from(PRIVATE_BUCKET).upload(path, f, { contentType, upsert: false });

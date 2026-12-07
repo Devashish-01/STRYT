@@ -131,7 +131,7 @@ const BUSINESS_COLUMNS = new Set([
   "email","showPhonePublicly","showEmailPublicly","locationPublic","deliveryEnabled",
   "deliveryRadiusKm","deliveryFee","freeDeliveryAbove","minOrderAmount","deliveryPrepMin","deliveryProofAllowed",
   "defaultSlotCapacity","maxConcurrentBookings","packageKey","bookingsEnabled","packageMismatchDismissedCategory",
-  "enabledFeatures","featuresConfigured","operatingModel","fulfillmentCapabilities",
+  "enabledFeatures","featuresConfigured","operatingModel","fulfillmentCapabilities","stayProfile",
 ]);
 
 function pickColumns<T extends Record<string, unknown>>(obj: T, allowed: Set<string>) {
@@ -848,11 +848,17 @@ export const businessService = {
   // Photos
   async addPhoto(id: string, url: string) {
     const sb = getSupabase();
-    const { data: cur, error: readErr } = await sb.from("businesses").select("gallery").eq("id", id).maybeSingle();
+    const { data: cur, error: readErr } = await sb.from("businesses").select("gallery, cover_image").eq("id", id).maybeSingle();
     throwIfError(readErr);
-    const gallery = [...(((cur as { gallery?: string[] } | null)?.gallery) ?? []), url];
-    const { error } = await sb.from("businesses").update({ gallery }).eq("id", id);
+    const row = cur as { gallery?: string[]; cover_image?: string | null } | null;
+    const prev = row?.gallery ?? [];
+    const gallery = prev.includes(url) ? prev : [...prev, url];
+    const patch: Record<string, unknown> = { gallery };
+    if (!row?.cover_image) patch.cover_image = url;
+    const { data, error } = await sb.from("businesses").update(patch as TablesUpdate<"businesses">).eq("id", id).select("id");
     throwIfError(error);
+    assertRowsUpdated(data);
+    bustBusinessGetCache(id);
     return { ok: true };
   },
 
@@ -860,19 +866,28 @@ export const businessService = {
     const sb = getSupabase();
     const { data: cur, error: readErr } = await sb.from("businesses").select("gallery, cover_image").eq("id", id).maybeSingle();
     throwIfError(readErr);
-    const row = cur as { gallery?: string[]; cover_image?: string } | null;
+    const row = cur as { gallery?: string[]; cover_image?: string | null } | null;
     const gallery = (row?.gallery ?? []).filter((u: string) => u !== url);
     const patch: Record<string, unknown> = { gallery };
     if (row?.cover_image === url) patch.cover_image = gallery[0] ?? null;
-    const { error } = await sb.from("businesses").update(patch as TablesUpdate<"businesses">).eq("id", id);
+    const { data, error } = await sb.from("businesses").update(patch as TablesUpdate<"businesses">).eq("id", id).select("id");
     throwIfError(error);
+    assertRowsUpdated(data);
+    bustBusinessGetCache(id);
+    void uploadService.remove(url).catch(() => false);
     return { ok: true };
   },
 
   async setCoverPhoto(id: string, url: string) {
     const sb = getSupabase();
-    const { error } = await sb.from("businesses").update({ cover_image: url }).eq("id", id);
+    const { data: cur, error: readErr } = await sb.from("businesses").select("gallery").eq("id", id).maybeSingle();
+    throwIfError(readErr);
+    const prev = ((cur as { gallery?: string[] } | null)?.gallery) ?? [];
+    const gallery = [url, ...prev.filter((u) => u !== url)];
+    const { data, error } = await sb.from("businesses").update({ cover_image: url, gallery }).eq("id", id).select("id");
     throwIfError(error);
+    assertRowsUpdated(data);
+    bustBusinessGetCache(id);
     return { ok: true };
   },
 

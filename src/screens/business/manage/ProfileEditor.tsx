@@ -1,30 +1,36 @@
 import ListingCategoryChangeStatus from "@/components/console/ListingCategoryChangeStatus";
 import { listingCategoryReviewService } from "@/services/marketplace/listingCategoryReviewService";
 import { useI18n } from "@/lib/i18n";
-import { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useParams } from "react-router-dom";
 import { AppBar, SafeImg } from "@/components/common";
 import { Skeleton, ErrorView } from "@/components/states";
 import { catalogService, businessService, uploadService } from "@/services";
+import { isImageFile } from "@/services/core/uploadService";
 import { useQuery } from "@/hooks/useApi";
 import { useApp } from "@/store";
 import RadiusSelector from "@/components/RadiusSelector";
 import MiniMap from "@/components/MiniMap";
 import LocationPicker from "@/components/LocationPicker";
-import { Camera, MapPin, X } from "@/components/Icons";
+import { Camera, Check, ImageIcon, Loader, MapPin, Trash2 } from "@/components/Icons";
 import ManageNav from "./ManageNav";
 import { SelectableChip } from "@/components/ui/SelectableChip";
 import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { invalidateQueryCache } from "@/hooks/useApi";
 import { bustBusinessGetCache } from "@/services";
+
+const MAX_GALLERY_PHOTOS = 8;
+const MAX_RAW_GALLERY_BYTES = 20 * 1024 * 1024;
 
 
 export default function ProfileEditor() {
   const { id = "" } = useParams();
+  const location = useLocation();
   const { data: b, loading, refetch } = useQuery(() => businessService.get(id), [id], `business:${id}`);
   const { data: categories } = useQuery(() => catalogService.getCategories(), [], "categories");
   const { showToast } = useApp();
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const { data: categoryChange, refetch: refetchCategoryChange } = useQuery(
     () => listingCategoryReviewService.get("business", id), [id], `business:${id}:category-change`,
   );
@@ -39,30 +45,127 @@ export default function ProfileEditor() {
   const [broadcastRadius, setBroadcastRadius] = useState(5);
   const [saving, setSaving] = useState(false);
 
-  // Cover photo. Saved immediately on pick (not deferred to "Save changes") —
-  // it's a discrete action with its own upload round trip, and bundling it
-  // into the text-field save would mean a half-finished upload could block
-  // the whole form. Mirrors PhotosManager's upload path.
+  // Cover photo & multi-photo gallery management (#photos).
   const coverInputRef = useRef<HTMLInputElement>(null);
+  const photosSectionRef = useRef<HTMLDivElement>(null);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [busyPhotoUrl, setBusyPhotoUrl] = useState<string | null>(null);
+  const [confirmRemovePhoto, setConfirmRemovePhoto] = useState<string | null>(null);
+
+  const galleryUrls = useMemo(() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const u of [b?.coverImage, ...(b?.gallery ?? [])]) {
+      if (u && !seen.has(u)) {
+        seen.add(u);
+        list.push(u);
+      }
+    }
+    return list;
+  }, [b?.coverImage, b?.gallery]);
+
+  useEffect(() => {
+    if (!loading && b && location.hash === "#photos") {
+      photosSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [loading, b, location.hash]);
 
   async function pickCover(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    if (coverInputRef.current) coverInputRef.current.value = "";
     if (!file) return;
+    if (!isImageFile(file)) {
+      showToast(t("bon_not_an_image"));
+      return;
+    }
+    if (file.size > MAX_RAW_GALLERY_BYTES) {
+      showToast(tf("bon_photo_too_big", { size: (file.size / 1024 / 1024).toFixed(1) }));
+      return;
+    }
     setUploadingCover(true);
     try {
       const url = await uploadService.upload(file, "business-photo");
-      // Keep it in the gallery too, so the photo isn't orphaned if the owner
-      // later picks a different cover.
       await businessService.addPhoto(id, url);
       await businessService.setCoverPhoto(id, url);
+      invalidateQueryCache(`business:${id}`, () => bustBusinessGetCache(id));
       showToast("Cover photo updated");
-      refetch();
+      await refetch();
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Couldn't upload the photo. Try again.");
     } finally {
       setUploadingCover(false);
-      if (coverInputRef.current) coverInputRef.current.value = ""; // allow re-picking the same file
+    }
+  }
+
+  async function addGalleryPhotos(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0 || uploadingGallery) return;
+    const remaining = Math.max(0, MAX_GALLERY_PHOTOS - galleryUrls.length);
+    const chosen: File[] = [];
+    for (const file of Array.from(fileList)) {
+      if (chosen.length >= remaining) break;
+      if (!isImageFile(file)) {
+        showToast(t("bon_not_an_image"));
+        continue;
+      }
+      if (file.size > MAX_RAW_GALLERY_BYTES) {
+        showToast(tf("bon_photo_too_big", { size: (file.size / 1024 / 1024).toFixed(1) }));
+        continue;
+      }
+      chosen.push(file);
+    }
+    if (chosen.length === 0) return;
+
+    setUploadingGallery(true);
+    let added = 0;
+    try {
+      for (const file of chosen) {
+        const url = await uploadService.upload(file, "business-photo");
+        await businessService.addPhoto(id, url);
+        added++;
+      }
+      invalidateQueryCache(`business:${id}`, () => bustBusinessGetCache(id));
+      await refetch();
+      if (added > 0) showToast(tf("pedit_gallery_added", { count: added }));
+    } catch (err) {
+      if (added > 0) {
+        invalidateQueryCache(`business:${id}`, () => bustBusinessGetCache(id));
+        await refetch();
+      }
+      showToast(err instanceof Error ? err.message : t("bon_photo_upload_failed"));
+    } finally {
+      setUploadingGallery(false);
+    }
+  }
+
+  async function promoteCover(url: string) {
+    if (busyPhotoUrl) return;
+    setBusyPhotoUrl(url);
+    try {
+      await businessService.setCoverPhoto(id, url);
+      invalidateQueryCache(`business:${id}`, () => bustBusinessGetCache(id));
+      await refetch();
+      showToast("Cover photo updated");
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Couldn't update cover photo");
+    } finally {
+      setBusyPhotoUrl(null);
+    }
+  }
+
+  async function removeGalleryPhoto(url: string) {
+    if (busyPhotoUrl) return;
+    setBusyPhotoUrl(url);
+    try {
+      await businessService.deletePhoto(id, url);
+      invalidateQueryCache(`business:${id}`, () => bustBusinessGetCache(id));
+      await refetch();
+      setConfirmRemovePhoto(null);
+      showToast(t("pedit_gallery_removed"));
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Couldn't remove photo");
+    } finally {
+      setBusyPhotoUrl(null);
     }
   }
 
@@ -178,7 +281,20 @@ export default function ProfileEditor() {
           <Skeleton h={44} mb={0} />
           <Skeleton h={80} mb={0} />
         </div>
-        <ManageNav bizId={id} />
+        <ConfirmDialog
+        isOpen={Boolean(confirmRemovePhoto)}
+        onClose={() => !busyPhotoUrl && setConfirmRemovePhoto(null)}
+        onConfirm={() => {
+          if (confirmRemovePhoto) void removeGalleryPhoto(confirmRemovePhoto);
+        }}
+        title={t("pedit_gallery_remove_confirm_title")}
+        description={t("pedit_gallery_remove_confirm_desc")}
+        confirmLabel={t("bset_remove")}
+        cancelLabel={t("cancel")}
+        destructive
+        busy={Boolean(busyPhotoUrl)}
+      />
+      <ManageNav bizId={id} />
       </div>
     );
   }
@@ -223,6 +339,95 @@ export default function ProfileEditor() {
             <div className="bold">{name || "Business name"}</div>
             <div className="tiny muted">{parentCat?.name} • {city}</div>
           </div>
+        </div>
+
+        <div ref={photosSectionRef} id="photos" className="card col gap-12" style={{ padding: 14 }}>
+          <div className="row between center-v">
+            <div>
+              <div className="semi small">{t("pedit_gallery_title")}</div>
+              <div className="tiny muted" style={{ marginTop: 2 }}>{t("pedit_gallery_sub")}</div>
+            </div>
+            <span className="tiny semi muted">{galleryUrls.length}/{MAX_GALLERY_PHOTOS}</span>
+          </div>
+
+          {galleryUrls.length > 0 ? (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+              {galleryUrls.map((url, idx) => {
+                const isCover = url === b?.coverImage || (idx === 0 && !b?.coverImage);
+                const isBusy = busyPhotoUrl === url;
+                return (
+                  <div key={url} style={{ position: "relative", borderRadius: 12, overflow: "hidden", border: "1px solid var(--line)" }}>
+                    <SafeImg src={url} alt={isCover ? t("pedit_gallery_cover_badge") : `${t("pedit_gallery_title")} ${idx + 1}`} className="thumb" style={{ width: "100%", height: 112, objectFit: "cover", display: "block" }} />
+                    {isCover && (
+                      <span className="tiny semi" style={{ position: "absolute", top: 6, left: 6, background: "rgba(0,0,0,0.72)", color: "#fff", borderRadius: 6, padding: "2px 7px", fontSize: 10 }}>
+                        {t("pedit_gallery_cover_badge")}
+                      </span>
+                    )}
+                    <div className="row gap-6" style={{ position: "absolute", bottom: 6, right: 6, left: 6, justifyContent: "flex-end" }}>
+                      {!isCover && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={isBusy}
+                          onClick={() => void promoteCover(url)}
+                          style={{ background: "rgba(255,255,255,0.94)", color: "var(--ink-900)", padding: "4px 8px", fontSize: 11, minHeight: 30 }}
+                        >
+                          <Check size={12} /> {t("pedit_gallery_set_cover")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={t("pedit_gallery_remove_confirm_title")}
+                        disabled={isBusy}
+                        onClick={() => setConfirmRemovePhoto(url)}
+                        style={{ width: 32, height: 32, minWidth: 32, minHeight: 32, background: "rgba(255,255,255,0.94)", color: "var(--red-600)" }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="tiny muted" style={{ margin: 0 }}>{t("pedit_gallery_empty")}</p>
+          )}
+
+          {galleryUrls.length < MAX_GALLERY_PHOTOS && (
+            <div className="row gap-8">
+              <label className="btn btn-outline btn-sm grow row center gap-6" style={{ cursor: uploadingGallery ? "default" : "pointer" }}>
+                {uploadingGallery ? <Loader size={14} className="spin" /> : <ImageIcon size={15} />}
+                <span>{uploadingGallery ? t("bon_photo_uploading") : t("bon_photo_gallery_btn")}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploadingGallery}
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    void addGalleryPhotos(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <label className="btn btn-outline btn-sm grow row center gap-6" style={{ cursor: uploadingGallery ? "default" : "pointer" }}>
+                <Camera size={15} />
+                <span>{t("bon_photo_camera_btn")}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  disabled={uploadingGallery}
+                  style={{ display: "none" }}
+                  onChange={(e) => {
+                    void addGalleryPhotos(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+          )}
         </div>
 
         <div className="field">
@@ -336,6 +541,19 @@ export default function ProfileEditor() {
           {requestingLoc ? "Submitting…" : "Submit for review"}
         </button>
       </AccessibleSheet>
+      <ConfirmDialog
+        isOpen={Boolean(confirmRemovePhoto)}
+        onClose={() => !busyPhotoUrl && setConfirmRemovePhoto(null)}
+        onConfirm={() => {
+          if (confirmRemovePhoto) void removeGalleryPhoto(confirmRemovePhoto);
+        }}
+        title={t("pedit_gallery_remove_confirm_title")}
+        description={t("pedit_gallery_remove_confirm_desc")}
+        confirmLabel={t("bset_remove")}
+        cancelLabel={t("cancel")}
+        destructive
+        busy={Boolean(busyPhotoUrl)}
+      />
       <ManageNav bizId={id} />
     </div>
   );

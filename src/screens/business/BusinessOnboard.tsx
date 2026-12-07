@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppBar } from "@/components/common";
 import { catalogService, businessService, uploadService } from "@/services";
+import { isImageFile } from "@/services/core/uploadService";
 import { useQuery } from "@/hooks/useApi";
-import { Camera, Phone, Calendar, CheckCircle2, FileCheck, Store, Clock, X, Plus, Check, Mail } from "@/components/Icons";
+import { Camera, Phone, Calendar, CheckCircle2, FileCheck, Store, Clock, X, Plus, Check, Mail, ImageIcon, Loader, RefreshCw } from "@/components/Icons";
 import { useApp } from "@/store";
 import LocationPicker from "@/components/LocationPicker";
 import RadiusSelector from "@/components/RadiusSelector";
@@ -23,12 +24,18 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 /** Keys, resolved in the header so the step name reads in the viewer's language. */
 const stepKeys = ["bon_step_basics", "bon_step_features", "bon_step_location", "bon_step_photos", "bon_step_contact"];
 
-/** Cap on a single shop photo. A modern phone camera writes 8–15 MB files and
- *  the upload used to fail with no message at all, so the owner just saw a
- *  photo that never appeared. Also the only thing standing between a slow
- *  connection and a submit that appears to hang. */
-const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
-const ALLOWED_PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
+/** Raw file pick ceiling before client-side compression shrinks camera shots down to JPEG. */
+const MAX_RAW_PHOTO_BYTES = 20 * 1024 * 1024;
+const MAX_ONBOARD_PHOTOS = 4;
+
+interface DraftPhoto {
+  id: string;
+  url?: string;
+  previewUrl?: string;
+  status: "uploading" | "done" | "error";
+  errorMsg?: string;
+  file?: File;
+}
 /** Businesses per owner. Mirrors trg_enforce_business_owner_limit, which is the
  *  real boundary — this is only so the cap is met before 15 minutes of typing
  *  rather than after. */
@@ -82,7 +89,10 @@ export default function BusinessOnboard() {
   const [hoursRaw, setHoursRaw] = useState(() =>
     serializeHoursValue(expandPatternToWeekly(DEFAULT_ONBOARD_DAYS_PATTERN, DEFAULT_START_TIME, DEFAULT_ONBOARD_END_TIME, 30))
   );
-  const [photos, setPhotos] = useState<{ file: File; previewUrl: string }[]>([]);
+  const [photos, setPhotos] = useState<DraftPhoto[]>([]);
+  const uploadQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const sessionUploadedUrlsRef = useRef<Set<string>>(new Set());
+  const createdIdRef = useRef<string | null>(null);
   const [phone, setPhone] = useState("");
   // #13 — WhatsApp is how most local commerce here actually gets done, and both
   // columns already existed on the table. Defaulted to the contact number,
@@ -100,10 +110,8 @@ export default function BusinessOnboard() {
   // fills what's still untouched.
   const cityTouched = useRef(false);
   const pincodeTouched = useRef(false);
-  // #21 — every URL uploaded during this attempt, so a failed create can take
-  // its orphans with it instead of leaving them paid-for in storage forever.
-  const uploadedRef = useRef<string[]>([]);
   const [createdId, setCreatedId] = useState<string | null>(null);
+  createdIdRef.current = createdId;
 
   // #1 — a signed-out visitor could fill in all four steps and only discover
   // it at submit, as a 401 with no route back. Bounced at the door, carrying a
@@ -118,26 +126,83 @@ export default function BusinessOnboard() {
   // sixth business failed on submit, after the photos had already uploaded.
   const atBusinessCap = ownedEntitiesLoaded && ownedBusinessIds.length >= MAX_BUSINESSES_PER_OWNER;
 
-  // #6 — object URLs are leaked otherwise: each preview pins its full-size file
-  // in memory for the life of the document.
+  // Revoke any local blob previews on unmount.
   const photosRef = useRef(photos);
   photosRef.current = photos;
   useEffect(() => () => {
-    photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+    photosRef.current.forEach((photo) => {
+      if (photo.previewUrl) URL.revokeObjectURL(photo.previewUrl);
+    });
   }, []);
 
-  function addPhoto(file: File) {
-    // #6 — both of these used to be unchecked, and Supabase's rejection was
-    // swallowed, so an oversized or unsupported file simply never appeared.
-    if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
-      showToast(t("bon_not_an_image"));
-      return;
+  function runPhotoUpload(photoId: string, file: File) {
+    uploadQueueRef.current = uploadQueueRef.current.then(async () => {
+      // Skip if the user already removed this tile while earlier items were uploading.
+      if (!photosRef.current.some((p) => p.id === photoId)) return;
+      try {
+        const url = await uploadService.upload(file, "business-photo");
+        if (!photosRef.current.some((p) => p.id === photoId)) {
+          void uploadService.remove(url).catch(() => false);
+          return;
+        }
+        sessionUploadedUrlsRef.current.add(url);
+        setPhotos((prev) =>
+          prev.map((p) => {
+            if (p.id !== photoId) return p;
+            if (p.previewUrl) URL.revokeObjectURL(p.previewUrl);
+            return { id: p.id, url, status: "done" };
+          })
+        );
+      } catch (err) {
+        const msg = err instanceof Error && err.message ? err.message : t("bon_photo_upload_failed");
+        setPhotos((prev) =>
+          prev.map((p) => (p.id === photoId ? { ...p, status: "error", errorMsg: msg, file } : p))
+        );
+        showToast(msg);
+      }
+    });
+  }
+
+  function addPhotos(fileList: FileList | File[]) {
+    const incoming = Array.from(fileList);
+    if (incoming.length === 0) return;
+    const remainingSlots = Math.max(0, MAX_ONBOARD_PHOTOS - photosRef.current.length);
+    const accepted: DraftPhoto[] = [];
+    for (const file of incoming) {
+      if (accepted.length >= remainingSlots) break;
+      if (!isImageFile(file)) {
+        showToast(t("bon_not_an_image"));
+        continue;
+      }
+      if (file.size > MAX_RAW_PHOTO_BYTES) {
+        showToast(tf("bon_photo_too_big", { size: (file.size / 1024 / 1024).toFixed(1) }));
+        continue;
+      }
+      const id = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const previewUrl = URL.createObjectURL(file);
+      accepted.push({ id, previewUrl, status: "uploading", file });
     }
-    if (file.size > MAX_PHOTO_BYTES) {
-      showToast(tf("bon_photo_too_big", { size: (file.size / 1024 / 1024).toFixed(1) }));
-      return;
+    if (accepted.length === 0) return;
+    setPhotos((prev) => [...prev, ...accepted].slice(0, MAX_ONBOARD_PHOTOS));
+    accepted.forEach((item) => {
+      if (item.file) runPhotoUpload(item.id, item.file);
+    });
+  }
+
+  function retryPhoto(photo: DraftPhoto) {
+    if (!photo.file) return;
+    const file = photo.file;
+    setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, status: "uploading", errorMsg: undefined } : p)));
+    runPhotoUpload(photo.id, file);
+  }
+
+  function removePhoto(photo: DraftPhoto) {
+    if (photo.previewUrl) URL.revokeObjectURL(photo.previewUrl);
+    if (photo.url && sessionUploadedUrlsRef.current.has(photo.url) && !createdIdRef.current) {
+      sessionUploadedUrlsRef.current.delete(photo.url);
+      void uploadService.remove(photo.url).catch(() => false);
     }
-    setPhotos((prev) => [...prev, { file, previewUrl: URL.createObjectURL(file) }]);
+    setPhotos((prev) => prev.filter((x) => x.id !== photo.id));
   }
 
   const cats = (categories ?? []).sort((a, b) => a.slug === "other" ? 1 : b.slug === "other" ? -1 : 0);
@@ -152,7 +217,7 @@ export default function BusinessOnboard() {
     .map((subId) => selectedCat?.children?.find((c) => c.id === subId)?.name)
     .filter((n): n is string => !!n)
     .join(", ");
-  const bizThemeKey = getBusinessTheme(selectedCat?.name, subNamesLive);
+  const bizThemeKey = getBusinessTheme(selectedCat?.name, subNamesLive, selectedCat?.id, selectedCat?.slug);
   const bizTheme = BUSINESS_PACKAGES[bizThemeKey];
   // Phase 2 — the owner's own explicit pick, once they've opened the confirm
   // card's picker (PackageConfirmCard). Null = "still following the live
@@ -170,22 +235,31 @@ export default function BusinessOnboard() {
   ];
   const enabledFeatures = featureSelection ?? defaultFeatures;
   const wantsBookings = enabledFeatures.includes("bookings");
-  const wantsPortfolio = enabledFeatures.includes("portfolio");
 
-  // #3 — everything except the photos, which hold File objects that can't be
-  // serialised (the restore banner says so rather than returning a form that
-  // looks complete but would submit without them).
+  const uploadedPhotoUrls = photos
+    .filter((p) => p.status === "done" && Boolean(p.url))
+    .map((p) => p.url as string);
+  const hasUploadingPhotos = photos.some((p) => p.status === "uploading");
+
+  // Uploaded photo URLs are serializable strings, so they survive Android
+  // gallery/camera switches and WebView reloads cleanly inside the draft.
   const draftSnapshot = {
     step, name, cat, newCat, sub, description, broadcastRadius, address, city, pincode,
     hoursRaw, phone, whatsapp, whatsappSame, email, openDate, offer, lat, lng,
-    packageOverride, featureSelection,
+    packageOverride, featureSelection, uploadedPhotoUrls,
   };
   const { restored, acknowledge, discard: discardDraft, clear: clearDraft } = useFormDraft({
     // Namespaced per user for the same reason `ob_beat` had to be: a shared
     // phone must not hand one person's half-written listing to the next.
     key: user.id ? `biz_onboard_draft:${user.id}` : null,
     snapshot: draftSnapshot,
-    isEmpty: (v) => !v.name?.trim() && !v.cat && !v.address?.trim() && !v.description?.trim() && !v.phone?.trim(),
+    isEmpty: (v) =>
+      !v.name?.trim() &&
+      !v.cat &&
+      !v.address?.trim() &&
+      !v.description?.trim() &&
+      !v.phone?.trim() &&
+      (!Array.isArray(v.uploadedPhotoUrls) || v.uploadedPhotoUrls.length === 0),
     onRestore: (v) => {
       const legacyDraft = !Object.prototype.hasOwnProperty.call(v, "featureSelection");
       setStep(typeof v.step === "number" ? Math.min(Math.max(legacyDraft && v.step > 0 ? 1 : v.step, 0), 4) : 0);
@@ -209,6 +283,16 @@ export default function BusinessOnboard() {
       setLng(v.lng ?? null);
       setPackageOverride(v.packageOverride ?? null);
       setFeatureSelection(Array.isArray(v.featureSelection) ? v.featureSelection : null);
+      if (Array.isArray(v.uploadedPhotoUrls) && v.uploadedPhotoUrls.length > 0) {
+        const restoredPhotos: DraftPhoto[] = v.uploadedPhotoUrls
+          .filter((u): u is string => typeof u === "string" && u.length > 0)
+          .slice(0, MAX_ONBOARD_PHOTOS)
+          .map((url, idx) => {
+            sessionUploadedUrlsRef.current.add(url);
+            return { id: `restored_${idx}_${Date.now()}`, url, status: "done" };
+          });
+        setPhotos(restoredPhotos);
+      }
       // A restored city/pincode is the owner's own typing, so the reverse
       // geocode must not treat it as free to overwrite (#9).
       if (v.city) cityTouched.current = true;
@@ -245,22 +329,15 @@ export default function BusinessOnboard() {
   ][step];
 
   async function submit() {
+    if (photosRef.current.some((p) => p.status === "uploading")) {
+      showToast(t("bon_photo_wait_submit"));
+      return;
+    }
     setSubmitting(true);
     try {
-      let uploadedUrls = uploadedRef.current;
-      if (photos.length > 0 && uploadedUrls.length === 0) {
-        const uploads = await Promise.allSettled(
-          photos.map((ph) => uploadService.upload(ph.file, "business-photo"))
-        );
-        const urls = uploads.flatMap((upload) => upload.status === "fulfilled" ? [upload.value] : []);
-        uploadedRef.current = urls;
-        const failure = uploads.find((upload) => upload.status === "rejected");
-        if (failure) throw failure.reason;
-        uploadedUrls = urls;
-        // Remembered so a retry after a failed insert reuses these rather than
-        // uploading a second copy of every photo.
-        uploadedRef.current = uploadedUrls;
-      }
+      const finalPhotoUrls = photosRef.current
+        .filter((p) => p.status === "done" && Boolean(p.url))
+        .map((p) => p.url as string);
       const subNames = sub.map(id => selectedCat?.children?.find(ch => ch.id === id)?.name || id);
 
       // #15 — the proposed row's own id and name are used when the insert
@@ -310,8 +387,8 @@ export default function BusinessOnboard() {
           operatingModel: configuredOperatingModel(effectivePackageKey, enabledFeatures.includes("catalog")),
           hours: hoursValue,
           isOpenNow: openNow,
-          coverImage: uploadedUrls[0] || undefined,
-          gallery: wantsPortfolio ? uploadedUrls : undefined,
+          coverImage: finalPhotoUrls[0] || undefined,
+          gallery: finalPhotoUrls.length > 0 ? finalPhotoUrls : undefined,
           broadcastRadius,
           lat: lat!,
           lng: lng!,
@@ -322,9 +399,7 @@ export default function BusinessOnboard() {
         });
         bizId = biz?.id ?? null;
         setCreatedId(bizId);
-        // #21 — the row owns these URLs now, so they're no longer orphans to
-        // clean up if a later step fails.
-        uploadedRef.current = [];
+        sessionUploadedUrlsRef.current.clear();
       }
 
       // #22 — the submitForReview() call that used to live here was redundant
@@ -342,17 +417,8 @@ export default function BusinessOnboard() {
       clearDraft(); // the draft has become a listing; keeping it would re-offer it
       setDone(true);
     } catch (e) {
-      // #21 — an insert that never happened leaves its uploads stranded in the
-      // bucket with nothing referencing them. Best-effort cleanup: if it fails
-      // (offline, permissions) the submit error is still what the owner sees.
-      if (!createdId && uploadedRef.current.length > 0) {
-        try {
-          await Promise.all(uploadedRef.current.map((url) => uploadService.remove(url)));
-          uploadedRef.current = [];
-        } catch { /* orphan cleanup is best-effort */ }
-      }
-      // Surface the real reason (RLS, upload, network) instead of a vague toast,
-      // so a failed listing is actually diagnosable.
+      // Keep already-uploaded photos in state + draft so tapping Retry never
+      // discards the owner's uploaded photos on a transient failure.
       const msg = e instanceof Error && e.message ? e.message : "Couldn't submit. Try again.";
       showToast(msg);
     } finally {
@@ -467,6 +533,10 @@ export default function BusinessOnboard() {
           onConfirm={() => {
             setConfirmDiscardDraft(false);
             discardDraft();
+            photosRef.current.forEach((p) => { if (p.previewUrl) URL.revokeObjectURL(p.previewUrl); });
+            sessionUploadedUrlsRef.current.forEach((url) => { void uploadService.remove(url).catch(() => false); });
+            sessionUploadedUrlsRef.current.clear();
+            setPhotos([]);
             setStep(0); setName(""); setCat(null); setNewCat(""); setSub([]); setDescription("");
             setAddress(""); setCity(""); setPincode(""); setPhone(""); setWhatsapp(""); setEmail("");
             setOpenDate(""); setOffer(""); setLat(null); setLng(null);
@@ -579,6 +649,11 @@ export default function BusinessOnboard() {
         {step === 1 && (
           <>
             <PackageConfirmCard suggested={bizThemeKey} selected={effectivePackageKey} onChange={setPackageOverride} accentColor="var(--brand-600)" />
+            {isStay && (
+              <div className="card tiny muted" style={{ padding: "10px 12px", background: "var(--brand-50)", borderColor: "var(--brand-200)", color: "var(--brand-800)", lineHeight: 1.45 }}>
+                {t("bon_stay_features_note")}
+              </div>
+            )}
             <SellerFeaturePicker kind="business" value={enabledFeatures} onChange={setFeatureSelection} />
           </>
         )}
@@ -628,74 +703,105 @@ export default function BusinessOnboard() {
               <span className="tiny muted">
                 {bizTheme.onboardPhotoHint ?? "A great cover photo gets 3x more views."}
               </span>
-              <div className="row gap-8 wrap" style={{ marginTop: 8 }}>
-                {photos.map((ph, idx) => (
-                  <div key={ph.previewUrl} style={{ position: "relative", width: 96, height: 96 }}>
-                    <img src={ph.previewUrl} alt={idx === 0 ? "Cover photo" : `Shop photo ${idx + 1}`} className="thumb" style={{ width: 96, height: 96, borderRadius: 12, objectFit: "cover" }} />
-                    {/* #5 — the cover was silently `uploadedUrls[0]`, with
-                        nothing saying so and no way to change it. The badge
-                        states the consequence; the button on every other photo
-                        is how you act on it. Promoting to the front rather than
-                        swapping keeps the rest of the gallery in the order the
-                        owner added it. */}
-                    {idx === 0 && photos.length > 1 && (
-                      <span className="tiny semi" style={{ position: "absolute", bottom: 4, left: 4, background: "rgba(0,0,0,0.6)", color: "#fff", borderRadius: 6, padding: "1px 6px", fontSize: 9.5 }}>COVER</span>
-                    )}
-                    {idx > 0 && (
+              {hasUploadingPhotos && (
+                <div className="row gap-6 center-v tiny semi" style={{ marginTop: 6, color: "var(--brand-700)" }}>
+                  <Loader size={14} className="spin" /> {t("bon_photo_uploading")}
+                </div>
+              )}
+              <div className="row gap-8 wrap" style={{ marginTop: 10 }}>
+                {photos.map((ph, idx) => {
+                  const thumbSrc = ph.previewUrl || ph.url || "";
+                  return (
+                    <div key={ph.id} style={{ position: "relative", width: 96, height: 96 }}>
+                      <img src={thumbSrc} alt={idx === 0 ? "Cover photo" : `Shop photo ${idx + 1}`} className="thumb" style={{ width: 96, height: 96, borderRadius: 12, objectFit: "cover", opacity: ph.status === "uploading" ? 0.65 : 1 }} />
+                      {ph.status === "uploading" && (
+                        <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 12, background: "rgba(0,0,0,0.35)", color: "#fff" }}>
+                          <Loader size={20} className="spin" />
+                        </div>
+                      )}
+                      {ph.status === "error" && (
+                        <button
+                          type="button"
+                          onClick={() => retryPhoto(ph)}
+                          style={{
+                            position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+                            gap: 4, borderRadius: 12, background: "rgba(180,35,24,0.82)", color: "#fff", border: "none", cursor: "pointer", padding: 4,
+                          }}
+                        >
+                          <RefreshCw size={16} />
+                          <span className="tiny semi">{t("bon_photo_retry")}</span>
+                        </button>
+                      )}
+                      {ph.status === "done" && idx === 0 && photos.length > 1 && (
+                        <span className="tiny semi" style={{ position: "absolute", bottom: 4, left: 4, background: "rgba(0,0,0,0.68)", color: "#fff", borderRadius: 6, padding: "1px 6px", fontSize: 9.5 }}>{t("pedit_gallery_cover_badge")}</span>
+                      )}
+                      {ph.status === "done" && idx > 0 && (
+                        <button
+                          type="button"
+                          className="tiny semi"
+                          aria-label={`Make photo ${idx + 1} the cover`}
+                          onClick={() => setPhotos((prev) => {
+                            const next = [...prev];
+                            const [moved] = next.splice(idx, 1);
+                            return [moved, ...next];
+                          })}
+                          style={{
+                            position: "absolute", bottom: 4, left: 4, background: "rgba(0,0,0,0.68)", color: "#fff",
+                            border: "none", borderRadius: 6, padding: "2px 7px", fontSize: 9.5, cursor: "pointer",
+                            display: "flex", alignItems: "center", gap: 3,
+                          }}
+                        >
+                          <Check size={9} /> {t("pedit_gallery_cover_badge")}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="tiny semi"
-                        aria-label={`Make photo ${idx + 1} the cover`}
-                        onClick={() => setPhotos((prev) => {
-                          const next = [...prev];
-                          const [moved] = next.splice(idx, 1);
-                          return [moved, ...next];
-                        })}
+                        aria-label={`Remove photo ${idx + 1}`}
+                        onClick={() => removePhoto(ph)}
                         style={{
-                          position: "absolute", bottom: 4, left: 4, background: "rgba(0,0,0,0.6)", color: "#fff",
-                          border: "none", borderRadius: 6, padding: "2px 7px", fontSize: 9.5, cursor: "pointer",
-                          display: "flex", alignItems: "center", gap: 3,
+                          position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: "50%",
+                          background: "var(--ink-900)", color: "#fff", border: "2px solid var(--surface)",
+                          display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0,
                         }}
                       >
-                        <Check size={9} /> COVER
+                        <X size={12} />
                       </button>
-                    )}
-                    {/* #4 — there was no way to take a photo back out; the only
-                        remedy for a wrong pick was reloading the whole form and
-                        losing every other answer with it. */}
-                    <button
-                      type="button"
-                      aria-label={`Remove photo ${idx + 1}`}
-                      onClick={() => {
-                        URL.revokeObjectURL(ph.previewUrl);
-                        setPhotos((prev) => prev.filter((x) => x.previewUrl !== ph.previewUrl));
-                      }}
-                      style={{
-                        position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: "50%",
-                        background: "var(--ink-900)", color: "#fff", border: "2px solid var(--surface)",
-                        display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", padding: 0,
-                      }}
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ))}
-                {photos.length < 4 && (
-                  <label className="col center" style={{ width: 96, height: 96, borderRadius: 12, border: "2px dashed var(--ink-300)", color: "var(--ink-500)", gap: 4, cursor: "pointer" }}>
-                    <Camera size={22} /><span className="tiny">{t("bon_add")}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              {photos.length < MAX_ONBOARD_PHOTOS && (
+                <div className="row gap-8" style={{ marginTop: 10 }}>
+                  <label className="btn btn-outline btn-sm grow row center gap-6" style={{ cursor: "pointer" }}>
+                    <ImageIcon size={16} />
+                    <span>{t("bon_photo_gallery_btn")}</span>
                     <input
                       type="file"
                       accept="image/*"
+                      multiple
                       style={{ display: "none" }}
                       onChange={(e) => {
-                        const file = e.target.files?.[0];
+                        if (e.target.files) addPhotos(e.target.files);
                         e.target.value = "";
-                        if (file) addPhoto(file);
                       }}
                     />
                   </label>
-                )}
-              </div>
+                  <label className="btn btn-outline btn-sm grow row center gap-6" style={{ cursor: "pointer" }}>
+                    <Camera size={16} />
+                    <span>{t("bon_photo_camera_btn")}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      style={{ display: "none" }}
+                      onChange={(e) => {
+                        if (e.target.files) addPhotos(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+              )}
             </div>
             <div className="field">
               <label htmlFor="businessonboard-opening-offer-optional">{t("bon_opening_offer")}</label>
@@ -820,10 +926,10 @@ export default function BusinessOnboard() {
         )}
         <button
           className="btn btn-primary btn-block"
-          disabled={!canNext || submitting}
+          disabled={!canNext || submitting || (step === 3 && hasUploadingPhotos)}
           onClick={() => (step < 4 ? setStep(step + 1) : submit())}
         >
-          {step < 4 ? "Continue" : submitting ? "Submitting…" : createdId ? "Retry" : "Submit for review"}
+          {step < 4 ? (step === 3 && hasUploadingPhotos ? t("bon_photo_uploading") : "Continue") : submitting ? "Submitting…" : createdId ? "Retry" : "Submit for review"}
         </button>
       </div>
     </div>

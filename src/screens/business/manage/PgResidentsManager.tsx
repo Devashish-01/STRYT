@@ -17,6 +17,7 @@ import { ErrorView, Skeleton } from "@/components/states";
 import { PaymentStatusCard } from "@/components/PaymentStatusCard";
 import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
 import ManageNav from "./ManageNav";
+import PgSetupPanel from "@/components/business/PgSetupPanel";
 import { useBusinessConsoleData } from "@/features/business-home/businessConsoleData";
 import { invalidateQueryCacheByPrefix, useQuery, useQueryWithRealtime } from "@/hooks/useApi";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
@@ -30,11 +31,11 @@ import { inr } from "@/lib/format";
 import { haptics } from "@/lib/haptics";
 import type { PgRentDue, PgResident, PgResidentStatus, PgTicket } from "@/types";
 
-type TabKey = "residents" | "rent" | "issues";
+type TabKey = "residents" | "rent" | "issues" | "setup";
 type ResidentFilter = "ALL" | PgResidentStatus;
 
 function parseTab(raw: string | null): TabKey {
-  if (raw === "rent" || raw === "issues") return raw;
+  if (raw === "rent" || raw === "issues" || raw === "setup") return raw;
   return "residents";
 }
 
@@ -57,7 +58,7 @@ export default function PgResidentsManager() {
   const { showToast } = useApp();
   const { t, tf } = useI18n();
   const messageUser = useMessageUser();
-  const { shop: { data: business } } = useBusinessConsoleData();
+  const { shop: { data: business, refetch: refetchBusiness } } = useBusinessConsoleData();
 
   const [tab, setTab] = useState<TabKey>(() => parseTab(params.get("tab")));
   useEffect(() => {
@@ -192,6 +193,13 @@ export default function PgResidentsManager() {
   }, [residents, resFilter, query]);
 
   const roomTiers = business?.catalog ?? [];
+  const tierOccupiedCount = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const r of activeResidents) {
+      if (r.catalogItemId) counts.set(r.catalogItemId, (counts.get(r.catalogItemId) ?? 0) + 1);
+    }
+    return counts;
+  }, [activeResidents]);
 
   function openAddResident() {
     setEditing(null);
@@ -200,8 +208,12 @@ export default function PgResidentsManager() {
     setRoomLabel("");
     setBedLabel("");
     setMonthlyRent("");
-    setDepositAmount("");
-    setDueDay("5");
+    setDepositAmount(
+      business?.stayProfile?.defaultDepositAmount != null
+        ? String(business.stayProfile.defaultDepositAmount)
+        : "",
+    );
+    setDueDay(String(business?.stayProfile?.defaultDueDay ?? 5));
     setCatalogItemId("");
     setInviteAlias("");
     setNotes("");
@@ -428,7 +440,7 @@ export default function PgResidentsManager() {
           <div className="tiny muted">{t("pg_ledger_note")}</div>
 
           {/* Section Switcher */}
-          <div className="seg" role="tablist" aria-label={t("pg_title")}>
+          <div className="seg" role="tablist" aria-label={t("pg_title")} style={{ flexWrap: "wrap" }}>
             <button
               type="button"
               role="tab"
@@ -456,6 +468,15 @@ export default function PgResidentsManager() {
             >
               {t("pg_tab_issues")}{openTicketsCount > 0 ? ` (${openTicketsCount})` : ""}
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "setup"}
+              className={tab === "setup" ? "active" : ""}
+              onClick={() => selectTab("setup")}
+            >
+              {t("pg_tab_setup")}
+            </button>
           </div>
 
           {error && (
@@ -469,13 +490,36 @@ export default function PgResidentsManager() {
             />
           )}
 
-          {loading ? (
+          {loading && tab !== "setup" ? (
             <div className="col gap-10">
               <Skeleton h={88} r={16} mb={0} />
               <Skeleton h={88} r={16} mb={0} />
             </div>
+          ) : tab === "setup" && business ? (
+            <PgSetupPanel
+              business={business}
+              roomTiersCount={roomTiers.length}
+              photosCount={business.gallery?.length ?? (business.coverImage ? 1 : 0)}
+              onSaved={() => void refetchBusiness()}
+              onManagePhotos={() => nav(`/business/${id}/manage/edit-profile#photos`)}
+              onManageRooms={() => nav(`/business/${id}/manage/catalog`)}
+            />
           ) : tab === "residents" ? (
             <div className="col gap-12">
+              {business && !business.stayProfile?.pgType && (
+                <button
+                  type="button"
+                  className="card row between center-v gap-10"
+                  style={{ padding: 12, textAlign: "left", borderColor: "var(--brand-200)", background: "var(--brand-50)" }}
+                  onClick={() => selectTab("setup")}
+                >
+                  <div className="col" style={{ gap: 2 }}>
+                    <span className="semi small" style={{ color: "var(--brand-700)" }}>{t("pg_setup_title")}</span>
+                    <span className="tiny muted">{t("pg_setup_sub")}</span>
+                  </div>
+                  <span className="badge badge-brand">{t("pg_tab_setup")}</span>
+                </button>
+              )}
               <div style={{ position: "relative" }}>
                 <Search size={15} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--ink-400)" }} />
                 <input
@@ -953,15 +997,21 @@ export default function PgResidentsManager() {
                     const nextId = e.target.value;
                     setCatalogItemId(nextId);
                     const picked = roomTiers.find((item) => item.id === nextId);
-                    if (picked && !monthlyRent) setMonthlyRent(String(picked.price));
+                    if (picked && (!editing || !monthlyRent)) setMonthlyRent(String(picked.price));
                   }}
                 >
                   <option value="">{t("pg_field_room_tier_none")}</option>
-                  {roomTiers.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} ({inr(item.price)})
-                    </option>
-                  ))}
+                  {roomTiers.map((item) => {
+                    const occ = tierOccupiedCount.get(item.id) ?? 0;
+                    const free = item.inventoryType === "FINITE" && item.quantity != null
+                      ? Math.max(0, item.quantity - occ)
+                      : null;
+                    return (
+                      <option key={item.id} value={item.id}>
+                        {item.name} ({inr(item.price)}){free != null ? ` · ${tf("pg_tier_beds_left", { left: free })}` : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             )}

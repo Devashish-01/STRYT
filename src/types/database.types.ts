@@ -1419,6 +1419,7 @@ export type Database = {
           slug: string | null
           special_hours: Json | null
           status: Database["public"]["Enums"]["entity_status"] | null
+          stay_profile: Json | null
           sub_category: string | null
           tags: string[] | null
           upi_id: string | null
@@ -1509,6 +1510,7 @@ export type Database = {
           slug?: string | null
           special_hours?: Json | null
           status?: Database["public"]["Enums"]["entity_status"] | null
+          stay_profile?: Json | null
           sub_category?: string | null
           tags?: string[] | null
           upi_id?: string | null
@@ -1598,6 +1600,7 @@ export type Database = {
           slug?: string | null
           special_hours?: Json | null
           status?: Database["public"]["Enums"]["entity_status"] | null
+          stay_profile?: Json | null
           sub_category?: string | null
           tags?: string[] | null
           upi_id?: string | null
@@ -7483,6 +7486,7 @@ export type Database = {
           slug: string | null
           special_hours: Json | null
           status: Database["public"]["Enums"]["entity_status"] | null
+          stay_profile: Json | null
           sub_category: string | null
           tags: string[] | null
           upi_id: string | null
@@ -9533,6 +9537,7 @@ export type Database = {
           slug: string | null
           special_hours: Json | null
           status: Database["public"]["Enums"]["entity_status"] | null
+          stay_profile: Json | null
           sub_category: string | null
           tags: string[] | null
           upi_id: string | null

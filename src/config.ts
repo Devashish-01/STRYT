@@ -15,6 +15,7 @@ export const config = {
     (import.meta as any).env?.VITE_SUPABASE_PUBLISHABLE_KEY ??
     (import.meta as any).env?.VITE_SUPABASE_ANON_KEY ??
     "",
+  supabaseImageTransform: String((import.meta as any).env?.VITE_SUPABASE_IMAGE_TRANSFORM ?? "").toLowerCase() === "true",
   defaultLocation: {
     lat: Number((import.meta as any).env?.VITE_DEFAULT_LAT ?? 18.536),
     lng: Number((import.meta as any).env?.VITE_DEFAULT_LNG ?? 73.893),

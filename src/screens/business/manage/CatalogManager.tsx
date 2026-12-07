@@ -9,7 +9,8 @@ import { serviceFor, type Kind } from "./catalogKind";
 
 // Re-exported so the catalog screens keep one import for the kind they run as.
 export type { Kind };
-import { useQueryWithRealtime, invalidateQueryCache } from "@/hooks/useApi";
+import { useQuery, useQueryWithRealtime, invalidateQueryCache } from "@/hooks/useApi";
+import { pgService } from "@/services/marketplace/pgService";
 import { ListSkeleton, ErrorView } from "@/components/states";
 import { useApp } from "@/store";
 import type { CatalogItem } from "@/types";
@@ -59,6 +60,12 @@ export function CatalogManager({ kind }: { kind: Kind }) {
     kind === "business" ? `business:${id}` : `provider:${id}`,
   );
 
+  const isStay = kind === "business" && entity ? resolvePackage(entity) === "stay" : false;
+  const { data: pgResidents = [] } = useQuery(
+    () => (isStay ? pgService.listResidents(id) : Promise.resolve([])),
+    [id, isStay],
+  );
+
   const [editing, setEditing] = useState<CatalogItem | null>(null);
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<CatalogItem | null>(null);
@@ -79,8 +86,17 @@ export function CatalogManager({ kind }: { kind: Kind }) {
   if (!entity) return null;
   const catalog: CatalogItem[] = entity.catalog ?? [];
   const inventoryOn = hasSellerFeature(entity, "inventory");
+  const trackCapacity = inventoryOn || isStay;
   const bizTheme = BUSINESS_PACKAGES[resolvePackage(entity)];
   const tradeCopy = resolveTradeCopy(entity);
+  const occupiedByTier = new Map<string, number>();
+  if (isStay) {
+    for (const r of pgResidents) {
+      if ((r.status === "ACTIVE" || r.status === "NOTICE") && r.catalogItemId) {
+        occupiedByTier.set(r.catalogItemId, (occupiedByTier.get(r.catalogItemId) ?? 0) + 1);
+      }
+    }
+  }
   const countSubtitle =
     catalog.length === 0
       ? t(tradeCopy.itemCountZero)
@@ -163,14 +179,31 @@ export function CatalogManager({ kind }: { kind: Kind }) {
                 <span className="bold small">{inr(item.salePrice ?? item.price)}</span>
                 {item.salePrice && <span className="tiny muted" style={{ textDecoration: "line-through" }}>{inr(item.price)}</span>}
               </div>
-              {inventoryOn && (item.inventoryType === "FINITE" ? (
-                <button
-                  className="tiny semi"
-                  style={{ color: (item.quantity ?? 0) > 0 ? "var(--green-500)" : "var(--red-600)", marginTop: 4 }}
-                  onClick={() => setEditing(item)}
-                >
-                  {(item.quantity ?? 0) > 0 ? `● ${item.quantity} in stock` : "○ Sold out — tap to restock"}
-                </button>
+              {trackCapacity && (item.inventoryType === "FINITE" ? (
+                isStay ? (
+                  (() => {
+                    const total = item.quantity ?? 0;
+                    const occ = occupiedByTier.get(item.id) ?? 0;
+                    const free = Math.max(0, total - occ);
+                    return (
+                      <button
+                        className="tiny semi"
+                        style={{ color: free > 0 ? "var(--green-500)" : "var(--red-600)", marginTop: 4 }}
+                        onClick={() => setEditing(item)}
+                      >
+                        ● {tf("pg_tier_beds_occupied", { occupied: occ })} · {tf("pg_tier_beds_left", { left: free })}
+                      </button>
+                    );
+                  })()
+                ) : (
+                  <button
+                    className="tiny semi"
+                    style={{ color: (item.quantity ?? 0) > 0 ? "var(--green-500)" : "var(--red-600)", marginTop: 4 }}
+                    onClick={() => setEditing(item)}
+                  >
+                    {(item.quantity ?? 0) > 0 ? `● ${item.quantity} in stock` : "○ Sold out — tap to restock"}
+                  </button>
+                )
               ) : (
                 <button
                   className="tiny semi"
@@ -191,7 +224,7 @@ export function CatalogManager({ kind }: { kind: Kind }) {
 
       {(creating || editing) && (
         <ItemEditor
-          inventoryOn={inventoryOn}
+          inventoryOn={trackCapacity}
           kind={kind}
           targetId={id}
           item={editing}
@@ -280,9 +313,10 @@ export function ItemEditor({
   // New items default isFood from the package's foodToggleMode ("auto-food"
   // packages like dining/takeaway -> true, everything else -> false); an
   // existing item's own saved value always wins.
+  const isStay = bizTheme.key === "stay";
   const [isFood, setIsFood] = useState(item?.isFood ?? bizTheme.foodToggleMode === "auto-food");
   const [isVeg, setIsVeg] = useState(item?.isVeg ?? true);
-  const [invType, setInvType] = useState<"INFINITE" | "FINITE">(item?.inventoryType ?? "INFINITE");
+  const [invType, setInvType] = useState<"INFINITE" | "FINITE">(item?.inventoryType ?? (isStay ? "FINITE" : "INFINITE"));
   const [qty, setQty] = useState(item?.quantity != null ? String(item.quantity) : "");
   // Slot capacity: how many bookings this service can take at the SAME time.
   // Blank = inherit the business default. Distinct from `quantity`, which is
@@ -441,8 +475,15 @@ export function ItemEditor({
 
         {inventoryOn && invType === "FINITE" && (
           <div className="field">
-            <label htmlFor="catalogmanager-quantity-in-stock">{t("cat_quantity")}</label>
-            <input id="catalogmanager-quantity-in-stock" className="input" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ""))} placeholder={t("cat_qty_placeholder")} />
+            <label htmlFor="catalogmanager-quantity-in-stock">{isStay ? t("cat_stay_qty_label") : t("cat_quantity")}</label>
+            <input
+              id="catalogmanager-quantity-in-stock"
+              className="input"
+              inputMode="numeric"
+              value={qty}
+              onChange={(e) => setQty(e.target.value.replace(/\D/g, ""))}
+              placeholder={isStay ? t("cat_stay_qty_ph") : t("cat_qty_placeholder")}
+            />
           </div>
         )}
 

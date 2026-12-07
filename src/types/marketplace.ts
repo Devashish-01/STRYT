@@ -144,6 +144,22 @@ export interface Business {
    *  Distinct from `isOpenNow`, which is a TEMPORARY pause, not a structural
    *  "this business type doesn't take bookings" — never conflate the two. */
   bookingsEnabled?: boolean | null;
+  stayProfile?: StayProfile | null;
+}
+
+export type StayGenderType = "boys" | "girls" | "coed" | "family_hostel";
+export type StayAudienceType = "students" | "professionals" | "both";
+export type StayMealPlan = "none" | "breakfast_dinner" | "all_meals" | "optional";
+
+export interface StayProfile {
+  pgType?: StayGenderType | null;
+  audience?: StayAudienceType | null;
+  mealPlan?: StayMealPlan | null;
+  amenities?: string[] | null;
+  defaultDueDay?: number | null;
+  defaultDepositAmount?: number | null;
+  noticePeriodDays?: number | null;
+  houseRules?: string | null;
 }
 
 export type PlaceCategory = "MOUNTAIN" | "TREK" | "SPORTS_VENUE" | "TOURIST_SPOT" | "OTHER";

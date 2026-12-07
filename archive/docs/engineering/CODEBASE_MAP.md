@@ -99,8 +99,8 @@ scope **`catalog`**: `store` `BusinessStoreHub` · `catalog` `CatalogManager` ·
 scope **`appointments`**: `appointments` `BusinessAppointments` · `deliveries` `BusinessDeliveries` (live
 agent tracking) · `RequireBusinessDeliveryMember`: `my-deliveries` `TeamMyDeliveries` · scope **`leads`**:
 `qna` `QnaManager` · `inbox` `LeadsInbox` · `requests` `BusinessRequests` · scope **`residents`**
-(`RequireScope("residents")` + `SellerFeatureGuard`): `residents` `PgResidentsManager` · **owner-only**
-(`RequireOwner`): `profile` `BusinessProfileHub` · `edit-profile` `ProfileEditor` · `broadcast`
+(`RequireScope("residents")` + `SellerFeatureGuard`): `residents` `PgResidentsManager` (including `tab=setup` `PgSetupPanel`) · **owner-only**
+(`RequireOwner`): `profile` `BusinessProfileHub` · `edit-profile` `ProfileEditor` (`#photos` gallery manager) · `broadcast`
 `BroadcastRadius` · `reviews` `ReviewsManager` · `payments` `BusinessPayments` · `bulk-deals`
 `BulkDealsManager` · `verify` `VerificationCenter` · `settings` `BusinessSettings` · `community`
 `BusinessCommunity` (= `screens/ProfileCommunity.tsx`) · `features` `BusinessFeatures` ("Add features": a catalogue of what
@@ -209,7 +209,7 @@ subfolder path instead (`@/services/core/appealService`, `@/services/marketplace
 |---|---|---|---|
 | `authService` | Phone/OTP + OAuth, ensure `users` row, logout | login/verify/logout | `users`, auth |
 | `userService` | Current user profile + owned entities | `me()`, `owned()`, `update()` | `users`, `businesses`, `providers` |
-| `uploadService` | File upload to Supabase Storage | `upload(file, folder)` | Storage buckets |
+| `uploadService` | File upload to Supabase Storage + client image normalization | `upload(file, folder)`, `isImageFile(file)`, `publicUrl`, `publicPath`, `remove` | Storage buckets |
 | `adminService` | Admin panel data | moderation/queries | many |
 | `appealService` | Suspended/banned account appeals (not in the barrel — import directly) | `submit`, `mine`, `pending`, `resolve` | appeal tables |
 | `proService` | Pro plans + lead packs (`PRO_PLANS`, `LEAD_PACKS`) | plans, purchase | pro/billing |
@@ -224,7 +224,7 @@ subfolder path instead (`@/services/core/appealService`, `@/services/marketplace
 |---|---|---|---|
 | `catalogService` | Category taxonomy | `getCategories(kind?)` | `categories` |
 | `discoveryService` | Search/feed of businesses+providers | feed/search | `businesses`, `providers` |
-| `businessService` | **Business CRUD + storefront** (catalog, photos, queue, loyalty, Q&A, analytics, boosts, availability, reviews) | see §7 | `businesses`, `catalog_items`, `queue_*`, `ratings`, `leads` |
+| `businessService` | **Business CRUD + storefront** (catalog, photos, `stayProfile`, queue, loyalty, Q&A, analytics, boosts, availability, reviews) | see §7 | `businesses`, `catalog_items`, `queue_*`, `ratings`, `leads` |
 | `providerService` | **Provider CRUD + service funnel** (packages, portfolio, availability, leads, analytics, reviews) | see §7 | `providers`, `provider_packages`, `portfolio_items`, `ratings`, `leads` |
 | `customPaymentService` | UPI-deeplink custom payment flow (STRYT has no payment-gateway integration — this is the real service; the old `paymentService` stub named in earlier docs no longer exists) | create/track payment intent | payment tables |
 | `placesService` | User-submitted places (request/approve a new place listing) | `request`, `createAsAdmin`, `get`, `update` | `places` |
@@ -350,7 +350,8 @@ holds the files.
 
 | Component | Use |
 |---|---|
-| `common.tsx` | Primitives: `AppBar`, `EmptyState`, `SafeImg`, `Rating`, `StarRow`, `VegDot`, `inr()` |
+| `common.tsx` | Primitives: `AppBar`, `EmptyState`, `SafeImg` (direct public URLs unless `VITE_SUPABASE_IMAGE_TRANSFORM="true"`), `Rating`, `StarRow`, `VegDot`, `inr()` |
+| `business/PgSetupPanel.tsx` | PG occupancy type, target audience, meals/mess, amenities, due day, notice period, typical deposit, rules, UPI/QR & quick photo/room links |
 | `states.tsx` | `Skeleton`, `ListSkeleton`, `ErrorView` |
 | `AppointmentSheet.tsx` | Booking bottom-sheet (§8) |
 | `ReviewSheet.tsx` | Write-a-review sheet |

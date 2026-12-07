@@ -907,6 +907,14 @@ export const CATEGORY_FALLBACK_IMAGES: Record<string, { cover: string; gallery: 
     ],
     catalogItem: "https://images.unsplash.com/photo-1558403194-611308249627?auto=format&fit=crop&w=600&q=75",
   },
+  stay: {
+    cover: "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=1200&q=80",
+    gallery: [
+      "https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=800&q=75",
+      "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?auto=format&fit=crop&w=800&q=75",
+    ],
+    catalogItem: "https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=600&q=75",
+  },
   generic: {
     cover: "https://images.unsplash.com/photo-1528698827591-e19ccd7bc23d?auto=format&fit=crop&w=1200&q=80",
     gallery: [
@@ -929,6 +937,14 @@ export function isBadImage(url?: string | null): boolean {
 
 export function resolveCategoryKey(categoryName?: string, subCategory?: string, name?: string): string {
   const combined = `${categoryName ?? ""} ${subCategory ?? ""} ${name ?? ""}`.toLowerCase();
+  if (
+    /\bp\.?g\.?\b/.test(combined) ||
+    combined.includes("hostel") ||
+    combined.includes("coliving") ||
+    combined.includes("co-living") ||
+    combined.includes("paying guest") ||
+    combined.includes("dormitory")
+  ) return "stay";
   if (combined.includes("fish") || combined.includes("seafood") || combined.includes("katta")) return "restaurant";
   if (combined.includes("biryani") || combined.includes("kitchen") || combined.includes("restaurant") || combined.includes("dining") || combined.includes("food")) return "restaurant";
   if (combined.includes("cafe") || combined.includes("coffee") || combined.includes("bakery")) return "cafe";
@@ -1052,6 +1068,7 @@ export function enrichCatalogItems(businessId: string, items: CatalogItem[], bNa
       { match: ["resin", "craft", "clock", "coaster"], url: "https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?auto=format&fit=crop&w=600&q=75" },
       { match: ["guitar", "music", "song", "recording"], url: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=600&q=75" },
       { match: ["art", "painting", "portrait", "canvas"], url: "https://images.unsplash.com/photo-1579783928121-e90ea89ab583?auto=format&fit=crop&w=600&q=75" },
+      { match: ["room", "sharing", "bed", "bunk", "hostel", "pg"], url: CATEGORY_FALLBACK_IMAGES.stay.catalogItem },
     ];
 
     for (const entry of KEYWORD_MAP) {

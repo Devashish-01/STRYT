@@ -25,4 +25,11 @@ describe("SafeImg avatar variant", () => {
   it("leaves a photo alone — only avatars are rounded", () => {
     expect(render({ src: "https://x.test/a.png" })).not.toContain("avatar");
   });
+
+  it("loads Supabase public objects directly without rewriting to render/image unless enabled", () => {
+    const url = "https://abc.supabase.co/storage/v1/object/public/uploads/u1/business-photo/a.jpg";
+    const html = render({ src: url });
+    expect(html).toContain(url);
+    expect(html).not.toContain("/storage/v1/render/image/public/");
+  });
 });

@@ -47,10 +47,10 @@ export function buildBusinessCapabilities(i: CapabilityInputs): Partial<Record<C
       },
     } : {}),
     ...(tools.hours ? { hours: { done: !isDefaultHours, onClick: () => nav(`${base}/hours`) } } : {}),
-    ...(tools.owner && tools.portfolio ? {
+    ...(tools.owner && (tools.portfolio || i.pkg.photoManagerTarget === "gallery") ? {
       photos: {
         done: (business?.gallery?.length ?? 0) > 0,
-        onClick: () => nav(`${base}/edit-profile`),
+        onClick: () => nav(`${base}/edit-profile#photos`),
       },
     } : {}),
     ...(tools.owner ? { verify: { done: !!business?.verificationStatus, onClick: () => nav(`${base}/verify`) } } : {}),

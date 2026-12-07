@@ -414,6 +414,7 @@ Powers merchant storefronts, operating models (retail, food, salon, service shop
 | `slug` | `string` | Yes | Field storing `slug` |
 | `special_hours` | `Json` | Yes | Field storing `special hours` |
 | `status` | `Database["public"]["Enums"]["entity_status"]` | Yes | Field storing `status` |
+| `stay_profile` | `Json` | Yes | JSONB object (`pg_type`, `audience`, `meal_plan`, `amenities`, `default_due_day`, `default_deposit_amount`, `notice_period_days`, `house_rules`) added in `20261207010000_pg_setup_profile_and_trigger_fixes.sql` |
 | `sub_category` | `string` | Yes | Field storing `sub category` |
 | `tags` | `string[]` | Yes | Field storing `tags` |
 | `upi_id` | `string` | Yes | Entity relation ID references `upis` |
@@ -2612,6 +2613,6 @@ Every public table in STRYT enforces Row Level Security (`ALTER TABLE ... ENABLE
 - **Temporal & Status Compound Indexes**: Frequently filtered queries utilize composite indexes, e.g., `appointments(customer_user_id, status, scheduled_for DESC)` and `order_events(appointment_id, created_at)`.
 - **Partial Indexes**: Highly selective indexes filter active items only, such as `messages(entity_id) WHERE entity_id IS NOT NULL` and `conversations(team_entity_id) WHERE team_entity_id IS NOT NULL`.
 
-*Recent schema updates (through Dec 2026 / `311` migrations): `enabled_features` on `businesses` & `providers`, `follow_requests`, `listing_category_change_requests`, `delivery_location_history`, `story_mutes`, `package_switch_audit`, lead identity protection (`20261205000100`), rating reply notification access (`20261205000200`), verticalized PG/Hostel management (`20261206010000_pg_stay_and_residents.sql`: `stay` package, `'residents'` feature/scope, `pg_residents`, `pg_rent_dues`, `pg_tickets`), and explicit clickwrap / `LEGAL_VERSION = '2026-12-06.1'` sync (`20261206020000_clickwrap_and_legal_version_sync.sql`, retiring `record_login_acceptance`).*  
+*Recent schema updates (through Dec 2026 / `312` migrations): `enabled_features` on `businesses` & `providers`, `follow_requests`, `listing_category_change_requests`, `delivery_location_history`, `story_mutes`, `package_switch_audit`, lead identity protection (`20261205000100`), rating reply notification access (`20261205000200`), verticalized PG/Hostel management (`20261206010000_pg_stay_and_residents.sql`: `stay` package, `'residents'` feature/scope, `pg_residents`, `pg_rent_dues`, `pg_tickets`), explicit clickwrap / `LEGAL_VERSION = '2026-12-06.1'` sync (`20261206020000_clickwrap_and_legal_version_sync.sql`, retiring `record_login_acceptance`), and `20261207010000_pg_setup_profile_and_trigger_fixes.sql` (`businesses.stay_profile` JSONB + fixed `notify_admins_business_pending()`).*  
 *Document generated from live database types (`src/types/database.types.ts`) and migrations (`supabase/migrations/`).*  
 *Platform: STRYT Hyperlocal Architecture | Supabase Engine: PostgreSQL 15+*

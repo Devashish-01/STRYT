@@ -15,6 +15,7 @@ import {
   FileText,
   Handshake,
   HelpCircle,
+  Home,
   Image,
   Key,
   ListChecks,
@@ -125,6 +126,14 @@ export default function ProfileMenuSheet({
           label: t("prof_ig_act_queues"),
           keywords: "queues tokens wait",
           onClick: () => go("/queues"),
+        },
+        {
+          id: "my-stay",
+          iconNode: <Home size={18} />,
+          label: t("stay_menu_entry"),
+          hint: t("stay_menu_hint"),
+          keywords: "pg hostel stay rent join code resident",
+          onClick: () => go("/my-stay"),
         },
         {
           id: "badges",
