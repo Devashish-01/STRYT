@@ -1,9 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { appStorage } from "../src/core/adapters/storage";
+import { appStorage, syncStore } from "../src/core/adapters/storage";
 import { ApiError, cursorToRange, toPage } from "../src/core/lib/apiError";
 import { toCamel, toSnake } from "../src/core/lib/caseMap";
+import { parseDeepLink } from "../src/core/lib/deepLinkParser";
 import { LEGAL_VERSION } from "../src/core/lib/legal";
+import { cooldownRemaining, recordOtpSent } from "../src/core/lib/otpThrottle";
 import { scrubString } from "../src/core/lib/scrubPii";
 import { hasSellerFeature, toggleSellerFeature } from "../src/core/lib/sellerFeatures";
 import { accountGate, isAuthCallbackDeepLink } from "../src/core/machines/accountGate";
@@ -86,5 +88,62 @@ describe("mobile core foundation", () => {
     assert.equal(err.code, "BAD");
     assert.equal(colors.brand500, "#8b47f5");
     assert.equal(spacing.md, 16);
+  });
+
+  it("parses internal, stryt://, stryt.in web, and external deep links accurately", () => {
+    assert.deepEqual(parseDeepLink("/business/b1"), {
+      kind: "route",
+      screen: "BusinessDetail",
+      params: { businessId: "b1" },
+    });
+    assert.deepEqual(parseDeepLink("stryt://business/b2/manage/queues"), {
+      kind: "route",
+      screen: "QueueManager",
+      params: { businessId: "b2" },
+    });
+    assert.deepEqual(parseDeepLink("https://stryt.in/provider/p9/manage/jobs"), {
+      kind: "route",
+      screen: "ProviderJobs",
+      params: { providerId: "p9" },
+    });
+    assert.deepEqual(parseDeepLink("/request/r1/propose"), {
+      kind: "route",
+      screen: "SubmitProposal",
+      params: { requestId: "r1" },
+    });
+    assert.deepEqual(parseDeepLink("/delivery"), {
+      kind: "route",
+      screen: "DeliveryConsole",
+    });
+    assert.deepEqual(parseDeepLink("/explore?category=cat42"), {
+      kind: "route",
+      screen: "CategoryListing",
+      params: { categoryId: "cat42" },
+    });
+    assert.deepEqual(parseDeepLink("/track/tok123"), {
+      kind: "route",
+      screen: "Tracking",
+      params: { token: "tok123" },
+    });
+    assert.deepEqual(parseDeepLink("https://example.com/help"), {
+      kind: "external",
+      url: "https://example.com/help",
+    });
+    assert.deepEqual(parseDeepLink("https://example.org/help"), {
+      kind: "external",
+      url: "https://example.org/help",
+    });
+  });
+
+  it("tracks synchronous storage and OTP resend cooldown in Node", () => {
+    syncStore.setItem("sync_probe", "v1");
+    assert.equal(syncStore.getItem("sync_probe"), "v1");
+    syncStore.removeItem("sync_probe");
+    assert.equal(syncStore.getItem("sync_probe"), null);
+
+    const phone = "+919999900000";
+    recordOtpSent(phone, 100_000, syncStore);
+    assert.equal(cooldownRemaining(phone, 110_000, syncStore) > 0, true);
+    assert.equal(cooldownRemaining(phone, 200_000, syncStore), 0);
   });
 });

@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/states";
 import PinEntrySheet from "@/components/PinEntrySheet";
 import { PasswordRecoverySheet } from "@/components/entity-password";
 import { entityPasswordService } from "@/services/core/entityPasswordService";
+import { resolveConsolePinGate } from "@/lib/pinGateState";
 import { useAdoptConsoleContext } from "@/hooks/useAdoptConsoleContext";
 import MarketplaceConsoleScope from "@/components/MarketplaceConsoleScope";
 
@@ -24,19 +25,25 @@ export default function ProviderAccessGuard() {
 function ProviderPermissions() {
   const { id = "" } = useParams();
   const nav = useNavigate();
-  const { user, ownedProviderId, ownedEntitiesLoaded, setContext, showToast, providerPasswordIsSet, providerRecoveryIsSet } = useApp();
+  const { user, ownedProviderId, ownedEntitiesLoaded, entityPasswordStatusLoaded, setContext, showToast, providerPasswordIsSet, providerRecoveryIsSet } = useApp();
   const isOwner = ownedProviderId === id;
 
   const [pinUnlocked, setPinUnlocked] = useState(() => entityPasswordService.isSessionUnlocked(id));
   const [recovering, setRecovering] = useState(false);
   const [waitedEnough, setWaitedEnough] = useState(false);
   const denied = !isOwner && (ownedEntitiesLoaded || waitedEnough);
-  useAdoptConsoleContext("provider", id, isOwner && (!providerPasswordIsSet || pinUnlocked));
+  const pinGate = resolveConsolePinGate({
+    passwordRequired: providerPasswordIsSet,
+    passwordStatusLoaded: entityPasswordStatusLoaded,
+    waitedEnough,
+    pinUnlocked,
+  });
+  useAdoptConsoleContext("provider", id, isOwner && pinGate === "unlocked");
   useEffect(() => {
-    if (ownedEntitiesLoaded) return;
+    if (ownedEntitiesLoaded && entityPasswordStatusLoaded) return;
     const timer = window.setTimeout(() => setWaitedEnough(true), 2500);
     return () => window.clearTimeout(timer);
-  }, [ownedEntitiesLoaded]);
+  }, [ownedEntitiesLoaded, entityPasswordStatusLoaded]);
   useEffect(() => {
     if (!denied) return;
     setContext({ type: "customer", id: null, name: user.name });
@@ -44,7 +51,16 @@ function ProviderPermissions() {
   }, [denied, setContext, showToast, user.name]);
 
   if (isOwner) {
-    if (providerPasswordIsSet && !pinUnlocked) {
+    if (pinGate === "loading") {
+      return (
+        <div className="screen page-pad" style={{ paddingTop: "calc(20px + var(--safe-area-top))" }}>
+          <Skeleton h={40} mb={16} />
+          <Skeleton h={120} mb={12} />
+          <Skeleton h={120} />
+        </div>
+      );
+    }
+    if (pinGate === "pin") {
       if (recovering) {
         return (
           <PasswordRecoverySheet

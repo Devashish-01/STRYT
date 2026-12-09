@@ -71,6 +71,7 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 | File | Description |
 |------|-------------|
 | [PLAY_CLOSED_TEST_TODAY.md](./launch/PLAY_CLOSED_TEST_TODAY.md) | Owner step-by-step Google Play closed test checklist |
+| [FREE_COMPANY_AND_PRODUCT_CERTIFICATES.md](./launch/FREE_COMPANY_AND_PRODUCT_CERTIFICATES.md) | **Free (`₹0`) company, MSME, startup & product certificates guide** (official portals, Indore/MP prerequisites & anti-scam rules) |
 | [Google_Play_14_Day_Testing_Tracker.xlsx](./launch/Google_Play_14_Day_Testing_Tracker.xlsx) | 14-day closed-test tester & feedback log |
 | [DELIVERY_FLOW_GOOGLE_MAPS_PLAYSTORE_BLUEPRINT.md](./launch/DELIVERY_FLOW_GOOGLE_MAPS_PLAYSTORE_BLUEPRINT.md) | Delivery & Maps Play verification video blueprint |
 | [CLOSED_TEST_REMEDIATION_STATUS.md](./launch/CLOSED_TEST_REMEDIATION_STATUS.md) | Supabase & closed-test remediation status |
@@ -88,6 +89,7 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 | [PRODUCT_SCREEN_ATLAS.md](./product/PRODUCT_SCREEN_ATLAS.md) | Authoritative screen atlas, backend map & Phase 0–4 roadmap |
 | [PRODUCT_GUIDE.md](./product/PRODUCT_GUIDE.md) | End-to-end product guide |
 | [PUNE_PLACES_MASTER_CATALOG.md](./product/PUNE_PLACES_MASTER_CATALOG.md) | Draft catalog of Pune & near-Pune places ready for approval before app seeding |
+| [PUNE_PLACES_PHOTOS_CATALOG.md](./product/PUNE_PLACES_PHOTOS_CATALOG.md) | Verified Wikimedia Commons cover & gallery URLs for the 139 Pune & near-Pune places |
 | [STRYT-FEATURES.md](./product/STRYT-FEATURES.md) | Feature inventory |
 | [STRYT-STRATEGY-MAPS.md](./product/STRYT-STRATEGY-MAPS.md) | Strategy & positioning maps |
 
@@ -100,6 +102,7 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 | [UI_UNIFICATION_WORKLOG.md](./design/UI_UNIFICATION_WORKLOG.md) | UI unification worklog & token history |
 | [DESIGN_PRINCIPLES.md](./design/DESIGN_PRINCIPLES.md) | Core design principles |
 | [DESIGN_POLISH_ROADMAP.md](./design/DESIGN_POLISH_ROADMAP.md) | UI polish backlog |
+| [PRE_RELEASE_UX_POLISH_REPORT.md](./design/PRE_RELEASE_UX_POLISH_REPORT.md) | **Pre-release UX polish report** — surgical fixes across cold start, search, storefront, UPI & tap targets |
 | [BUSINESS_DESIGN.md](./design/BUSINESS_DESIGN.md) | Business console UX |
 | [PROVIDER_DESIGN.md](./design/PROVIDER_DESIGN.md) | Provider console UX |
 | [GUEST_MODE_PLAN.md](./design/GUEST_MODE_PLAN.md) | Guest browse funnel |
@@ -158,7 +161,9 @@ Feature implementation plans (formerly `app-plans/`):
 | File | Description |
 |------|-------------|
 | [PG_MANAGEMENT_INTEGRATION_PLAN.md](./plans/PG_MANAGEMENT_INTEGRATION_PLAN.md) | **Phase 1 Implemented & Prod Live (Pending Deploy & Staging E2E):** Verticalized `"stay"` PG package, `"residents"` feature/scope, `pg_residents` / `pg_rent_dues` / `pg_tickets` ledger & RPCs, `/business/:id/manage/residents`, and conditional resident `/my-stay` portal |
-| [REACT_NATIVE_MIGRATION_PLAN.md](./plans/REACT_NATIVE_MIGRATION_PLAN.md) | **Phase 0 In Progress:** Side-by-side Expo Prebuild React Native app in [`mobile/`](../../mobile/) sharing the live Supabase backend (`mobile/src/core/` + native bridges) |
+| [REACT_NATIVE_MIGRATION_PLAN.md](./plans/REACT_NATIVE_MIGRATION_PLAN.md) | **Phases 0–4 Implemented (`mobile/`):** Side-by-side Expo Prebuild Android/RN app in [`mobile/`](../../mobile/) sharing the live Supabase backend (`mobile/src/core/` + native bridges + customer/seller/delivery UIs) |
+| [REACT_NATIVE_1_TO_1_REPLICATION_PLAN.md](./plans/REACT_NATIVE_1_TO_1_REPLICATION_PLAN.md) | **Head-to-Toe 1:1 Web-to-RN Replication & Play Plan:** Strategic architecture (Shared Brain + Component Kit), exact file-by-file `src/` reuse matrix, page-by-page spec for all ~105 routes, and Play Store rollout checklist |
+| [REACT_NATIVE_PRODUCTION_RELEASE_PLAN.md](./plans/REACT_NATIVE_PRODUCTION_RELEASE_PLAN.md) | **CTO Audit & Play Release Plan:** Gap analysis of [`mobile/`](../../mobile/) vs web parity, P0 auth/push/Play compliance blockers, missing screens, and phased release roadmap |
 | [PRE_RELEASE_2_REMEDIATION_PLAN.md](./plans/PRE_RELEASE_2_REMEDIATION_PLAN.md) | **Delivered in `v1.0.107`:** 6-pillar release hardening spec (logout, delegate/delivery, 12h multi-hat inbox, hat isolation, precise GPS, feature-first sellers) |
 | [STRYT_RELEASE_1_GEMINI_HANDOVER.md](./plans/STRYT_RELEASE_1_GEMINI_HANDOVER.md) | Release 1 candidate handover & verification checklist |
 | [00_INDEX.md](./plans/app-plans/00_INDEX.md) | Plans index |
@@ -179,6 +184,7 @@ Reviews and historical readiness reports:
 
 | File | Description |
 |------|-------------|
+| [INVESTOR_DUE_DILIGENCE_REVIEW.md](./audits/INVESTOR_DUE_DILIGENCE_REVIEW.md) | Candid investor due-diligence review, planning critique & 60-day investability milestones |
 | [STRYT_CODE_AUDIT.md](./audits/STRYT_CODE_AUDIT.md) | Full-repo code & readiness audit |
 | [STATUS_REPORT.md](./audits/STATUS_REPORT.md) | Historical milestone status report |
 | [PRODUCTION_READINESS.md](./audits/MD_FILES/PRODUCTION_READINESS.md) | Production ship-readiness |

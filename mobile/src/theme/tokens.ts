@@ -115,9 +115,12 @@ export const colors = {
 
   // Surface & Line
   bg: "#f6f6fa",
+  bgMuted: "#f5f1fa",
   surface: "#ffffff",
+  surfaceAlt: "#f8f7fb",
   surfaceMuted: "#f8f7fb",
   line: "#e2e1f0",
+  lineSoft: "#ede9f6",
 } as const;
 
 export const spacing = {
@@ -127,6 +130,8 @@ export const spacing = {
   md: 16,
   lg: 24,
   xl: 32,
+  xxl: 40,
+  xxxl: 48,
 } as const;
 
 export const radii = {
@@ -135,6 +140,7 @@ export const radii = {
   lg: 22,
   xl: 28,
   pill: 9999,
+  full: 9999,
 } as const;
 
 export const typography = {

@@ -6,5 +6,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["App.tsx", "index.ts", "app.config.ts", "src/**/*"]
+  "include": ["App.tsx", "index.ts", "src/**/*"]
 }

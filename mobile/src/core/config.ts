@@ -6,6 +6,9 @@ export const config = {
   appName: "STRYT",
   apiUrl: process.env.EXPO_PUBLIC_API_URL ?? "https://stryt.in",
   appUrl: process.env.EXPO_PUBLIC_APP_URL ?? "https://stryt.in",
+  mapboxToken: String(process.env.EXPO_PUBLIC_MAPBOX_TOKEN ?? "").trim(),
+  bugReportExcelUrl: process.env.EXPO_PUBLIC_BUG_REPORT_EXCEL_URL ?? "",
+  bugReportScriptUrl: process.env.EXPO_PUBLIC_BUG_REPORT_SCRIPT_URL ?? "",
   supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? "",
   supabaseAnonKey:
     process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??

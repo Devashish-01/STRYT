@@ -12,6 +12,7 @@ import { useI18n } from "@/lib/i18n";
 import PinEntrySheet from "@/components/PinEntrySheet";
 import { PasswordRecoverySheet } from "@/components/entity-password";
 import { entityPasswordService } from "@/services/core/entityPasswordService";
+import { resolveConsolePinGate } from "@/lib/pinGateState";
 import { useAdoptConsoleContext } from "@/hooks/useAdoptConsoleContext";
 import { BusinessAccessContext, FULL_ACCESS, SidebarBusinessAccessContext, type BusinessAccessValue } from "@/lib/businessAccess";
 import MarketplaceConsoleScope from "@/components/MarketplaceConsoleScope";
@@ -30,7 +31,7 @@ export default function BusinessAccessGuard() {
 function BusinessPermissions() {
   const { id = "" } = useParams();
   const nav = useNavigate();
-  const { ownedBusinessIds, ownedEntitiesLoaded, setContext, showToast, user, businessPasswordRequired, businessRecoveryIsSet } = useApp();
+  const { ownedBusinessIds, ownedEntitiesLoaded, entityPasswordStatusLoaded, setContext, showToast, user, businessPasswordRequired, businessRecoveryIsSet } = useApp();
   // Strictly ownership — `ownedBusinessIds` must never contain a delegated
   // grant (see userService.owned). This one line is the whole definition of
   // "owner" for the console: everything RequireOwner protects, and every
@@ -44,14 +45,20 @@ function BusinessPermissions() {
   const [waitedEnough, setWaitedEnough] = useState(false);
   const [scope, setScope] = useState<{ accessLevel: AccessLevel; scopes: Scope[] }>({ accessLevel: "SCOPED", scopes: [] });
   const [hasActiveDeliveries, setHasActiveDeliveries] = useState<boolean | null>(null);
-  const unlocked = status === "allowed" && (!businessPasswordRequired[id] || pinUnlocked);
+  const pinGate = resolveConsolePinGate({
+    passwordRequired: !!businessPasswordRequired[id],
+    passwordStatusLoaded: entityPasswordStatusLoaded,
+    waitedEnough,
+    pinUnlocked,
+  });
+  const unlocked = status === "allowed" && pinGate === "unlocked";
   useAdoptConsoleContext("business", id, unlocked);
 
   useEffect(() => {
-    if (ownedEntitiesLoaded) return;
+    if (ownedEntitiesLoaded && entityPasswordStatusLoaded) return;
     const timer = window.setTimeout(() => setWaitedEnough(true), 2500);
     return () => window.clearTimeout(timer);
-  }, [ownedEntitiesLoaded]);
+  }, [ownedEntitiesLoaded, entityPasswordStatusLoaded]);
 
   useEffect(() => {
     if (isOwner) {
@@ -149,7 +156,7 @@ function BusinessPermissions() {
     showToast("Your access to that business was revoked");
   }, [status, setContext, showToast, user.name]);
 
-  if (status === "checking") {
+  if (status === "checking" || (status === "allowed" && pinGate === "loading")) {
     return (
       <div className="screen page-pad" style={{ paddingTop: "calc(20px + var(--safe-area-top))" }}>
         <Skeleton h={40} mb={16} />
@@ -173,7 +180,7 @@ function BusinessPermissions() {
     return <Navigate to="/home" replace />;
   }
 
-  if (status === "allowed" && !!businessPasswordRequired[id] && !pinUnlocked) {
+  if (status === "allowed" && pinGate === "pin") {
     if (recovering && isOwner) {
       return (
         <PasswordRecoverySheet

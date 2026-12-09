@@ -8,15 +8,15 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    },
     "outDir": ".test-dist",
     "rootDir": "."
   },
   "include": [
-    "src/core/adapters/storage.ts",
-    "src/core/lib/**/*.ts",
-    "src/core/machines/**/*.ts",
-    "src/core/types/**/*.ts",
-    "src/theme/tokens.ts",
+    "app.config.ts",
     "tests/**/*.ts"
   ]
 }

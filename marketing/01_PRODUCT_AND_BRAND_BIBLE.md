@@ -1,0 +1,113 @@
+# 01 — STRYT Product & Brand Bible (Closed-Test Truth Source)
+
+Use this file as the **single source of truth** whenever generating marketing posts, Reels, captions, landing copy, or video scripts for STRYT.
+
+---
+
+## 1. What STRYT Is (Elevator Summary)
+- **App Name:** **STRYT** (`in.stryt.app`)
+- **Tagline:** **"Your Street. Your People."**
+- **Website / Social Handle:** `https://stryt.in` · Instagram: `@strytindia` · Support: `support@stryt.in`
+- **Core Concept:** STRYT is a **hyperlocal neighborhood marketplace and live storefront app** built for urban India (initial beachhead focus: Pune, Maharashtra). It connects neighbors, local shops, and independent skilled service providers within a walkable **1–5 km street radius**.
+- **Tone & Personality:** Warm, trustworthy, fast, neighborhood-first, and **decidedly non-corporate** — like the digital heartbeat of your own street. Plain, everyday English (never Silicon Valley jargon).
+
+---
+
+## 2. Positioning: The 2 Core Hooks (What We Lead With)
+STRYT has deep functionality, so top-of-funnel marketing **must not** try to explain every feature at once. Lead with one clear wedge per audience:
+
+| Audience | Lead Hook | Pain Point Replaced |
+| :--- | :--- | :--- |
+| **Consumers (Neighbors)** | **"Your street, live. Ask your street or skip the wait."** | Replaces messy apartment/WhatsApp group begging for plumber/baker recommendations, wasted trips to crowded salon/shop queues, and inflated aggregator menus. |
+| **Local Shops & Solo Pros** | **"0% commission. Real customers within 1–5 km."** | Replaces 25%–40% Swiggy/Zomato/Urban Company cuts and spammy out-of-city Justdial leads; merchants keep 100% of direct UPI payments and own their local customer relationships. |
+
+---
+
+## 3. Verified Live Features (Only Pitch What Actually Exists)
+
+1. **Right Now — Hyperlocal Map & Live Storefront Pulse**
+   - Browse nearby shops, cafes, salons, and freelancers on an interactive neighborhood map or feed.
+   - See who is **open right now**, view live product catalogs and service menus, and see real-time wait status (e.g., `Open · 3 in queue (~18 min)`).
+   - **Guest browse** works immediately before sign-in so strangers can inspect nearby listings first.
+
+2. **"Ask Your Street" — Reverse Bidding & Mutual Agreements**
+   - Neighbor posts a need in seconds (category/template, photos, budget, urgency, 1–5 km radius).
+   - Nearby verified shops and pros get instant notifications and reply with price quotes and ETAs.
+   - Bidirectional counter-offers happen in chat; accepted quotes lock into a tracked **Agreement** with live progress steps (`Leaving` → `On the way` → `Arrived` → `Working` → `Completed`) and a shareable tracking link.
+
+3. **Live Walk-In Queues & Instant Slot Bookings**
+   - **Walk-in Queues:** Join a salon/barber/storefront queue remotely, get a digital token, and receive push alerts when your turn is close.
+   - **Time-Slot Bookings:** Pick available service slots directly from a business or provider profile with instant confirmation.
+
+4. **Local Shop Ordering, Delivery & 0% Commission Direct UPI**
+   - Order from neighborhood shops for **Home Delivery** (tracked with live status/ETA and 6-digit handoff code) or **In-Store Pickup**.
+   - Pay shops directly via UPI (**Google Pay, PhonePe, Paytm, BHIM**, or shop UPI QR) or Cash on Delivery — **0% commission taken by STRYT on direct UPI payments**.
+
+5. **"Hats" Model & Scoped Staff Access (1 Login, Multiple Contexts)**
+   - One account lets any user switch between **Neighbor (Customer)**, **Local Shop (Business)**, **Freelancer (Provider)**, and **Delivery Partner**.
+   - Shop owners can create scoped staff logins (catalog, queue, appointments, leads, delivery) so employees handle orders/chats as the shop without exposing the owner's personal phone or private chats.
+
+6. **Neighborhood Trust, Stories, Bulk Deals & "My People" Safety**
+   - 24-hour hyperlocal **Stories**, community posts/alerts, neighborhood **Bulk/Group-Buy deals**, and verified business badges/reviews.
+   - **"My People" Safety Sharing:** One-tap live location sharing with chosen trusted/emergency contacts (runs while moving, stops instantly with 1 tap).
+
+---
+
+## 4. Valid Business & Service Categories (Use ONLY These)
+Any generated screenshot, category grid, or Reel example **must** stay within these active categories:
+- **Food & Dining:** Restaurants, Cafes, Bakeries
+- **Takeaway & Tiffins:** Tiffin services, Home kitchens, Sweet shops, Juice/Ice cream spots, Dhabas
+- **Beauty & Personal Care:** Salons, Barbers, Spas, Makeup artists, Nail studios, Pet grooming
+- **Retail & Daily Shops:** Kirana / General stores, Groceries, Supermarkets, Clothing & Footwear, Electronics & Mobile repair, Books & Stationery, Pet shops
+- **Home & Repair:** Plumbers, Electricians, Carpenters, AC & Appliance repair, Cleaning, Pest control
+- **Education & Tutoring:** Tuition teachers, Coaching classes, Music (e.g., guitar) & Dance tutors
+- **Fitness & Wellness:** Gyms, Yoga studios, Personal trainers
+- **Professional Services:** CA / Tax consultants, Designers, Developers, Legal advisors
+- **Events & Personal:** Photographers, Decorators, Event planners, Mehndi artists, Caterers, Home cooks
+
+---
+
+## 5. STRICT COMPLIANCE & "DO NOT INCLUDE" RULES
+Every external AI must obey these 6 hard rules:
+
+1. **NO Health, Medical, Clinic, Pharmacy, Lab, Doctor, or Veterinary content.**  
+   Medical/healthcare verticals are disabled in STRYT for Play Store compliance. Never mention OPD queues, clinics, doctors, pharmacies, medicines, or Practo comparisons, and **never show "Health & Medical" inside any mockup screenshot**.
+2. **NO ONDC claims.**  
+   Do not claim ONDC integration or position STRYT as an ONDC seller app.
+3. **NO In-App Hindi / Marathi Switcher claims yet.**  
+   In-app language switching is turned off for v1.0 (English UI). You may write Hinglish/relatable Indian spoken hooks in Reels if requested, but do not advertise "Available in Hindi & Marathi inside the app."
+4. **NO Fake Metrics or Inflated Numbers ("Zero is Not Data" rule).**  
+   Never invent user counts, store counts, or ratings (*"10,000+ shops"*, *"4.9 stars"*, *"50k downloads"*), and never show `"0 stars"` or `"0 reviews"` badges in mockups. Use honest early-access framing (*"Android closed test"*, *"New"*, *"Nearby"*).
+5. **NO Direct APK Sideloading Links During Closed Testing.**  
+   Closed-test promos must funnel testers strictly to the **Google Play Closed Testing opt-in flow** (via Play-registered Gmail / Google Group), **never** to downloading a raw `.apk` file. Sideloading does not count toward Google's 14-day requirement.
+6. **NO Personal Email Comments on Instagram.**  
+   Never ask users to *"comment your email below"* publicly. Ask them to **comment `"STRYT"`** (triggers private DM) or DM directly.
+
+---
+
+## 6. Visual Brand Identity ("Warm Dusk Street")
+
+### Brand Mood & Aesthetic
+- **Theme:** Dark dusk-purple header/stage contrasting with crisp, clean light-mode app surfaces (`#f6f6fa` / `#ffffff`) and warm amber streetlamp accents.
+- **Feels like:** Warm neighborhood twilight, modern Indian street energy, trustworthy consumer utility (inspired by clean dark-purple cards + crisp white phone UI, never gritty/messy and never sterile corporate blue).
+
+### Exact Color Palette (Hex Tokens)
+| Role | Token Name | Hex | Usage |
+| :--- | :--- | :--- | :--- |
+| **Primary Brand Purple** | `--brand-500` | `#8b47f5` | Primary CTA buttons, DM pill bars, highlights, app icon base |
+| **Deep Purple Ramp** | `--brand-600` / `700` / `800` / `900` | `#7c2fe8` · `#6b21cc` · `#5b21b6` · `#4c1d95` | Dark purple hero headers, card backgrounds, gradients |
+| **Soft Purple Tint** | `--brand-400` / `100` / `50` | `#a575fb` · `#ede5ff` · `#f5f1ff` | Soft icon pills, borders, badges |
+| **Streetlamp Gold / Amber** | `--accent-400` / `500` / `600` | `#ffba2b` · `#ff9500` · `#e07800` | Streetlamp light glow, "Skills" badges, warm highlights |
+| **Live Pulse Pink** | `--pink-500` | `#ff5dba` | Story/live pulse accent, gradient tail under streetlamp beam |
+| **Delivery Teal** | `--delivery-500` / `600` | `#14b8a6` · `#0d9488` | Delivery-partner badges and tracking cues |
+| **Open / Success Green** | `--green-500` / `600` | `#16a34a` · `#15803d` | "Open now" live storefront dots |
+| **Deep Ink Text** | `--ink-900` / `800` / `600` | `#1a1530` · `#2c2447` · `#655583` | Primary headlines on light backgrounds, body copy, captions |
+| **Light Canvas / Cards** | `--bg` / `--surface` | `#f6f6fa` · `#ffffff` | Lower-half backgrounds on light-split layouts, UI cards |
+
+### Typography
+- **Primary UI & Post Copy Font:** **`Outfit`** (weights `400`, `500`, `600`, `700`, `800`) — clean geometric sans-serif. *(Use Inter/Plus Jakarta Sans only if a tool lacks Outfit, and keep tight bold headline tracking.)*
+- **Wordmark (`STRYT`):** Heavy condensed geometric/grotesque uppercase (**Impact / bold condensed display**), white fill, tight tracking, anchored under the streetlamp silhouette.
+
+### Official Brand Marks (Included in `reference-assets/brand/`)
+1. **Horizontal Streetlamp + `STRYT` Lockup** (seen in `stryt-feature-graphic-1024x500.png` and top-left of `STRYT-Simple-Closed-Test.png`): A shepherd's-crook dark streetlamp hanging directly over the **"S"** in **STRYT**, casting a warm amber-to-pink beam onto the **S**. Use in hero headers, Reel intros/outros, and upper banners.
+2. **Square App Icon (`stryt-icon-512.png` / `stryt-favicon.svg`)**: Purple gradient rounded square containing a white map pin with a winding purple road and orange/amber street dashes inside. Use for app badges, end-cards, and corner watermarks.

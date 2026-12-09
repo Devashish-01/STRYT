@@ -54,6 +54,8 @@ export interface AppState {
   // BusinessAccessGuard/ProviderAccessGuard trust an empty ownedBusinessIds
   // as "really empty" instead of "still loading".
   ownedEntitiesLoaded: boolean;
+  /** true once refreshEntityPasswordStatus() has settled for the active session. */
+  entityPasswordStatusLoaded: boolean;
 
   // profile-switch password gate — switching INTO business/provider (never
   // back to customer) is held here until the password sheet confirms or

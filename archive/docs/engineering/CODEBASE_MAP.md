@@ -377,7 +377,7 @@ holds the files.
   `auth.ts` (`tokenStore`), `geocode.ts` (`haversineKm`, reverse geocode), `alias.ts` (privacy alias),
   `i18n.ts` (context + `useI18n`; the provider is `i18n/I18nProvider.tsx`), `format.ts` (`inr`, `distanceLabel`,
   `formatDate`), `notificationTone.ts`, `categoryTree.ts`, `deliveryStatus.ts`, `businessAccess.ts`
-  (`useBusinessAccess`), `openExternal.ts` (every external link; `tel:` is the one exception),
+  (`useBusinessAccess`), `pinGateState.ts` (`resolveConsolePinGate` cold-reload PIN gate check), `openExternal.ts` (every external link; `tel:` is the one exception),
   `clipboard.ts`, `returnTo.ts`, `pushNotifications.ts`, `leafletIcon.ts`, `mock.ts`.
 - **`src/hooks/`** — `useApi.ts` (`useQuery`/`useMutation`/`useQueryWithRealtime`), `useGeolocation.ts`.
 - **`src/utils/`** — `availability.ts` (hours/slots), `constants.ts`.

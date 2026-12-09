@@ -1,0 +1,108 @@
+import { getSupabase, currentUserId } from "@/core/supabaseClient";
+import { throwIfError } from "@/core/lib/apiError";
+import { config, functionUrl } from "@/core/config";
+import { scrubString } from "@/core/lib/scrubPii";
+
+export interface SupportTicket {
+  id?: string;
+  userId?: string | null;
+  category: string;
+  email: string;
+  subject: string;
+  message: string;
+  createdAt?: string;
+}
+
+export type ReporterRole = "CUSTOMER" | "BUSINESS" | "PROVIDER";
+
+export interface BugReport {
+  id?: string;
+  userId?: string | null;
+  description: string;
+  reporterRole?: ReporterRole;
+  createdAt?: string;
+}
+
+export const supportService = {
+  async submitTicket(ticket: {
+    category: string;
+    email: string;
+    subject: string;
+    message: string;
+  }): Promise<{ ok: boolean }> {
+    const sb = getSupabase();
+    const uid = await currentUserId();
+    
+    // Attempt database insert
+    const { error } = await sb.from("support_tickets").insert({
+      user_id: uid,
+      category: ticket.category,
+      email: ticket.email,
+      subject: ticket.subject,
+      message: ticket.message,
+    });
+    throwIfError(error);
+
+    // Call Supabase Edge Function to trigger nodemailer or third-party email.
+    // If not implemented or fails, database insert still secures the ticket.
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session?.access_token) {
+        await fetch(functionUrl("send-support-email"), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${session.access_token}`
+          },
+          body: JSON.stringify(ticket)
+        });
+      }
+    } catch (err) {
+      console.warn("Failed to send support email via edge function:", err);
+    }
+
+    return { ok: true };
+  },
+
+  async submitBugReport(bug: { description: string; reporterRole?: ReporterRole }): Promise<{ ok: boolean }> {
+    const sb = getSupabase();
+    const uid = await currentUserId();
+
+    const { error } = await sb.from("bug_reports").insert({
+      user_id: uid,
+      description: bug.description,
+      reporter_role: bug.reporterRole ?? "CUSTOMER",
+    });
+    throwIfError(error);
+
+    // Synchronize directly with Google Sheets Apps Script Web App if configured
+    const scriptUrl = config.bugReportScriptUrl || (config.bugReportExcelUrl?.includes("script.google.com") ? config.bugReportExcelUrl : "");
+    if (scriptUrl) {
+      try {
+        await fetch(scriptUrl, {
+          method: "POST",
+          mode: "no-cors", // Google Apps Script redirects require no-cors for client-side fetches
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            sheetName: "Bug Reports",
+            values: [
+              new Date().toISOString(),
+              uid || "Anonymous",
+              bug.reporterRole ?? "CUSTOMER",
+              scrubString(bug.description),
+            ]
+          })
+        });
+      } catch (err) {
+        console.warn("Failed to submit bug report to Google Sheet script:", err);
+      }
+    }
+
+    // Bug reports are stored in bug_reports; optional Google Sheets sync above.
+    // sync-bug-report edge function is not deployed — skip to avoid noisy 404s.
+
+    return { ok: true };
+  }
+};

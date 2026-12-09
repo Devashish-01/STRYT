@@ -1,6 +1,15 @@
 # STRYT — Fix Execution Phase Plan
 
-**What this is:** every flow in [`MASTER_FLOW_AUDIT_TRACKER.md`](./MASTER_FLOW_AUDIT_TRACKER.md) is now audited (52/52). This document orders what's still *open* — roughly 360 individual findings across 44 flows — into an execution sequence. Six flows are fully resolved and excluded: `APPOINTMENT_BOOKING`, `BUSINESS_ONBOARDING`, `COMMUNITY_POSTS`, `CUSTOMER_ONBOARDING`, `PROVIDER_ONBOARDING`, `TEAM_ACCESS`.
+> **Status:** ✅ **Historical Snapshot (Sept–Oct 2026 Audit) — Largely Shipped & Superseded**  
+> **Why This Doc Exists:** Written during the September 2026 52-flow audit and archived under `archive/docs/gaps/` in `7247960` (**Oct 22, 2026**). Its open backlog count (~360 findings across 44 flows) reflects that point-in-time snapshot before subsequent remediation waves (`v1.0.104`–`v1.0.110`), [`DOMAIN_SPRINT_EXECUTION_PLAN.md`](./DOMAIN_SPRINT_EXECUTION_PLAN.md), [`PRE_RELEASE_2_REMEDIATION_PLAN.md`](../plans/PRE_RELEASE_2_REMEDIATION_PLAN.md), and [`tests/e2e/COVERAGE.md`](../../../tests/e2e/COVERAGE.md) (**52/52 flows covered**: 39 Journey + 13 Screen, 0 missing).  
+> **Phase 4 Security/Integrity Items Status Today:**  
+> - `PROF-1` (Phone-edit OTP bypass): **Closed** — login phone is read-only in UI (`ProfileEdit.tsx`) and enforced read-only by Postgres trigger `protect_login_phone` on `public.users`.  
+> - `PROF-2` (`get_public_profile` real-name leak): **Closed** — fixed in `20260940_get_public_profile_alias_privacy.sql` & `20261027_public_profile_privacy.sql` (masks `name` behind `show_name_publicly`, returns `alias`).  
+> - `MOD-2` / `MOD-3` (Moderation no-ops & audit log): **Closed** — `admin_moderation_remove` enforces supported target actions and throws on unsupported targets; `AdminReports.tsx` throws instead of silently marking `"ACTION_TAKEN"`; comment removals write to `admin_actions` (`20260978`, `20260982`, `20260990`).  
+> - `SEC-1` / `ROLE-2` (Direct-URL PIN bypass): **UI Route Bypass Closed / Optional Device Lock Design** — direct URL routes under `/business/:id/manage/*` and `/provider/:id/manage/*` are gated by `BusinessAccessGuard` / `ProviderAccessGuard` + `PinEntrySheet` (and wait for `entityPasswordStatusLoaded` to avoid cold-reload flicker), `SEC-2` / `SEC-4` per-attempter rate limits shipped in `20260983`. The optional console PIN remains an on-device shared-phone UI lock stored in `sessionStorage`, while Postgres RLS authorizes writes via the signed-in user's Supabase JWT + active delegation scope.  
+> **Current Source of Truth:** See [`PRODUCT_SCREEN_ATLAS.md`](../product/PRODUCT_SCREEN_ATLAS.md), [`PRE_RELEASE_2_REMEDIATION_PLAN.md`](../plans/PRE_RELEASE_2_REMEDIATION_PLAN.md), and [`COVERAGE.md`](../../../tests/e2e/COVERAGE.md).
+
+**What this is:** every flow in [`MASTER_FLOW_AUDIT_TRACKER.md`](./MASTER_FLOW_AUDIT_TRACKER.md) is now audited (52/52). This document orders what was *open* at audit time — roughly 360 individual findings across 44 flows — into an execution sequence. Six flows are fully resolved and excluded: `APPOINTMENT_BOOKING`, `BUSINESS_ONBOARDING`, `COMMUNITY_POSTS`, `CUSTOMER_ONBOARDING`, `PROVIDER_ONBOARDING`, `TEAM_ACCESS`.
 
 **How to read severity:** every gap log tags findings 🔴 P0 / 🟠 P1 / 🟡 P2 / 🟢 P3. Rough counts across the 44 open flows: **~85 P0, ~115 P1, ~115 P2, ~35 P3**.
 

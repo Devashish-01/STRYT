@@ -153,6 +153,7 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
   const [delegatedBusinessIds, setDelegatedBusinessIds] = useState<string[]>([]);
   const [ownedProviderId, setOwnedProviderId] = useState<string | null>(null);
   const [ownedEntitiesLoaded, setOwnedEntitiesLoaded] = useState(false);
+  const [entityPasswordStatusLoaded, setEntityPasswordStatusLoaded] = useState(false);
   const [businessPasswordIsSet, setBusinessPasswordIsSet] = useState(false);
   const [providerPasswordIsSet, setProviderPasswordIsSet] = useState(false);
   const [businessRecoveryIsSet, setBusinessRecoveryIsSet] = useState(false);
@@ -403,6 +404,7 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
       setNotifExplainerPending(false);
       pendingPushUid.current = null;
       notificationOffered.current = null;
+      setEntityPasswordStatusLoaded(false);
       resetSocialState();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -489,6 +491,8 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
   }, []);
 
   const refreshEntityPasswordStatus = useCallback(async () => {
+    const uid = await currentUserId();
+    if (!tokenStore.isAuthed || !uid || signOutInProgress.current) return;
     const [biz, prov, bizRecovery, provRecovery, delegated] = await Promise.all([
       entityPasswordService.isSet("business").catch(() => false),
       entityPasswordService.isSet("provider").catch(() => false),
@@ -496,11 +500,13 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
       entityPasswordService.isRecoverySet("provider").catch(() => false),
       entityPasswordService.myDelegatedBusinessPasswordStatus().catch(() => ({})),
     ]);
+    if (!tokenStore.isAuthed || await currentUserId() !== uid || signOutInProgress.current) return;
     setBusinessPasswordIsSet(biz);
     setProviderPasswordIsSet(prov);
     setBusinessRecoveryIsSet(bizRecovery);
     setProviderRecoveryIsSet(provRecovery);
     setDelegatedBusinessPasswordMap(delegated);
+    setEntityPasswordStatusLoaded(true);
   }, []);
 
   const value = useMemo<AppState>(
@@ -534,6 +540,7 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
       manageableBusinessIds,
       ownedProviderId,
       ownedEntitiesLoaded,
+      entityPasswordStatusLoaded,
       businessPasswordIsSet,
       providerPasswordIsSet,
       businessRecoveryIsSet,
@@ -663,6 +670,7 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
           setDelegatedBusinessIds([]);
           setOwnedProviderId(null);
           setOwnedEntitiesLoaded(false);
+          setEntityPasswordStatusLoaded(false);
           setBusinessPasswordIsSet(false);
           setProviderPasswordIsSet(false);
           setBusinessRecoveryIsSet(false);
@@ -689,7 +697,7 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
       viewUser, refreshUser, auth.accountId,
       area, activeRole, roles, activeContext, ownedBusinessIds, delegatedBusinessIds,
       manageableBusinessIds, ownedProviderId,
-      ownedEntitiesLoaded, businessPasswordIsSet, providerPasswordIsSet,
+      ownedEntitiesLoaded, entityPasswordStatusLoaded, businessPasswordIsSet, providerPasswordIsSet,
       businessRecoveryIsSet, providerRecoveryIsSet, businessPasswordRequired, pendingContextSwitch,
       bookmarks, follows, viewedStories, meToos, likes, votes,
       savedCoupons, extraStamps, endorsed, vouched, notifySubs, queuesJoined, lists,
