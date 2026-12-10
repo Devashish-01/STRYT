@@ -49,6 +49,7 @@ const PhoneEntry = lazy(() => import("./screens/auth/PhoneEntry"));
 const OtpVerify = lazy(() => import("./screens/auth/OtpVerify"));
 const UserOnboard = lazy(() => import("./screens/auth/UserOnboard"));
 const DeletionPending = lazy(() => import("./screens/auth/DeletionPending"));
+const AccountSuspended = lazy(() => import("./screens/auth/AccountSuspended"));
 const TermsAccept = lazy(() => import("./screens/auth/TermsAccept"));
 const LegalIndex = lazy(() => import("./screens/legal/LegalIndex"));
 const LegalDoc = lazy(() => import("./screens/legal/LegalDoc"));
@@ -310,6 +311,7 @@ function GuestOrAuthLayout() {
   if (isAuthed && (profileLoadError || !user.id)) return <ProfileLoadError />;
   if (isAuthed && user.id) {
     const gate = accountGate(user);
+    if (gate === "SUSPENDED") return <Navigate to="/auth/suspended" replace />;
     if (gate === "DELETION_PENDING") {
       return <Navigate to="/auth/deletion-pending" replace />;
     }
@@ -369,6 +371,8 @@ function ProtectedLayout() {
   // The order of the account gates lives in accountGate(); this layout decides what each means on its own paths.
   const gate = accountGate(user);
 
+  if (gate === "SUSPENDED") return <Navigate to="/auth/suspended" replace />;
+
   // Deletion pending: redirect to warning screen
   if (gate === "DELETION_PENDING") {
     if (location.pathname !== "/auth/deletion-pending") {
@@ -389,8 +393,10 @@ function ProtectedLayout() {
     return location.pathname === "/auth/terms" ? <Outlet /> : <Navigate to="/auth/terms" replace />;
   }
   if (location.pathname === "/auth/terms" && !(import.meta.env.DEV && new URLSearchParams(location.search).has("preview"))) {
-    // Already accepted — don't strand the user on the acceptance screen. (`?preview` is dev-only, for design tooling.)
-    return <Navigate to={contextHomePath(activeContext)} replace />;
+    // Already accepted (or just accepted) — leave the acceptance screen for the link that triggered the
+    // prompt, else this hat's home. (`?preview` is dev-only, for design tooling.)
+    const dest = returnTo.consume();
+    return <Navigate to={dest === "/home" ? contextHomePath(activeContext) : dest} replace />;
   }
 
   // First-login onboarding, gated on an explicit account-level flag rather
@@ -425,6 +431,7 @@ function PublicOnlyLayout() {
   if (isAuthed && (profileLoadError || !user.id)) return <ProfileLoadError />;
   if (isAuthed && !isAuthCallback) {
     const gate = accountGate(user);
+    if (gate === "SUSPENDED") return <Navigate to="/auth/suspended" replace />;
     if (gate === "DELETION_PENDING") return <Navigate to="/auth/deletion-pending" replace />;
     if (gate === "TERMS") return <Navigate to="/auth/terms" replace />;
     // G1 — a BRAND NEW user is about to be bounced to /auth/onboard by
@@ -780,6 +787,8 @@ export default function App() {
               and, crucially, so a signed-in user can open them from the Terms-
               acceptance gate before agreeing (the gate lives in ProtectedLayout,
               which these routes sit outside of). */}
+          {/* An admin-suspended account lands here and is signed out; outside every layout so it stays readable. */}
+          <Route path="/auth/suspended" element={<AccountSuspended />} />
           <Route path="/legal" element={<LegalIndex />} />
           <Route path="/legal/:slug" element={<LegalDoc />} />
 

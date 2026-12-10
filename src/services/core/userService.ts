@@ -8,6 +8,7 @@ import { PROFILE_BADGE_THRESHOLDS } from "@/lib/badges";
 import { deletionPurgeAt } from "@/lib/accountDeletion";
 import { isExcludedMarketplaceEntry, RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
 import { isVisibleCommunityPost, mapPost } from "@/services/engagement/communityService";
+import type { EngagementSummary } from "@/lib/optInSurfaces";
 
 export interface OwnedEntities {
   /**
@@ -78,6 +79,7 @@ export const userService = {
       { data: tRow, error: tErr },
       { data, error },
       { data: delReq },
+      { data: suspension },
     ] = await Promise.all([
       onboardingService.save("read"),
       (sb.from("users") as any)
@@ -96,6 +98,13 @@ export const userService = {
         .eq("target_type", "CUSTOMER")
         .in("status", ["PENDING", "REVIEWING"])
         .order("created_at", { ascending: false }).limit(1)
+        .maybeSingle(),
+      // Admin suspension (own row only, by RLS). A failed read is treated as "not suspended": sign-in itself is
+      // refused by auth for a suspended account, so this only shortens the window of an already-open session.
+      sb
+        .from("account_suspensions")
+        .select("suspended_at, reason")
+        .eq("user_id", uid)
         .maybeSingle(),
     ]);
     throwIfError(tErr);
@@ -120,6 +129,8 @@ export const userService = {
 
       u.termsAcceptedVersion = termsAcceptedVersion;
       u.termsAcceptedAt = termsAcceptedAt;
+      u.suspendedAt = (suspension as { suspended_at?: string } | null)?.suspended_at ?? null;
+      u.suspensionReason = (suspension as { reason?: string } | null)?.reason ?? null;
       return { ...u, ...onboarding };
     }
     // Row missing — happens for Google OAuth / phone-auth users when the DB trigger hasn't run or completed yet.
@@ -214,6 +225,24 @@ export const userService = {
       updated.phone = cleanPatch.phone as string;
     }
     return updated;
+  },
+
+  // Which opt-in features this user uses (PG stay, queues, street deals), so menus list only those.
+  // Returns null on any failure: callers then show every row, as before the gate existed.
+  async engagementSummary(): Promise<EngagementSummary | null> {
+    try {
+      const { data, error } = await getSupabase().rpc("my_engagement_summary");
+      const row = Array.isArray(data) ? data[0] : null;
+      if (error || !row) return null;
+      return {
+        hasStay: Boolean(row.has_stay),
+        hasStayInvite: Boolean(row.has_stay_invite),
+        hasQueues: Boolean(row.has_queues),
+        hasAgreements: Boolean(row.has_agreements),
+      };
+    } catch {
+      return null;
+    }
   },
 
   // Which businesses / provider profile this user owns (drives the Manage hub).

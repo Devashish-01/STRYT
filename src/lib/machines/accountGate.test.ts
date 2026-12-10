@@ -15,6 +15,11 @@ describe("accountGate", () => {
     expect(accountGate({ ...ready, onboardingCompletedAt: null }, V)).toBe("ONBOARD");
   });
 
+  it("puts an admin suspension before everything else", () => {
+    expect(accountGate({ deletionScheduledAt: "2026-12-01", termsAcceptedVersion: "old", onboardingCompletedAt: null, suspendedAt: "2026-12-10T10:00:00Z" }, V)).toBe("SUSPENDED");
+    expect(accountGate({ ...ready, suspendedAt: null }, V)).toBe("READY");
+  });
+
   it("re-prompts for terms when the legal version moves on", () => {
     expect(accountGate(ready, "2027-01-01")).toBe("TERMS");
     expect(accountGate({ ...ready, termsAcceptedVersion: null }, V)).toBe("TERMS");

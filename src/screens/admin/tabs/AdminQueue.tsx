@@ -19,15 +19,18 @@ export function AdminQueue() {
   const [done, setDone] = useState<string[]>([]);
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [addingPlace, setAddingPlace] = useState(false);
+  // The listing being rejected: the reason typed here is what its owner is told.
+  const [rejecting, setRejecting] = useState<any | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
 
   const tabs: [QueueType | "category-change", string][] = [["business", "Shops"], ["provider", "Providers"], ["place", "Places"], ["category", "Categories"], ["category-change", translate("category_change_queue")]];
 
-  async function act(item: any, approve: boolean) {
+  async function act(item: any, approve: boolean, reason = "") {
     if (pendingIds.includes(item.id)) return;
     setPendingIds((prev) => [...prev, item.id]);
     try {
       if (approve) await adminService.approve(item.kind, item.id);
-      else await adminService.reject(item.kind, item.id, "Did not meet guidelines");
+      else await adminService.reject(item.kind, item.id, reason.trim() || "Did not meet guidelines");
       setDone((d) => [...d, item.id]);
       showToast(approve ? "Approved ✓" : "Rejected");
     } catch (err: any) {
@@ -115,7 +118,7 @@ export function AdminQueue() {
                   <button
                     className="btn btn-outline grow btn-sm"
                     disabled={isBusy}
-                    onClick={() => act(item, false)}
+                    onClick={() => { setRejecting(item); setRejectReason(""); }}
                   >
                     <X size={15} /> {isBusy ? "Rejecting..." : "Reject"}
                   </button>
@@ -133,6 +136,37 @@ export function AdminQueue() {
         </div>
       )}
       </>}
+
+      {rejecting && (
+        <div className="overlay" onClick={() => setRejecting(null)}>
+          <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="reject-title">
+            <div className="sheet-grab" />
+            <h3 id="reject-title" className="h3">Reject {rejecting.name || "listing"}?</h3>
+            <p className="small muted" style={{ marginTop: 4 }}>The owner sees this reason and can fix it before applying again.</p>
+            <label htmlFor="reject-reason" className="tiny semi" style={{ display: "block", marginTop: 12 }}>Reason</label>
+            <textarea
+              id="reject-reason"
+              className="input"
+              rows={3}
+              maxLength={300}
+              placeholder="e.g. Photos don't show the shop, or the address is incomplete"
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              style={{ width: "100%", marginTop: 6 }}
+            />
+            <div className="row gap-8" style={{ marginTop: 14 }}>
+              <button className="btn btn-outline grow" onClick={() => setRejecting(null)}>Cancel</button>
+              <button
+                className="btn btn-red grow"
+                disabled={rejectReason.trim().length < 5}
+                onClick={() => { const item = rejecting; setRejecting(null); void act(item, false, rejectReason); }}
+              >
+                Reject
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

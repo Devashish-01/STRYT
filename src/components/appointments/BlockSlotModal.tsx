@@ -19,7 +19,7 @@ export default function BlockSlotModal({ date, timeLabel, affected = [], onConfi
   const dateLabel = date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 1250, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} onClick={onClose}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 1250, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} data-back-close="" onClick={onClose}>
       <div className="card col gap-14" style={{ width: "100%", maxWidth: 380, padding: 20, background: "var(--surface)" }} onClick={(e) => e.stopPropagation()}>
         <div className="row between center-v">
           <div className="bold" style={{ fontSize: 16 }}>{timeLabel ? "Block this slot" : "Block the whole day"}</div>

@@ -6,7 +6,7 @@ import { useParams } from "react-router-dom";
 import { AppBar } from "@/components/common";
 import { Skeleton, ErrorView } from "@/components/states";
 import { providerService, catalogService } from "@/services";
-import { useQuery } from "@/hooks/useApi";
+import { useQuery, invalidateQueryCache } from "@/hooks/useApi";
 import { useApp } from "@/store";
 import { X, Plus } from "@/components/Icons";
 import RadiusSelector from "@/components/RadiusSelector";
@@ -69,6 +69,8 @@ export default function ProviderProfileEditor() {
         ...(categoryChanged && cat ? { categoryId: cat } : {}),
       });
       if (categoryChanged) setCat(updated.categoryId);
+      // The public profile keeps a stale-while-revalidate copy; drop it so it doesn't flash the old details.
+      invalidateQueryCache(`provider:${id}`);
       await Promise.all([refetch(), refetchCategoryChange()]);
       showToast(categoryChanged ? t("category_change_submitted") : "Profile saved");
     } catch {

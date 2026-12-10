@@ -156,6 +156,7 @@ export function LiveShareProvider({ children }: { children: ReactNode }) {
       }
 
       const id = await emergencyService.startShare(fix.lat, fix.lng);
+      if (!id) showToast("Could not start sharing — try again");
       if (id) {
         // start_live_share may resume a running share, which keeps its original expiry — read it back.
         const share = await emergencyService.myActiveShare().catch(() => null);

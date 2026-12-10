@@ -1719,6 +1719,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           tokenId={payingQueueTokenId}
           businessName={b.name}
           businessUpiId={b.upiId ?? null}
+          dayNo={myQueueEntries?.find((q) => q.tokenId === payingQueueTokenId)?.dayNo}
           onPaid={refetchMyQueues}
           onClose={() => setPayingQueueTokenId(null)}
         />

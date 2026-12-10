@@ -13,7 +13,7 @@ import { AppointmentSheet, type BookingPackage } from "@/components/AppointmentS
 import { evaluateProviderAvailability, DEFAULT_WORKING_HOURS } from "@/utils/availability";
 import { Calendar, Image as ImageIcon, X as XIcon, CheckCircle2, RotateCcw, CalendarClock, CreditCard, Plus, Store, Star, MapPin, ChevronRight } from "@/components/Icons";
 import { PaymentSheet } from "@/components/PaymentSheet";
-import ReviewSheet from "@/components/ReviewSheet";
+import TargetReviewSheet from "@/components/TargetReviewSheet";
 import { PaymentStatusCard } from "@/components/PaymentStatusCard";
 import { PhotoPreviewModal } from "@/components/appointments/PhotoPreviewModal";
 import { CancelAttributionNote } from "@/components/appointments/CancelAttributionNote";
@@ -27,6 +27,8 @@ import { resolvePackage, BUSINESS_PACKAGES, PACKAGE_KEYS, type BusinessPackageKe
 import { useI18n } from "@/lib/i18n";
 import { formatDate, formatOrderDateTime } from "@/lib/format";
 import { errorMessage } from "@/lib/errorMessage";
+import { DayNumberBadge } from "@/components/DayNumberBadge";
+import { formatDayNo, indiaBusinessDate } from "@/lib/dayNumber";
 
 // A booking counts as "upcoming" while it is still live (in progress). Once completed, delivered, or cancelled, it moves to Past.
 function isUpcoming(a: AppointmentRecord): boolean {
@@ -425,6 +427,17 @@ export default function MyAppointments() {
                 const pastDueUnpaid = false;
                 return (
                   <div key={apt.id} className="card col gap-10 queue-row-enter" style={{ padding: 14, border: pastDueUnpaid ? "1px solid var(--amber-300)" : undefined }}>
+                    {apt.dayNo && apt.businessDate === indiaBusinessDate() && (
+                      <div className="small semi" style={{ color: "var(--brand-700)" }}>
+                        {tf("dayno_you_are", { n: formatDayNo(apt.dayNo) })}
+                      </div>
+                    )}
+                    <DayNumberBadge
+                      dayNo={apt.businessDate === indiaBusinessDate() ? apt.dayNo : undefined}
+                      daySeq={apt.businessDate === indiaBusinessDate() ? apt.daySeq : undefined}
+                      orderCode={apt.orderCode}
+                      size="sm"
+                    />
                     <div className="row between center-v">
                       <div>
                         <div className="bold small" style={{ color: "var(--ink-900)" }}>{apt.targetName}</div>
@@ -720,7 +733,9 @@ export default function MyAppointments() {
 
       {/* Rate & Review Sheet */}
       {reviewingApt && (
-        <ReviewSheet
+        <TargetReviewSheet
+          targetType={reviewingApt.targetType === "PROVIDER" ? "PROVIDER" : "BUSINESS"}
+          targetId={reviewingApt.targetId}
           targetName={reviewingApt.targetName}
           onSubmit={async (rating, comment) => {
             if (reviewingApt.targetType === "PROVIDER") {

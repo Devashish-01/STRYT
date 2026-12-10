@@ -5,6 +5,8 @@ import { inr } from "@/lib/format";
 import { summarizeLines } from "@/lib/orderLines";
 import { appointmentService } from "@/services";
 import { useApp } from "@/store";
+import { useMyDayNo } from "@/hooks/useMyDayNo";
+import { upiOrderNote } from "@/lib/dayNumber";
 import { PaymentMethodPanel } from "@/components/PaymentMethodPanel";
 import type { CatalogItem, PaymentMethod } from "@/types";
 import { errorMessage } from "@/lib/errorMessage";
@@ -30,6 +32,7 @@ export function WalkInPaySheet({ targetId, businessName, businessUpiId, catalog,
   const { showToast } = useApp();
   const [cart, setCart] = useState<Record<string, number>>(initialCart);
   const [claiming, setClaiming] = useState(false);
+  const dayNo = useMyDayNo(targetId, true);
 
   function add(itemId: string, delta: number) {
     const item = catalog.find((c) => c.id === itemId);
@@ -139,7 +142,7 @@ export function WalkInPaySheet({ targetId, businessName, businessUpiId, catalog,
               businessUpiId={businessUpiId}
               businessName={businessName}
               amount={total}
-              txnNote="Purchase"
+              txnNote={upiOrderNote({ dayNo, fallback: "Purchase" })}
               cashTitle="Pay in cash at the counter"
               cashBody="Hand over the cash, then tap below. The shop confirms they received it before it counts as paid."
               claiming={claiming}

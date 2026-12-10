@@ -89,7 +89,7 @@ export default function ManageDashboard() {
     () => notificationService.getUnreadCount({ scope: "BUSINESS", id }), "notifications", [id, user.id], user.id ? `user_id=eq.${user.id}` : undefined, `notif:business:${id}`,
   );
   const { data: chatUnread } = useQueryWithRealtime(
-    () => chatService.totalUnread({ scope: "BUSINESS", id }), "conversations", [id], undefined, `chat:business:${id}`,
+    () => chatService.totalUnread({ scope: "BUSINESS", id }), "conversations", [id], `subject_id=eq.${id}`, `chat:business:${id}`,
   );
 
   useEffect(() => {

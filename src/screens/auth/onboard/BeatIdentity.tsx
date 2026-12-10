@@ -4,7 +4,7 @@ import { Camera, Loader, Phone } from "@/components/Icons";
 import { LANGUAGES_ENABLED } from "@/lib/features";
 import { useI18n, LANG_LABELS, type Lang } from "@/lib/i18n";
 import { isUnusableName } from "@/lib/publicName";
-import { formatPhone, isValidPhone, normalizePhone } from "@/lib/phone";
+import { formatPhone, isSamplePhone, isValidPhone, normalizePhone } from "@/lib/phone";
 import { uploadService } from "@/services";
 import { useApp } from "@/store";
 import { BeatFrame } from "./BeatFrame";
@@ -89,7 +89,7 @@ export function BeatIdentity({ name, avatar, phone, ageConfirmed, busy, onDone }
             autoComplete="tel" maxLength={18} placeholder={t("mobile_phone_placeholder")}
             aria-invalid={phoneTouched && !phoneOk} aria-describedby="onboard-phone-hint" />
           <p id="onboard-phone-hint" className={`onb-hint ${phoneTouched && !phoneOk ? "bad" : ""}`}>
-            {phoneTouched && !phoneOk ? t("ob_phone_invalid") : t("ob_phone_why")}
+            {phoneTouched && !phoneOk ? t(isSamplePhone(phoneDraft) ? "ob_phone_sample" : "ob_phone_invalid") : t("ob_phone_why")}
           </p>
         </div>
       ) : (

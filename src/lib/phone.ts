@@ -44,7 +44,23 @@ export function normalizePhone(input: string): string {
  */
 export function isValidPhone(input: string): boolean {
   const e164 = normalizePhone(input);
-  return /^\+91[6-9]\d{9}$/.test(e164);
+  return /^\+91[6-9]\d{9}$/.test(e164) && !isSamplePhone(e164);
+}
+
+/**
+ * Numbers that pass the format check but are never someone's own: the country's stock example
+ * (9876543210, which this app also used to show as its field hint), one digit repeated, and a straight
+ * run up or down. Google Play's pre-launch test robots type the field hint into every phone input, and
+ * five production accounts ended up holding 9876543210 that way (2026-11-26 → 2026-12-07).
+ */
+export function isSamplePhone(input: string): boolean {
+  const d = normalizePhone(input).replace(/\D/g, "").slice(-IN_NATIONAL_LEN);
+  if (d.length !== IN_NATIONAL_LEN) return false;
+  if (/^(\d)\1+$/.test(d)) return true;
+  if ("01234567890123456789".includes(d) || "98765432109876543210".includes(d)) return true;
+  // Two alternating digits (9898989898) and the half-repeat (9876598765) are as fake as the run itself.
+  if (/^(\d\d)\1{4}$/.test(d) || /^(\d{5})\1$/.test(d)) return true;
+  return false;
 }
 
 /** "+919876543210" → "+91 98765 43210", for display only. Never store the formatted form. */

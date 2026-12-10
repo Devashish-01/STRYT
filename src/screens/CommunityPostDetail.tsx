@@ -5,8 +5,8 @@ import { communityService, businessService, providerService, socialService, uplo
 import ShareCard from "@/components/ShareCard";
 import { useQueryWithRealtime, useQuery } from "@/hooks/useApi";
 import { getSupabase, hasSupabaseEnv } from "@/lib/supabaseClient";
-import { ListSkeleton } from "@/components/states";
-import { SafeImg } from "@/components/common";
+import { ListSkeleton, ErrorView } from "@/components/states";
+import { SafeImg, EmptyState } from "@/components/common";
 import { inr } from "@/lib/format";
 import { useApp } from "@/store";
 import GuestSignInPrompt from "@/components/GuestSignInPrompt";
@@ -76,7 +76,7 @@ export default function CommunityPostDetail() {
   );
 
   // Use passed post for instant display; re-fetch in background for freshness.
-  const { data: fetched, refetch: refetchPost } = useQueryWithRealtime(() => communityService.get(id, user.lat || undefined, user.lng || undefined), "community_posts", [id, user.lat, user.lng], `id=eq.${id}`);
+  const { data: fetched, loading: postLoading, error: postError, refetch: refetchPost } = useQueryWithRealtime(() => communityService.get(id, user.lat || undefined, user.lng || undefined), "community_posts", [id, user.lat, user.lng], `id=eq.${id}`);
   const post: CommunityPost | undefined = fetched ?? state?.post;
 
   // Whether this viewer may comment, and if not, why. Asked of the same
@@ -244,10 +244,13 @@ export default function CommunityPostDetail() {
   }, [post?.liked, post?.likes, likeOverride]);
   useEffect(() => { setResolvedOverride(null); }, [post?.resolved]);
 
+  // A deleted/hidden post or a failed read must not leave the skeleton up forever.
   if (!post) return (
     <div className="screen">
       <div className="appbar"><button className="icon-btn" onClick={() => nav(-1)} aria-label={t("go_back")}><ArrowLeft size={20} /></button></div>
-      <ListSkeleton count={3} />
+      {postLoading ? <ListSkeleton count={3} />
+        : postError ? <div className="page-pad"><ErrorView error={postError} onRetry={refetchPost} /></div>
+        : <EmptyState emoji="📝" title={t("post_not_found")} text={t("post_not_found_desc")} />}
     </div>
   );
 

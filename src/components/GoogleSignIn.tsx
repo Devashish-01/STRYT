@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { otpErrorKey } from "@/lib/authErrors";
 import { Loader } from "./Icons";
 import { authService } from "@/services/core/authService";
 import { useApp } from "@/store";
@@ -11,11 +12,16 @@ export default function GoogleSignIn({ showLegal = true }: { showLegal?: boolean
   const [loading, setLoading] = useState(false);
   const { showToast } = useApp();
   const { t } = useI18n();
+  const nav = useNavigate();
   async function signIn() {
     if (loading) return;
     setLoading(true);
     try { await authService.signInWithGoogle(); }
-    catch (error) { showToast(error instanceof Error ? error.message : t("login_failed")); }
+    catch (error) {
+      // Supabase Auth refuses an admin-suspended account (user_banned): explain instead of showing its raw text.
+      if (otpErrorKey(error) === "account_suspended_signin") { nav("/auth/suspended"); return; }
+      showToast(error instanceof Error ? error.message : t("login_failed"));
+    }
     finally { setLoading(false); }
   }
   return (

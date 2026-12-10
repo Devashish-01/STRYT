@@ -4,6 +4,8 @@ import { AppBar, EmptyState, SafeImg } from "@/components/common";
 import { ListSkeleton, ErrorView } from "@/components/states";
 import { socialService, communityService } from "@/services";
 import { PostSummaryRow } from "@/components/cards";
+import { useLoadMore, type Page } from "@/hooks/useLoadMore";
+import { LoadMoreButton } from "@/components/LoadMoreButton";
 import { useQuery } from "@/hooks/useApi";
 import { useApp } from "@/store";
 import { useI18n } from "@/lib/i18n";
@@ -38,11 +40,16 @@ export default function MyActivity() {
     });
   }, [bizId, provId, user.id]);
 
-  const { data: postData, loading: postsLoading, error: postsError, refetch: refetchPosts } = useQuery<CommunityPost[]>(() => {
-    if (bizId) return communityService.byAuthorRef("business", bizId);
-    if (provId) return communityService.byAuthorRef("provider", provId);
-    return communityService.byAuthor(user.id);
-  }, [bizId, provId, user.id]);
+  // Paged by created_at; the archive used to stop at the newest 30 posts without saying so.
+  const postsPage = async (before?: string): Promise<Page<CommunityPost, string>> => {
+    const page = bizId ? await communityService.byAuthorRefPage("business", bizId, before)
+      : provId ? await communityService.byAuthorRefPage("provider", provId, before)
+      : await communityService.byAuthorPage(user.id, before);
+    return { items: page.posts, next: page.nextBefore };
+  };
+  const { data: firstPosts, loading: postsLoading, error: postsError, refetch: refetchPosts } = useQuery(() => postsPage(), [bizId, provId, user.id]);
+  const morePosts = useLoadMore(firstPosts, postsPage);
+  const postData = firstPosts ? morePosts.items : undefined;
 
   const stories = storyData ?? [];
   const posts = postData ?? [];
@@ -106,6 +113,7 @@ export default function MyActivity() {
               {posts.map((p) => (
                 <PostSummaryRow key={p.id} post={p} onClick={() => nav(`/community/${p.id}`, { state: { post: p } })} />
               ))}
+              <LoadMoreButton hasMore={morePosts.hasMore} loading={morePosts.loadingMore} failed={morePosts.failed} onClick={() => void morePosts.loadMore()} />
             </div>
           )
         )}

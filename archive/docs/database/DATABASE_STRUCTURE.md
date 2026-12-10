@@ -10,7 +10,7 @@ STRYT is backed by **PostgreSQL 15+** deployed on **Supabase**, utilizing **Post
 
 | Metric | Count | Details |
 | :--- | :--- | :--- |
-| **Total Registered Objects (`public` + `private`)** | **110+** | 106 public tables & 3 public views (`src/types/database.types.ts`), 1 private compliance table, PostGIS catalogs |
+| **Total Registered Objects (`public` + `private`)** | **110+** | 108 public tables & 3 public views (`src/types/database.types.ts`), 1 private compliance table, PostGIS catalogs |
 | **Database Schemas** | **4** | `public` (application domain), `private` (IT Rules retention), `analytics` (user & seller traits), `extensions` (PostGIS, pgcrypto) |
 | **Custom Enumerations** | **7** | `business_operating_model`, `agreement_status`, `entity_status`, `request_status`, `proposal_status`, `stock_status`, `category_kind` |
 | **Database Views** | **4** | `customer_unified_activity`, `analytics.user_traits`, `analytics.seller_traits`, PostGIS catalogs |
@@ -1055,6 +1055,7 @@ Core commerce transaction engine supporting scheduled appointments, retail deliv
 
 | Column | Data Type | Nullable | Details / Business Description |
 | :--- | :--- | :---: | :--- |
+| `business_date` | `string` | No | India-time (Asia/Kolkata) calendar day of `scheduled_for`; the day `day_no` belongs to. Set by trigger `zz_assign_day_number` |
 | `cancelled_by` | `string` | Yes | Field storing `cancelled by` |
 | `cash_collected_amount` | `number` | Yes | Cash collected by rider upon delivery handoff |
 | `cash_collected_at` | `string` | Yes | Field storing `cash collected at` |
@@ -1065,6 +1066,8 @@ Core commerce transaction engine supporting scheduled appointments, retail deliv
 | `customer_name` | `string` | Yes | Field storing `customer name` |
 | `customer_user_id` | `string` | No | Customer placing the booking or order |
 | `date_label` | `string` | Yes | Field storing `date label` |
+| `day_no` | `number` | No | Customer's number at this shop for `business_date` (#1 at midnight IST). Same for all of a customer's orders and queue tokens there that day; walk-ins recorded by the shop get their own. Read-only to clients |
+| `day_seq` | `number` | No | Which of the customer's orders at this shop that day this is (1, 2, …). Read-only to clients |
 | `delivery_address_line` | `string` | Yes | Field storing `delivery address line` |
 | `delivery_eta_text` | `string` | Yes | Field storing `delivery eta text` |
 | `delivery_fee` | `number` | No | Calculated delivery fee charged to customer |
@@ -1078,6 +1081,7 @@ Core commerce transaction engine supporting scheduled appointments, retail deliv
 | `items` | `Json` | Yes | JSONB snapshot of ordered items with quantities and prices |
 | `notes` | `string` | Yes | Field storing `notes` |
 | `nudged_at` | `string` | Yes | Field storing `nudged at` |
+| `order_code` | `string` | No | Permanent unique order ID `ST-XXXXXX` (6 Crockford base32 chars) for refunds, disputes and support; unique index `appointments_order_code_uq`. Read-only to clients |
 | `overdue_nudged_at` | `string` | Yes | Field storing `overdue nudged at` |
 | `package_id` | `string` | Yes | Entity relation ID references `packages` |
 | `package_name` | `string` | Yes | Field storing `package name` |
@@ -1336,11 +1340,13 @@ Manages walk-in customer queues, digital line tokens, average service wait times
 | Column | Data Type | Nullable | Details / Business Description |
 | :--- | :--- | :---: | :--- |
 | `arrived_at` | `string` | Yes | Field storing `arrived at` |
+| `business_date` | `string` | No | India-time calendar day of `created_at` |
 | `business_id` | `string` | No | References businesses(id) |
 | `closed_reason` | `string` | Yes | Field storing `closed reason` |
 | `created_at` | `string` | No | Record creation timestamptz (default now()) |
 | `customer_name` | `string` | No | Field storing `customer name` |
 | `customer_user_id` | `string` | Yes | User account foreign key references public.users(id) |
+| `day_no` | `number` | No | Customer's number at this shop today — shared with their orders today (see `daily_customer_numbers`). Read-only to clients |
 | `id` | `string` | No | Unique primary key identifier |
 | `party_size` | `string` | No | Field storing `party size` |
 | `payment_amount` | `number` | Yes | Field storing `payment amount` |
@@ -1348,6 +1354,26 @@ Manages walk-in customer queues, digital line tokens, average service wait times
 | `payment_reference` | `string` | Yes | Field storing `payment reference` |
 | `payment_status` | `string` | No | Field storing `payment status` |
 | `status` | `string` | No | 'WAITING', 'CALLED', 'SERVING', 'COMPLETED', 'CANCELLED', 'NO_SHOW' |
+
+---
+
+#### `daily_customer_numbers` (`20261209010000_daily_customer_numbers.sql`)
+
+**Status**: live on staging and production since 2026-12-09 (`supabase/APPLY_LOG.md` row 88).
+
+**Purpose**: Allocator for the per-shop daily customer number (`appointments.day_no`, `queue_tokens.day_no`). A customer keeps one number per shop per India-time day, so every order and queue token they place there that day carries the same #N. Numbering restarts at #1 at midnight IST for every shop with no job and no per-shop setting: a new `business_date` simply has no rows yet.
+
+**Load**: one indexed `max()` and one insert per order, serialised per shop-day by `pg_advisory_xact_lock` (different shops never wait on each other). Self-cleaning: each shop's first number of a day deletes that shop's rows from before yesterday, so the table holds only a couple of days of rows. Orders keep their numbers; only the customer-to-number link (needed while the day is live) is removed.
+
+**Access**: RLS on; all privileges revoked from `public`, `anon`, `authenticated`. Only the SECURITY DEFINER functions listed in section 6 touch it.
+
+| Column | Data Type | Nullable | Details / Business Description |
+| :--- | :--- | :---: | :--- |
+| `business_date` | `string` | No | India-time calendar day |
+| `created_at` | `string` | No | When the number was handed out |
+| `customer_user_id` | `string` | Yes | The customer; null for shop-recorded walk-ins and walk-in queue tokens (each gets a fresh number). Partial unique index on `(target_id, business_date, customer_user_id)` where not null |
+| `day_no` | `number` | No | The number (> 0). PK `(target_id, business_date, day_no)` |
+| `target_id` | `string` | No | Business or provider id (no FK: covers both) |
 
 ---
 
@@ -2272,6 +2298,20 @@ Enforces platform safety through multi-criteria ratings, peer endorsements, comm
 
 ---
 
+#### `account_suspensions`
+
+**Purpose**: (`20261210020000_account_suspension.sql`, live on staging + production 2026-12-10, APPLY_LOG row 91) Accounts an admin has suspended, one row per account. Written only by `admin_suspend_user` / `admin_unsuspend_user`; the suspended person can read their own row (the app shows the reason on `/auth/suspended`), admins read all rows. Suspension also sets `auth.users.banned_until` (now + 100 years), so Supabase Auth refuses Google, phone-bridge and password sign-in and every token refresh, and deletes the account's `auth.sessions`.
+
+**Foreign Key Relationships**:
+- `user_id` -> `users(id)` *(account_suspensions_user_id_fkey, on delete cascade)*
+
+| Column | Data Type | Nullable | Details / Business Description |
+| :--- | :--- | :---: | :--- |
+| `user_id` | `text` | No | Primary key; the suspended account |
+| `reason` | `text` | No | 5–500 characters, shown to the person |
+| `suspended_by` | `text` | No | Admin user id |
+| `suspended_at` | `timestamptz` | No | Default now() |
+
 ### 12. Analytics, Diagnostics, Support & Platform Governance
 
 Product telemetry, event tracking, frontend error monitoring, customer support tickets, gamified leaderboard points, and admin audit logs.
@@ -2590,6 +2630,11 @@ STRYT implements strict transactional integrity via PostgreSQL `SECURITY DEFINER
 | `_verify_entity_password(p_kind, p_entity_id, p_password)` | SECURITY DEFINER | Verifies SHA-256 salted password hashes for business and provider console accounts. Implements exponential backoff lockouts (capped at 24h) in `entity_password_attempts`. |
 | `try_lease_phone_login(p_user_id, p_seconds)` | SECURITY DEFINER | Acquires an exclusive 15-second distributed lease in `phone_login_lease` during OTP verification to prevent concurrent sign-in race conditions. |
 | `bridge_rate_check(p_bucket, p_key_hash, p_limit, p_window)` | SECURITY DEFINER | Evaluates rate limit counters in `auth_bridge_attempts` for IP and phone buckets without rolling back on rejection. |
+| `my_day_no_at(p_target_id)` | SECURITY DEFINER | Signed-in customer's number at a business/provider for today, assigning it if needed (`UNAUTHENTICATED`, `TARGET_NOT_FOUND`). Used for the UPI note on pay-first screens before the order row exists; the order then gets the same number. Granted to `authenticated` only. |
+| `assign_daily_customer_number(p_target_id, p_business_date, p_customer_user_id)` / `new_order_code()` | SECURITY DEFINER (internal) | Number allocator and `ST-XXXXXX` generator behind triggers `zz_assign_day_number` (BEFORE INSERT on `appointments` and `queue_tokens`; named `zz_` so they run after the existing insert validators). Revoked from every app role. `trg_guard_day_number_columns` (BEFORE UPDATE) raises `ORDER_NUMBER_IMMUTABLE` if a client changes `business_date`, `day_no`, `day_seq` or `order_code`. |
+| `my_engagement_summary()` | SECURITY DEFINER, STABLE | (`20261209020000`, live on staging + production 2026-12-09, APPLY_LOG row 89) Caller-only flags `has_stay` (any LINKED `pg_residents` row), `has_stay_invite` (reuses `pg_my_pending_invites()`), `has_queues`, `has_agreements` (as requester or responder; all four probes use existing indexes). Drives opt-in menu rows and lets Home/Profile skip the PG RPCs for non-residents. Granted to `authenticated` only; the client shows every row if it fails. |
+| `admin_suspend_user(p_user_id, p_reason)` / `admin_unsuspend_user(p_user_id)` | SECURITY DEFINER | (`20261210020000`, APPLY_LOG row 91) Admin-only (`is_admin()`); refuses self (`CANNOT_SUSPEND_SELF`), admins (`CANNOT_SUSPEND_ADMIN`), unknown accounts and reasons under 5 characters. Suspend writes `account_suspensions`, sets `auth.users.banned_until`, deletes `auth.sessions` (refresh tokens cascade), closes the person's open `USER` reports as `ACTION_TAKEN` and logs `SUSPEND` in `admin_actions`; lift reverses the record and the ban (`UNSUSPEND`, `NOT_SUSPENDED` if there was none). Anon has no execute. |
+| `stryt_business_date(p_at)` | IMMUTABLE SQL | `(p_at at time zone 'Asia/Kolkata')::date`, the single definition of "which day" for numbering. |
 | `take_queue_token(p_business_id)` | SECURITY DEFINER | Atomically issues the next daily sequential queue token for walk-in visits under concurrency locks. |
 | `advance_queue(p_business_id, p_action)` | SECURITY DEFINER | Merchant counter queue control advancing tokens from `WAITING` -> `CALLED` -> `SERVING` -> `COMPLETED`. |
 | `pg_upsert_resident(...)` | SECURITY DEFINER | Owner/warden (`'residents'` scope) creates/updates a `pg_residents` bed assignment (with `residents` feature write check and optional `@alias` invite) and generates a 6-char `invite_code`. |
@@ -2613,6 +2658,6 @@ Every public table in STRYT enforces Row Level Security (`ALTER TABLE ... ENABLE
 - **Temporal & Status Compound Indexes**: Frequently filtered queries utilize composite indexes, e.g., `appointments(customer_user_id, status, scheduled_for DESC)` and `order_events(appointment_id, created_at)`.
 - **Partial Indexes**: Highly selective indexes filter active items only, such as `messages(entity_id) WHERE entity_id IS NOT NULL` and `conversations(team_entity_id) WHERE team_entity_id IS NOT NULL`.
 
-*Recent schema updates (through Dec 2026 / `312` migrations): `enabled_features` on `businesses` & `providers`, `follow_requests`, `listing_category_change_requests`, `delivery_location_history`, `story_mutes`, `package_switch_audit`, lead identity protection (`20261205000100`), rating reply notification access (`20261205000200`), verticalized PG/Hostel management (`20261206010000_pg_stay_and_residents.sql`: `stay` package, `'residents'` feature/scope, `pg_residents`, `pg_rent_dues`, `pg_tickets`), explicit clickwrap / `LEGAL_VERSION = '2026-12-06.1'` sync (`20261206020000_clickwrap_and_legal_version_sync.sql`, retiring `record_login_acceptance`), and `20261207010000_pg_setup_profile_and_trigger_fixes.sql` (`businesses.stay_profile` JSONB + fixed `notify_admins_business_pending()`).*  
+*Recent schema updates (through Dec 2026 / `312` migrations): `enabled_features` on `businesses` & `providers`, `follow_requests`, `listing_category_change_requests`, `delivery_location_history`, `story_mutes`, `package_switch_audit`, lead identity protection (`20261205000100`), rating reply notification access (`20261205000200`), verticalized PG/Hostel management (`20261206010000_pg_stay_and_residents.sql`: `stay` package, `'residents'` feature/scope, `pg_residents`, `pg_rent_dues`, `pg_tickets`), explicit clickwrap / `LEGAL_VERSION = '2026-12-06.1'` sync (`20261206020000_clickwrap_and_legal_version_sync.sql`, retiring `record_login_acceptance`), and `20261207010000_pg_setup_profile_and_trigger_fixes.sql` (`businesses.stay_profile` JSONB + fixed `notify_admins_business_pending()`). `20261210010000_pg_room_counts_without_stock_tracking.sql` (live on staging + production 2026-12-10, APPLY_LOG row 90) lets `guard_seller_catalog_inventory_mode()` accept a `FINITE` catalog item when a business has `inventory` **or** `residents` (a PG's beds), and makes `verify_seller_feature_disable()` refuse to turn off whichever of the two would leave counted items uncovered; providers are unchanged. Test: `supabase/tests/pg_room_counts.test.sql`. `20261210020000_account_suspension.sql` (live on staging + production 2026-12-10, APPLY_LOG row 91) adds `account_suspensions` and `admin_suspend_user` / `admin_unsuspend_user` (see §6); test: `supabase/tests/account_suspension.test.sql`.*  
 *Document generated from live database types (`src/types/database.types.ts`) and migrations (`supabase/migrations/`).*  
 *Platform: STRYT Hyperlocal Architecture | Supabase Engine: PostgreSQL 15+*

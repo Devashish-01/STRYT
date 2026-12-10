@@ -231,6 +231,10 @@ function rowToRecord(r: any): AppointmentRecord {
     cashCollectedAt: r.cash_collected_at ?? null,
     cashSettledAt: r.cash_settled_at ?? null,
     items: linesFromRows(r.items),
+    dayNo: typeof r.day_no === "number" ? r.day_no : undefined,
+    daySeq: typeof r.day_seq === "number" ? r.day_seq : undefined,
+    businessDate: r.business_date ?? undefined,
+    orderCode: r.order_code ?? undefined,
   };
 }
 
@@ -826,6 +830,18 @@ export const appointmentService = {
       throw new Error(msg || "Couldn't add the walk-in booking. Please try again.");
     }
 
+  },
+
+  async myDayNoAt(targetId: string): Promise<number | null> {
+    // Today's number for the signed-in customer at this shop (assigning it if needed), for the UPI note on
+    // pay-first screens. Purely a label: on any failure the note falls back to plain text, so this never throws.
+    try {
+      const { data, error } = await getSupabase().rpc("my_day_no_at", { p_target_id: targetId });
+      if (error || typeof data !== "number") return null;
+      return data;
+    } catch {
+      return null;
+    }
   },
 
   /**

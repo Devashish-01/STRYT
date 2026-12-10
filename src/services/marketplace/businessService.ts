@@ -14,6 +14,7 @@ import { notificationService } from "@/services/engagement/notificationService";
 import { getRelatableBusinessCover, getRelatableBusinessGallery, enrichCatalogItems, enrichBusinessPortfolio } from "@/lib/curatedImages";
 import { isExcludedMarketplaceEntry, MARKETPLACE_UNAVAILABLE, RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
 import { requireMarketplaceEntry, visibleMarketplaceEntries } from "./catalogService";
+import { notifyEngagementChanged } from "@/lib/optInSurfaces";
 
 // A Postgrest UPDATE that's blocked by RLS (no row satisfies the policy) returns
 // success with zero rows affected, not an error — so throwIfError alone can't
@@ -298,12 +299,12 @@ export const businessService = {
       const [settingsRes, tokensRes, servedRes] = await Promise.all([
         sb.from("queue_settings").select("is_open, avg_service_min").eq("business_id", businessId).maybeSingle(),
         sb.from("queue_tokens")
-          .select("id, customer_name, customer_user_id, party_size, status, created_at, arrived_at, payment_status, payment_method, payment_amount, payment_reference")
+          .select("id, customer_name, customer_user_id, party_size, status, created_at, arrived_at, payment_status, payment_method, payment_amount, payment_reference, day_no")
           .eq("business_id", businessId)
           .in("status", ["WAITING", "CALLED"])
           .order("created_at", { ascending: true }),
         sb.from("queue_tokens")
-          .select("id, customer_name, customer_user_id, party_size, status, created_at, arrived_at, payment_status, payment_method, payment_amount, payment_reference, customer:users!customer_user_id(alias, show_name_publicly)")
+          .select("id, customer_name, customer_user_id, party_size, status, created_at, arrived_at, payment_status, payment_method, payment_amount, payment_reference, day_no, customer:users!customer_user_id(alias, show_name_publicly)")
           .eq("business_id", businessId)
           .eq("status", "SERVED")
           .gte("created_at", since)
@@ -317,6 +318,7 @@ export const businessService = {
         joinedAtISO: t.created_at,
         arrivedAt: t.arrived_at ?? null,
         customerUserId: t.customer_user_id ?? null,
+        dayNo: typeof t.day_no === "number" ? t.day_no : undefined,
         paymentStatus: (t.payment_status ?? "UNPAID") as PaymentStatus,
         paymentMethod: (t.payment_method ?? null) as PaymentMethod | null,
         paymentAmount: t.payment_amount ?? null,
@@ -356,7 +358,7 @@ export const businessService = {
     const sb = getSupabase();
     const { data, error } = await sb
       .from("queue_tokens")
-      .select("id, customer_name, party_size, status, closed_reason, created_at, payment_status, payment_method, payment_amount")
+      .select("id, customer_name, party_size, status, closed_reason, created_at, payment_status, payment_method, payment_amount, day_no")
       .eq("business_id", businessId)
       .in("status", ["SERVED", "LEFT", "EXPIRED"])
       .order("created_at", { ascending: false })
@@ -370,6 +372,7 @@ export const businessService = {
       // queue_tokens_status_check constrains this column to exactly QueueTokenStatus's members.
       status: t.status as QueueTokenStatus,
       closedReason: t.closed_reason ?? null,
+      dayNo: typeof t.day_no === "number" ? t.day_no : undefined,
       paymentStatus: (t.payment_status ?? "UNPAID") as PaymentStatus,
       paymentMethod: (t.payment_method ?? null) as PaymentMethod | null,
       paymentAmount: t.payment_amount ?? null,
@@ -514,6 +517,7 @@ export const businessService = {
     if (!data || data.length === 0) {
       throw new Error("Couldn't join the queue — you may not have permission. Try again.");
     }
+    notifyEngagementChanged();
     return { ok: true };
   },
 
@@ -557,7 +561,7 @@ export const businessService = {
     try { await sb.rpc("close_stale_queue_tokens"); } catch { /* cleanup is best-effort */ }
     const { data, error } = await sb
       .from("queue_tokens")
-      .select("id, business_id, status, closed_reason, party_size, created_at, payment_status, payment_method, payment_amount, payment_reference, businesses!business_id(name, cover_image, upi_id, lat, lng, owner_user_id, category_id, category_name, sub_category, package_key)")
+      .select("id, business_id, status, closed_reason, party_size, created_at, payment_status, payment_method, payment_amount, payment_reference, day_no, businesses!business_id(name, cover_image, upi_id, lat, lng, owner_user_id, category_id, category_name, sub_category, package_key)")
       .eq("customer_user_id", uid)
       .order("created_at", { ascending: false })
       .limit(100);
@@ -612,6 +616,7 @@ export const businessService = {
         peopleAhead,
         partySize: r.party_size ?? "1 person",
         joinedAtISO: r.created_at,
+        dayNo: typeof r.day_no === "number" ? r.day_no : undefined,
         estWaitMin: r.status === "WAITING" ? weightedWaitMin(sizesAhead, avg) : 0,
         businessUpiId: r.businesses?.upi_id ?? null,
         paymentStatus: (r.payment_status ?? "UNPAID") as PaymentStatus,

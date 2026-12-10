@@ -107,10 +107,10 @@ export default function PublicProfile() {
     [id],
     `public-profile:${id}`
   );
-  const { data: followersData } = useQuery(
-    () => (id ? socialService.followers(id) : Promise.resolve([])),
+  const { data: followerCount } = useQuery(
+    () => (id ? socialService.followerCount(id) : Promise.resolve(0)),
     [id],
-    `followers:${id}`
+    `follower-count:${id}`
   );
   const {
     data: userStoriesData,
@@ -166,7 +166,7 @@ export default function PublicProfile() {
 
   const liveStories = useMemo(() => userStoriesData ?? [], [userStoriesData]);
   const highlights = useMemo(() => userHighlightsData ?? [], [userHighlightsData]);
-  const followersCount = followersData?.length ?? 0;
+  const followersCount = followerCount ?? 0;
   const posts = useMemo(() => u?.posts ?? [], [u?.posts]);
   const visiblePosts = useMemo(() => filterVisiblePublicPosts(posts, isSelf), [posts, isSelf]);
   const postsStatCount = useMemo(

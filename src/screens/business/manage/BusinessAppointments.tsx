@@ -19,6 +19,8 @@ import { haversineKm } from "@/lib/geocode";
 import type { AppointmentRecord, BlockedSlot, CancelledBy, PaymentMethod } from "@/types";
 import { dateKey, DEFAULT_WORKING_HOURS, parseTimeToMinutes } from "@/utils/availability";
 import { copyText } from "@/lib/clipboard";
+import { DayNumberBadge } from "@/components/DayNumberBadge";
+import { matchesOrderQuery } from "@/lib/dayNumber";
 import ManageNav from "./ManageNav";
 import DateStrip from "@/components/appointments/DateStrip";
 import DayTimetable from "@/components/appointments/DayTimetable";
@@ -113,6 +115,8 @@ export default function BusinessAppointments() {
     }
   }, [viewParam]);
   const [selectedDate, setSelectedDate] = useState(new Date());
+  // Counter lookup: a customer says "I'm #7" or reads out their order ID.
+  const [orderQuery, setOrderQuery] = useState("");
 
   const [activeApt, setActiveApt] = useState<AppointmentRecord | null>(null);
   const [actionType, setActionType] = useState<"ACCEPT" | "REJECT" | "CANCEL" | null>(null);
@@ -490,6 +494,7 @@ export default function BusinessAppointments() {
     const dueNow = isDeliveryOrder ? amountDue(apt) : (apt.packagePrice ?? apt.paymentAmount ?? 0);
     return (
       <div key={apt.id} className="card col gap-10 queue-row-enter" style={{ padding: 14 }}>
+        <DayNumberBadge dayNo={apt.dayNo} daySeq={apt.daySeq} orderCode={apt.orderCode} />
         <div className="row between center-v">
           <div className="row gap-10 center-v">
             <SafeImg src={apt.customerAvatar} variant="avatar" style={{ width: 42, height: 42 }} />
@@ -832,6 +837,13 @@ export default function BusinessAppointments() {
       .map((a) => a.id),
   );
 
+  // Search covers every loaded order, newest first, so "#7" finds today's #7 and an order ID finds any day.
+  const orderMatches = orderQuery.trim()
+    ? appointments
+        .filter((a) => matchesOrderQuery(a, orderQuery))
+        .sort((a, c) => new Date(c.createdAtISO).getTime() - new Date(a.createdAtISO).getTime())
+    : null;
+
   const packageOptions = (b?.catalog ?? []).map((item) => ({
     id: item.id, name: item.name, price: item.salePrice ?? item.price,
     slotCapacity: item.slotCapacity, maxPartySize: item.maxPartySize,
@@ -858,6 +870,18 @@ export default function BusinessAppointments() {
             <button key={tk} type="button" className={`chip ${tab === tk ? "active" : ""}`} onClick={() => selectTab(tk)}>{label}</button>
           ))}
         </div>
+        <div className="page-pad" style={{ paddingTop: 0, paddingBottom: 8 }}>
+          <input
+            className="input"
+            type="search"
+            inputMode="search"
+            autoCapitalize="characters"
+            placeholder={t("dayno_search_placeholder")}
+            aria-label={t("dayno_search_placeholder")}
+            value={orderQuery}
+            onChange={(e) => setOrderQuery(e.target.value)}
+          />
+        </div>
       </div>
 
       <div className="screen-scroll" ref={containerRef}>
@@ -865,7 +889,7 @@ export default function BusinessAppointments() {
         {loading && <ListSkeleton count={3} />}
         {error && <ErrorView error={error} onRetry={refetch} />}
 
-        {!loading && !error && tab === "TODAY" && (
+        {!loading && !error && !orderMatches && tab === "TODAY" && (
           <div className="page-pad col gap-12" style={{ paddingTop: 8 }}>
             <DateStrip selectedDate={selectedDate} onSelect={setSelectedDate} appointments={appointments} blockedSlots={blockedSlots} daysBefore={7} daysAfter={30} />
 
@@ -898,7 +922,17 @@ export default function BusinessAppointments() {
           </div>
         )}
 
-        {!loading && !error && tab === "UPCOMING" && (
+        {!loading && !error && orderMatches && (
+          <div className="page-pad col gap-12" style={{ paddingTop: 12 }}>
+            {orderMatches.length === 0 ? (
+              <p className="small muted" style={{ textAlign: "center", padding: "24px 0" }}>{t("dayno_search_empty")}</p>
+            ) : (
+              orderMatches.map(renderAppointmentCard)
+            )}
+          </div>
+        )}
+
+        {!loading && !error && !orderMatches && tab === "UPCOMING" && (
           <div className="page-pad col gap-12" style={{ paddingTop: 12 }}>
             {upcomingList.length === 0 ? (
               <EmptyState emoji="📅" title={`No upcoming ${vocab.nounPlural}`} text={t("bapt_new_bookings_here")} />
@@ -908,7 +942,7 @@ export default function BusinessAppointments() {
           </div>
         )}
 
-        {!loading && !error && tab === "DELIVERIES" && (
+        {!loading && !error && !orderMatches && tab === "DELIVERIES" && (
           <div className="col gap-12" style={{ paddingTop: 10, paddingBottom: selectedForBatch.size > 0 ? 90 : 16 }}>
             {/* Unified Deliveries Sub-Switcher: Dispatch | Live board | Finished */}
             <div className="page-pad" style={{ paddingTop: 0, paddingBottom: 0 }}>
@@ -1067,7 +1101,7 @@ export default function BusinessAppointments() {
           </div>
         )}
 
-        {!loading && !error && tab === "HISTORY" && (
+        {!loading && !error && !orderMatches && tab === "HISTORY" && (
           <div className="page-pad col gap-16" style={{ paddingTop: 12 }}>
             {historyList.length === 0 ? (
               <EmptyState emoji="🕘" title={t("explore_empty_title")} text={`Completed and past ${vocab.nounPlural} will appear here.`} />
@@ -1082,13 +1116,14 @@ export default function BusinessAppointments() {
           </div>
         )}
 
-        {!loading && !error && tab === "CANCELLED" && (
+        {!loading && !error && !orderMatches && tab === "CANCELLED" && (
           <div className="page-pad col gap-12" style={{ paddingTop: 12 }}>
             {cancelledList.length === 0 ? (
               <EmptyState emoji="🚫" title={t("bapt_no_cancelled")} text={`Cancelled and declined ${vocab.nounPlural} will appear here.`} />
             ) : (
               cancelledList.map((apt) => (
                 <div key={apt.id} className="card col gap-8 queue-row-enter" style={{ padding: 14, opacity: apt.cancelledBy === "CUSTOMER" ? 0.75 : 1 }}>
+                  <DayNumberBadge dayNo={apt.dayNo} orderCode={apt.orderCode} size="sm" />
                   <div className="row between center-v">
                     <div className="row gap-10 center-v">
                       <SafeImg src={apt.customerAvatar} variant="avatar" style={{ width: 38, height: 38 }} />

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Search, Map, MessageSquare, ChevronDown, ArrowLeft, X } from "@/components/Icons";
 import { catalogService, discoveryService, userService } from "@/services";
@@ -118,7 +118,7 @@ function LocationSearchBox({
 export default function Explore() {
   const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { area, user, refreshUser, showToast, chatUnread, isGuest } = useApp();
+  const { area, user, refreshUser, showToast, chatUnread, isGuest, setArea, setGuestLocation } = useApp();
   const { t, tf } = useI18n();
   const goBack = useSmartBack("/home");
 
@@ -191,24 +191,40 @@ export default function Explore() {
   const [searching, setSearching] = useState(false);
 
 
-  async function searchPlaces(q: string) {
+  // Geocode after typing pauses (the free geocoder allows ~1 request a second), and only keep the
+  // answer for the latest text so a slow early reply can't overwrite a later one.
+  const geocodeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const geocodeSeq = useRef(0);
+  useEffect(() => () => { if (geocodeTimer.current) clearTimeout(geocodeTimer.current); }, []);
+  function searchPlaces(q: string) {
     setLocQuery(q);
-    if (q.trim().length < 2) { setLocResults([]); return; }
+    if (geocodeTimer.current) clearTimeout(geocodeTimer.current);
+    const seq = ++geocodeSeq.current;
+    if (q.trim().length < 2) { setLocResults([]); setSearching(false); return; }
     setSearching(true);
-    try {
-      setLocResults(await forwardGeocode(q));
-    } catch {
-      showToast(t("explore_location_search_failed"));
-    } finally {
-      setSearching(false);
-    }
+    geocodeTimer.current = setTimeout(async () => {
+      try {
+        const results = await forwardGeocode(q);
+        if (seq === geocodeSeq.current) setLocResults(results);
+      } catch {
+        if (seq === geocodeSeq.current) showToast(t("explore_location_search_failed"));
+      } finally {
+        if (seq === geocodeSeq.current) setSearching(false);
+      }
+    }, 400);
   }
 
   async function pickPlace(p: GeoPlace) {
     haptics.selection();
     try {
-      await userService.setLocation(p.lat, p.lng, p.area);
-      await refreshUser();
+      // A guest has no account to save to: browse from the picked place for this session, as the map does.
+      if (isGuest) {
+        setGuestLocation({ lat: p.lat, lng: p.lng });
+        setArea(p.area);
+      } else {
+        await userService.setLocation(p.lat, p.lng, p.area);
+        await refreshUser();
+      }
       setLocQuery("");
       setLocResults([]);
       showToast(tf("explore_location_set", { area: p.area }));

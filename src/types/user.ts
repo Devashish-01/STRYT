@@ -427,6 +427,9 @@ export interface CurrentUser {
   customerEnabled?: boolean;
   customerDeletedAt?: string | null;
   deletionScheduledAt?: string | null;
+  /** Set while an admin has suspended the account (account_suspensions); the app signs the person out. */
+  suspendedAt?: string | null;
+  suspensionReason?: string | null;
   /** Set once the user finishes or explicitly skips first-login onboarding (UserOnboard.tsx). */
   onboardingCompletedAt?: string | null;
   onboardingStep?: number;

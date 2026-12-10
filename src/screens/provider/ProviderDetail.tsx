@@ -199,6 +199,8 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
   const [reviewing, setReviewing] = useState(false);
   const [addList, setAddList] = useState(false);
   const [scheduling, setScheduling] = useState(false);
+  // The catalog item tapped to book, so the sheet opens with it already chosen.
+  const [bookItem, setBookItem] = useState<{ id: string; name: string; price: number } | null>(null);
   const [storyViewer, setStoryViewer] = useState<{ stories: Story[]; index: number } | null>(null);
   const [viewingPhotos, setViewingPhotos] = useState<{ photos: PhotoViewerItem[]; startIndex: number } | null>(null);
   const [payingApt, setPayingApt] = useState<AppointmentRecord | null>(null);
@@ -764,10 +766,11 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
                 add={() => {}}
                 isOwner={isOwner}
                 isGuest={isGuest}
-                bizTheme={bizTheme}
+                // Providers book per item and have no cart, so never show the cart stepper (its ADD did nothing).
+                bizTheme={{ ...bizTheme, showCartStepper: false }}
                 bookingsOn={bookingsOn}
                 onOpenPhoto={(item) => setViewingPhotos({ photos: [{ url: item.image, caption: item.name }], startIndex: 0 })}
-                onBook={() => setScheduling(true)}
+                onBook={(item) => { setBookItem({ id: item.id, name: item.name, price: item.salePrice ?? item.price }); setScheduling(true); }}
               />
             ) : (
               <div className="col gap-8">
@@ -1105,11 +1108,12 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
           outOfRange={outOfRange}
           vocabulary={bizTheme.vocabulary}
           targetPackageKey={bizThemeKey}
+          initialPackage={bookItem}
           onBooked={() => {
             refetch();
             refetchMyAppointments();
           }}
-          onClose={() => setScheduling(false)}
+          onClose={() => { setScheduling(false); setBookItem(null); }}
         />
       )}
     </div>

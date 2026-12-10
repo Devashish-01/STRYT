@@ -41,12 +41,10 @@ export default function SafetyHub() {
       return;
     }
     try {
+      // start() explains each failure itself (no contacts, no GPS fix) and returns null quietly when the
+      // person declines the background-location disclosure, so only success needs a message here.
       const id = await start();
-      if (id) {
-        showToast("Live location shared with My People");
-      } else {
-        showToast("Could not start sharing — check location permissions and GPS fix, then try again");
-      }
+      if (id) showToast("Live location shared with My People");
     } catch (err: any) {
       showToast(err?.message || "Failed to start location sharing — try again");
     }

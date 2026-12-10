@@ -9,6 +9,7 @@ import { firstName, aliasName, greetingName } from "@/lib/publicName";
 import { notificationService } from "@/services/engagement/notificationService";
 import { RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
 import { requireMarketplaceEntry, visibleMarketplaceEntries } from "@/services/marketplace/catalogService";
+import { notifyEngagementChanged } from "@/lib/optInSurfaces";
 // No client analytics here: request, proposal, agreement and rating events are emitted by triggers on those tables
 // (supabase/migrations/20261009_analytics_v1.sql), so they also cover writes this service never sees.
 
@@ -466,6 +467,7 @@ export const requestService = {
     // supabase/legacy/migration_launch_hardening.sql.
     const { data, error } = await sb.rpc("accept_proposal", { p_proposal_id: proposalId });
     throwIfError(error);
+    notifyEngagementChanged();
     return { agreementId: (data as string) ?? null, status: "PENDING" };
   },
 
@@ -477,6 +479,7 @@ export const requestService = {
       p_counter_id: counterId,
     });
     throwIfError(error);
+    notifyEngagementChanged();
     return { agreementId: (data as string) ?? null, status: "PENDING" };
   },
 

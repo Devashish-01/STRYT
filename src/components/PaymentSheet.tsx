@@ -3,6 +3,7 @@ import { X } from "@/components/Icons";
 import { appointmentService } from "@/services/engagement/appointmentService";
 import { useApp } from "@/store";
 import { PaymentMethodPanel } from "@/components/PaymentMethodPanel";
+import { upiOrderNote } from "@/lib/dayNumber";
 import type { AppointmentRecord, PaymentMethod } from "@/types";
 import { BUSINESS_PACKAGES, type BizVocabulary } from "@/lib/businessPackages";
 
@@ -128,7 +129,7 @@ function PaymentSheetContent({ appointment, businessUpiId, businessName, vocabul
           businessUpiId={businessUpiId}
           businessName={businessName}
           amount={numAmount}
-          txnNote={vocabulary.nounCap}
+          txnNote={upiOrderNote({ dayNo: appointment.dayNo, orderCode: appointment.orderCode, fallback: vocabulary.nounCap })}
           cashTitle="Pay in cash at the venue"
           claiming={claiming}
           onSubmit={claim}

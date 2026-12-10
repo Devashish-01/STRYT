@@ -8,6 +8,7 @@ import { Flag } from "@/components/Icons";
 import { useApp } from "@/store";
 import { getSupabase } from "@/lib/supabaseClient";
 import { errorMessage } from "@/lib/errorMessage";
+import { SuspendAccountSheet } from "./SuspendAccountSheet";
 import { AUTO_CHECK_REASON, orderQueue, type ModerationItem, type Priority } from "@/lib/moderationQueue";
 
 /**
@@ -18,6 +19,7 @@ import { AUTO_CHECK_REASON, orderQueue, type ModerationItem, type Priority } fro
  * it, anything by the automatic check. Businesses, providers and users keep the action they had (suspend).
  */
 const HIDEABLE = new Set(["POST", "COMMENT", "RATING", "REQUEST", "STORY", "BULK_DEAL"]);
+const SUSPENDABLE = new Set<string>(["BUSINESS", "PROVIDER", "USER"]);
 
 /** What the link says, per type. */
 const OPEN_LABEL: Record<string, string> = {
@@ -39,6 +41,8 @@ export function AdminReports() {
   const nav = useNavigate();
   const [done, setDone] = useState<Record<string, "ACTION_TAKEN" | "DISMISSED">>({});
   const [busy, setBusy] = useState<string | null>(null);
+  // A reported person: the admin gives the reason before the account is suspended.
+  const [suspending, setSuspending] = useState<ModerationItem | null>(null);
   const [triage, setTriage] = useState<Record<string, ReportTriage>>({});
   const requested = useRef(new Set<string>());
 
@@ -90,6 +94,7 @@ export function AdminReports() {
   // Businesses and providers keep the action they had (flow-completeness audit, workflow 21): suspended. Anything
   // without an action stays open and says so (MOD-2; owner decision E2E-037). Requests moved to Remove, which
   // closes them the same way (admin_cancel_request) and keeps them hidden.
+  /** Report targets with an automatic action (suspension); everything else is handled by hand and dismissed. */
   async function takeOtherAction(item: ModerationItem) {
     const sb = getSupabase();
     if (item.targetType === "BUSINESS" || item.targetType === "PROVIDER") {
@@ -216,20 +221,48 @@ export function AdminReports() {
                     >
                       Dismiss
                     </button>
-                    <button
-                      className="btn btn-sm grow"
-                      style={{ background: "var(--red-500)", color: "#fff" }}
-                      disabled={busy === item.key}
-                      onClick={() => run(item, "ACTION_TAKEN", () => takeOtherAction(item), "Action taken")}
-                    >
-                      Take action
-                    </button>
+                    {item.targetType === "USER" ? (
+                      <button
+                        className="btn btn-sm grow"
+                        style={{ background: "var(--red-500)", color: "#fff" }}
+                        disabled={busy === item.key}
+                        onClick={() => setSuspending(item)}
+                      >
+                        Suspend account
+                      </button>
+                    ) : SUSPENDABLE.has(item.targetType) ? (
+                      <button
+                        className="btn btn-sm grow"
+                        style={{ background: "var(--red-500)", color: "#fff" }}
+                        disabled={busy === item.key}
+                        onClick={() => run(item, "ACTION_TAKEN", () => takeOtherAction(item), "Suspended")}
+                      >
+                        Suspend listing
+                      </button>
+                    ) : (
+                      // No automatic action exists for this type (there is no account suspension yet): say so up front
+                      // instead of a button that could only fail.
+                      <span className="tiny muted grow" style={{ alignSelf: "center" }}>
+                        No automatic action — review {link ? "it" : "the report"} directly, then dismiss.
+                      </span>
+                    )}
                   </div>
                 )}
               </div>
             );
           })}
         </div>
+      )}
+      {suspending && (
+        <SuspendAccountSheet
+          name={suspending.targetName ?? ""}
+          onCancel={() => setSuspending(null)}
+          onConfirm={(reason) => {
+            const item = suspending;
+            setSuspending(null);
+            void run(item, "ACTION_TAKEN", () => adminService.suspendUser(item.targetId, reason), "Account suspended");
+          }}
+        />
       )}
     </>
   );

@@ -59,6 +59,36 @@ export type Database = {
           },
         ]
       }
+      account_suspensions: {
+        Row: {
+          reason: string
+          suspended_at: string
+          suspended_by: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          reason: string
+          suspended_at?: string
+          suspended_by: string
+          user_id: string
+        }
+        Update: {
+          reason?: string
+          suspended_at?: string
+          suspended_by?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_suspensions_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       admin_actions: {
         Row: {
           action: string
@@ -435,6 +465,7 @@ export type Database = {
       }
       appointments: {
         Row: {
+          business_date: string
           cancelled_by: string | null
           cash_collected_amount: number | null
           cash_collected_at: string | null
@@ -445,6 +476,8 @@ export type Database = {
           customer_name: string | null
           customer_user_id: string
           date_label: string | null
+          day_no: number
+          day_seq: number
           delivery_address_line: string | null
           delivery_eta_text: string | null
           delivery_fee: number
@@ -457,6 +490,7 @@ export type Database = {
           is_walk_in: boolean
           notes: string | null
           nudged_at: string | null
+          order_code: string
           overdue_nudged_at: string | null
           package_id: string | null
           package_name: string | null
@@ -483,6 +517,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          business_date?: string
           cancelled_by?: string | null
           cash_collected_amount?: number | null
           cash_collected_at?: string | null
@@ -493,6 +528,8 @@ export type Database = {
           customer_name?: string | null
           customer_user_id: string
           date_label?: string | null
+          day_no?: number
+          day_seq?: number
           delivery_address_line?: string | null
           delivery_eta_text?: string | null
           delivery_fee?: number
@@ -505,6 +542,7 @@ export type Database = {
           is_walk_in?: boolean
           notes?: string | null
           nudged_at?: string | null
+          order_code?: string
           overdue_nudged_at?: string | null
           package_id?: string | null
           package_name?: string | null
@@ -530,6 +568,7 @@ export type Database = {
           time_label?: string | null
         }
         Update: {
+          business_date?: string
           cancelled_by?: string | null
           cash_collected_amount?: number | null
           cash_collected_at?: string | null
@@ -540,6 +579,8 @@ export type Database = {
           customer_name?: string | null
           customer_user_id?: string
           date_label?: string | null
+          day_no?: number
+          day_seq?: number
           delivery_address_line?: string | null
           delivery_eta_text?: string | null
           delivery_fee?: number
@@ -552,6 +593,7 @@ export type Database = {
           is_walk_in?: boolean
           notes?: string | null
           nudged_at?: string | null
+          order_code?: string
           overdue_nudged_at?: string | null
           package_id?: string | null
           package_name?: string | null
@@ -2136,6 +2178,31 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      daily_customer_numbers: {
+        Row: {
+          business_date: string
+          created_at: string
+          customer_user_id: string | null
+          day_no: number
+          target_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          business_date: string
+          created_at?: string
+          customer_user_id?: string | null
+          day_no: number
+          target_id: string
+        }
+        Update: {
+          business_date?: string
+          created_at?: string
+          customer_user_id?: string | null
+          day_no?: number
+          target_id?: string
+        }
+        Relationships: []
       }
       delivery_agent_duty: {
         Row: {
@@ -4394,11 +4461,13 @@ export type Database = {
       queue_tokens: {
         Row: {
           arrived_at: string | null
+          business_date: string
           business_id: string
           closed_reason: string | null
           created_at: string
           customer_name: string
           customer_user_id: string | null
+          day_no: number
           id: string
           party_size: string
           payment_amount: number | null
@@ -4410,11 +4479,13 @@ export type Database = {
         ComputedFields: never
         Insert: {
           arrived_at?: string | null
+          business_date?: string
           business_id: string
           closed_reason?: string | null
           created_at?: string
           customer_name?: string
           customer_user_id?: string | null
+          day_no?: number
           id?: string
           party_size?: string
           payment_amount?: number | null
@@ -4425,11 +4496,13 @@ export type Database = {
         }
         Update: {
           arrived_at?: string | null
+          business_date?: string
           business_id?: string
           closed_reason?: string | null
           created_at?: string
           customer_name?: string
           customer_user_id?: string | null
+          day_no?: number
           id?: string
           party_size?: string
           payment_amount?: number | null
@@ -6152,6 +6225,11 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      admin_suspend_user: {
+        Args: { p_reason: string; p_user_id: string }
+        Returns: undefined
+      }
+      admin_unsuspend_user: { Args: { p_user_id: string }; Returns: undefined }
       agreement_cancel: { Args: { p_id: string }; Returns: undefined }
       agreement_claim_payment: {
         Args: {
@@ -6917,6 +6995,14 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      assign_daily_customer_number: {
+        Args: {
+          p_business_date: string
+          p_customer_user_id: string
+          p_target_id: string
+        }
+        Returns: number
       }
       assign_delivery: {
         Args: { p_agent_user_id: string; p_appointment_id: string }
@@ -8832,6 +8918,7 @@ export type Database = {
         Args: { p_business_id: string }
         Returns: boolean
       }
+      my_day_no_at: { Args: { p_target_id: string }; Returns: number }
       my_delegated_business_password_status: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -8930,6 +9017,15 @@ export type Database = {
           blocking_delivery_id: string
         }[]
       }
+      my_engagement_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          has_agreements: boolean
+          has_queues: boolean
+          has_stay: boolean
+          has_stay_invite: boolean
+        }[]
+      }
       my_live_share_recipients: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -8943,6 +9039,7 @@ export type Database = {
         Returns: Json
       }
       new_handoff_code: { Args: Record<PropertyKey, never>; Returns: string }
+      new_order_code: { Args: Record<PropertyKey, never>; Returns: string }
       notification_push_health: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -10309,6 +10406,7 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      stryt_business_date: { Args: { p_at: string }; Returns: string }
       suggest_business_login: {
         Args: { p_business_id: string }
         Returns: string

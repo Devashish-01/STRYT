@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { AppBar, EmptyState, SafeImg } from "@/components/common";
 import { inr } from "@/lib/format";
+import { errorMessage } from "@/lib/errorMessage";
 import { CheckCircle2, Circle, Wallet, Calendar, ShieldCheck, Info, AlertTriangle, MapPin, Clock, ExternalLink, Share2, XCircle, QrCode, MessageCircle } from "@/components/Icons";
 import { requestService, chatService } from "@/services";
 import DealUpiSheet from "@/components/DealUpiSheet";
@@ -807,7 +808,12 @@ export default function AgreementScreen() {
           <button className="btn btn-outline btn-block btn-sm row center gap-8"
             onClick={async () => {
               let token = agreement.trackingToken;
-              if (!token) token = await requestService.generateTrackingToken(agreement!.id);
+              if (!token) {
+                try { token = await requestService.generateTrackingToken(agreement!.id); } catch (e) {
+                  showToast(errorMessage(e, "Couldn't create the tracking link — try again"));
+                  return;
+                }
+              }
               // config.apiUrl, not window.location.origin — on native builds
               // that's "https://localhost" (Capacitor's WebView origin), which
               // made every copied tracking link dead for whoever it was shared with.

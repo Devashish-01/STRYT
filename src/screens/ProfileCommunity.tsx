@@ -3,6 +3,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import { Plus, Globe, FileText } from "@/components/Icons";
 import { communityService, businessService, providerService, requestService } from "@/services";
 import { useQuery, useQueryWithRealtime } from "@/hooks/useApi";
+import { useLoadMore, type Page } from "@/hooks/useLoadMore";
+import { LoadMoreButton } from "@/components/LoadMoreButton";
+import type { CommunityPost } from "@/types";
 import { ListSkeleton, ErrorView } from "@/components/states";
 import { RequestCard, CommunityCard } from "@/components/cards";
 import { AppBar, EmptyState } from "@/components/common";
@@ -35,12 +38,19 @@ export function ProfileCommunity({ kind }: { kind: Kind }) {
     [id],
     kind === "business" ? `business:${id}` : `provider:${id}`
   );
-  const { data: posts, loading: postsLoading, error: postsError, refetch: refetchPosts } = useQueryWithRealtime(
-    () => communityService.byAuthorRef(kind, id),
+  // The live first page plus older pages on demand (it used to stop at 30 without saying so).
+  const postsPage = async (before?: string): Promise<Page<CommunityPost, string>> => {
+    const page = await communityService.byAuthorRefPage(kind, id, before);
+    return { items: page.posts, next: page.nextBefore };
+  };
+  const { data: firstPosts, loading: postsLoading, error: postsError, refetch: refetchPosts } = useQueryWithRealtime(
+    () => postsPage(),
     "community_posts",
     [id],
     `author_ref_id=eq.${id}`
   );
+  const morePosts = useLoadMore(firstPosts, postsPage);
+  const posts = firstPosts ? morePosts.items : undefined;
   const { data: myRequests, loading: reqLoading, error: reqError, refetch: refetchReq } = useQueryWithRealtime(
     () => requestService.mine(user.lat || 0, user.lng || 0),
     "requests",
@@ -128,6 +138,7 @@ export function ProfileCommunity({ kind }: { kind: Kind }) {
               {postList.map((p) => (
                 <CommunityCard key={p.id} post={p} onRefetch={refetchPosts} />
               ))}
+              <LoadMoreButton hasMore={morePosts.hasMore} loading={morePosts.loadingMore} failed={morePosts.failed} onClick={() => void morePosts.loadMore()} />
             </div>
           )
         )}

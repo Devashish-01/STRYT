@@ -152,9 +152,11 @@ export default function PhoneEntry() {
                   setErrorMsg("");
                   let raw = e.target.value.replace(/\D/g, "");
                   if (raw.length === 12 && raw.startsWith("91")) raw = raw.slice(2);
+                  else if (raw.length === 11 && raw.startsWith("0")) raw = raw.slice(1);
                   setPhone(raw.slice(0, 10));
                 }}
-                maxLength={10}
+                // Room for a pasted "+91 98765 43210"; onChange trims it to the 10-digit number.
+                maxLength={16}
                 disabled={loading}
               />
             </div>

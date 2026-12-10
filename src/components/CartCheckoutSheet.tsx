@@ -7,6 +7,8 @@ import { useI18n } from "@/lib/i18n";
 import { appointmentService } from "@/services";
 import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
 import { useApp } from "@/store";
+import { useMyDayNo } from "@/hooks/useMyDayNo";
+import { upiOrderNote } from "@/lib/dayNumber";
 import { haptics } from "@/lib/haptics";
 import type { AppointmentRecord, PaymentMethod } from "@/types";
 
@@ -46,6 +48,7 @@ export default function CartCheckoutSheet({
   const { t } = useI18n();
   const [mode, setMode] = useState<"choose" | "pay">("choose");
   const [claiming, setClaiming] = useState(false);
+  const dayNo = useMyDayNo(businessId, mode === "pay");
 
   async function submitPayment(method: PaymentMethod, reference: string | null) {
     setClaiming(true);
@@ -148,7 +151,7 @@ export default function CartCheckoutSheet({
               businessUpiId={businessUpiId}
               businessName={businessName}
               amount={total}
-              txnNote="STRYT order"
+              txnNote={upiOrderNote({ dayNo, fallback: "STRYT order" })}
               claiming={claiming}
               onSubmit={submitPayment}
             />

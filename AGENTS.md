@@ -52,3 +52,20 @@ Additional gates when relevant:
 - `npm run verify` — when changing app bundle, Vite config, PWA/SW, or legal static generation (`dist/` build).
 - `npm run lint:migrations` — whenever adding or modifying files under `supabase/migrations/`.
 - `npm run check-migrations` / `npm run check-policy-grants` — when verifying live/staging DB parity (`DATABASE_URL` required).
+
+---
+
+## 4. Owner Directives (Standing Instructions — Read First)
+
+Standing instructions from the product owner. **Any agent that receives a new lasting instruction from the owner MUST add it here in the same change**, dated, so every future agent knows it without being told again. Remove or update an entry only when the owner changes it.
+
+| Since | Directive |
+|---|---|
+| 2026-12-09 | **Area ownership.** A dedicated native agent owns `mobile/` (the React Native app). The web/backend agent works only in root `src/`, `supabase/`, `scripts/` and `archive/docs/`. Never edit the other agent's area; hand findings over through the owner. |
+| 2026-12-09 | **Plans vs. work.** When the owner asks for a plan or review ("only make plan, do not implement"), deliver the plan and change nothing. Implement only after the owner says so. |
+| 2026-12-09 | **Database changes.** Every change is a migration file applied **staging first (`laswruzdyqehziyupmdm`), then production (`gnswxlfmcwyhmzlfipql`)**, only after the owner approves that specific change, via `apply_migration` named after the file. Test on staging before production and record each apply in [`supabase/APPLY_LOG.md`](supabase/APPLY_LOG.md). An applied migration file is never edited; fixes go in a new file. |
+| 2026-12-10 | **Supabase plan.** The project stays on the Free plan for now (Pro later), so production has **no restorable backups**. Take a manual restore point (`node scripts/export-live-data.mjs <dir-outside-repo> --verify`) before risky changes. `SUPABASE_PERSONAL_ACCESS_TOKEN` in `.env` expired on 2026-12-09 and must be renewed by the owner before those scripts work. |
+| 2026-12-10 | **Goal: public release.** The target is a public Play Store / App Store release. Fix every known bug at its root (no workarounds), keep living docs in sync, and pass every gate in §3 before handing off. |
+| 2026-12-10 | **Git.** Commit or push only when the owner asks. |
+| 2026-12-10 | **Releases are split.** The owner commits and pushes `mobile/` separately. When asked to push, the web/backend agent stages and pushes only its own area (root `src/`, `supabase/`, `scripts/`, `archive/docs/`, root docs and config) and never includes `mobile/`. |
+| 2026-12-10 | **Play pre-launch robot accounts stay.** The Google Play pre-launch test accounts in production (Google sign-in, phone `+919876543210`) are not to be deleted. Exclude them from metrics instead of removing them. |

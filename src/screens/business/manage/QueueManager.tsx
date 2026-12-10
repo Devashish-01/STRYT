@@ -18,6 +18,7 @@ import { resolvePackage, BUSINESS_PACKAGES } from "@/lib/businessPackages";
 import { consoleFor } from "@/lib/consoleSteps";
 import { useI18n } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errorMessage";
+import { formatDayNo } from "@/lib/dayNumber";
 import { inr } from "@/lib/format";
 import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
 
@@ -497,7 +498,7 @@ export default function QueueManager() {
                       </span>
                       <div className="grow" style={{ minWidth: 0 }}>
                         <div className="row gap-6 center-v">
-                          <div className="semi small">{t.name}</div>
+                          <div className="semi small">{t.dayNo ? <span className="bold" style={{ color: "var(--brand-700)", marginRight: 6 }}>{formatDayNo(t.dayNo)}</span> : null}{t.name}</div>
                           {t.paymentStatus === "PAID" && paymentRow(t)}
                         </div>
                         <div className="tiny muted row gap-4 center-v"><Users size={11} /> {t.partySize} · {arrived ? arrivedAgoLabel(t.arrivedAt as string) : "called"}</div>
@@ -544,7 +545,7 @@ export default function QueueManager() {
                 <div key={t.id} className={`card row gap-12${exitingIds.has(t.id) ? " queue-row-exit" : " queue-row-enter"}`} style={{ padding: 12 }}>
                   <span className="bold" style={{ width: 24, textAlign: "center", color: i === 0 ? "var(--brand-700)" : "var(--ink-400)" }}>{i + 1}</span>
                   <div className="grow" style={{ minWidth: 0 }}>
-                    <div className="semi small">{t.name}</div>
+                    <div className="semi small">{t.dayNo ? <span className="bold" style={{ color: "var(--brand-700)", marginRight: 6 }}>{formatDayNo(t.dayNo)}</span> : null}{t.name}</div>
                     <div className="tiny muted row gap-4 center-v"><Users size={11} /> {t.partySize} · {waitedLabel(t.joinedAtISO)}</div>
                     {(() => {
                       // Weighted by the party sizes of the groups ahead — matches the
@@ -596,7 +597,7 @@ export default function QueueManager() {
                   <div key={t.id} className="card col gap-6" style={{ padding: 12 }}>
                     <div className="row gap-12 center-v">
                       <div className="grow" style={{ minWidth: 0 }}>
-                        <div className="semi small">{t.name}</div>
+                        <div className="semi small">{t.dayNo ? <span className="bold" style={{ color: "var(--brand-700)", marginRight: 6 }}>{formatDayNo(t.dayNo)}</span> : null}{t.name}</div>
                         <div className="tiny muted row gap-4 center-v"><Users size={11} /> {t.partySize} · served {servedAgoLabel(t.joinedAtISO)}</div>
                       </div>
                       {t.paymentStatus === "PAID" && paymentRow(t)}
@@ -630,7 +631,7 @@ export default function QueueManager() {
               <div key={t.id} className="card col gap-6" style={{ padding: 12 }}>
                 <div className="row gap-12 center-v">
                   <div className="grow" style={{ minWidth: 0 }}>
-                    <div className="semi small">{t.name}</div>
+                    <div className="semi small">{t.dayNo ? <span className="bold" style={{ color: "var(--brand-700)", marginRight: 6 }}>{formatDayNo(t.dayNo)}</span> : null}{t.name}</div>
                     <div className="tiny muted row gap-4 center-v"><Users size={11} /> {t.partySize} · {servedAgoLabel(t.joinedAtISO)}</div>
                   </div>
                   <span

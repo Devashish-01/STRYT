@@ -1,3 +1,4 @@
+import { haversineKm } from "@/lib/geocode";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, MapPin, ArrowLeft, RefreshCw, Check, Ticket, CheckCircle2, Search, X } from "@/components/Icons";
@@ -225,7 +226,20 @@ export default function CommunityHub() {
   }, [isSpecialView, postsHasMore, postCursor]);
 
   // New posts are counted, never auto-inserted — see useRealtimeInserts.
-  const { newIds, reset: resetNewIds } = useRealtimeInserts("community_posts", { enabled: !isSpecialView });
+  const shownPostIds = useRef<Set<string>>(new Set());
+  // Only count posts this feed would actually show: the same type filter, within the feed's radius (the same
+  // saved radius communityService.feed uses). Every post in the country used to bump the banner.
+  const { newIds, reset: resetNewIds } = useRealtimeInserts("community_posts", {
+    enabled: !isSpecialView,
+    accept: (row) => {
+      if (postFilter !== "ALL" && row.type !== postFilter) return false;
+      const lat = Number(row.lat), lng = Number(row.lng);
+      if (!user.lat || !user.lng || !Number.isFinite(lat) || !Number.isFinite(lng)) return true;
+      const saved = typeof localStorage !== "undefined" ? parseFloat(localStorage.getItem("settings_radius") ?? "") : NaN;
+      const radius = Number.isFinite(saved) && saved > 0 ? saved : 5;
+      return haversineKm(user.lat, user.lng, lat, lng) <= radius;
+    },
+  });
 
   // UPDATE/DELETE, deliberately separate from useRealtimeInserts above. That
   // hook is INSERT-only by design (new posts are counted into a "N new posts"
@@ -239,8 +253,10 @@ export default function CommunityHub() {
     const sb = getSupabase();
     const channel = sb
       .channel(`rt-upd:community_posts:${Math.random().toString(36).slice(2, 9)}`)
-      .on("postgres_changes" as any, { event: "UPDATE", schema: "public", table: "community_posts" }, () => refetchPosts())
-      .on("postgres_changes" as any, { event: "DELETE", schema: "public", table: "community_posts" }, () => refetchPosts())
+      // Only a change to a post already on screen needs a refetch; a like on a post across town used to reload
+      // every open feed.
+      .on("postgres_changes" as any, { event: "UPDATE", schema: "public", table: "community_posts" }, (p: any) => { if (shownPostIds.current.has(p?.new?.id)) refetchPosts(); })
+      .on("postgres_changes" as any, { event: "DELETE", schema: "public", table: "community_posts" }, (p: any) => { if (shownPostIds.current.has(p?.old?.id)) refetchPosts(); })
       .subscribe();
     return () => { sb.removeChannel(channel); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -273,6 +289,7 @@ export default function CommunityHub() {
   const widenTo = nextWidenRadius(radiusKm);
 
   const allPosts = appendPage(postData?.data ?? [], extraPosts);
+  shownPostIds.current = new Set(allPosts.map((p) => p.id));
   // "Show me less of this" is applied client-side and immediately: the row
   // disappears on tap rather than after a refetch, which is the whole point of
   // hiding something.

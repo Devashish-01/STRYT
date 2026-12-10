@@ -4,6 +4,8 @@ import { haptics } from "@/lib/haptics";
 import { useI18n } from "@/lib/i18n";
 import { ChevronDown, ListChecks, Map as MapIcon, Minus, Plus, SlidersHorizontal, Target, Zap } from "@/components/Icons";
 import { WORLD_RADIUS_KM } from "@/utils/constants";
+
+const SLIDER_MAX_KM = 100;
 import type { MapSheetDetent } from "./MapSheet";
 import SearchThisArea from "./SearchThisArea";
 
@@ -308,9 +310,12 @@ export function MapFilterStrip({
           type="range"
           className="map-filter-menu__radius-slider"
           min={0.5}
-          max={50}
+          // Reaches the 100 km preset; past that (World) the box and +/- above take over, and the slider sits at its end
+          // while saying the real radius rather than pretending to be 50 km.
+          max={SLIDER_MAX_KM}
           step={0.5}
-          value={currentNumericRadius}
+          value={Math.min(currentNumericRadius, SLIDER_MAX_KM)}
+          aria-valuetext={currentNumericRadius >= WORLD_RADIUS_KM ? "World" : `${currentNumericRadius} km`}
           aria-label="Custom search radius"
           onChange={(e) => {
             const val = parseFloat(e.target.value);

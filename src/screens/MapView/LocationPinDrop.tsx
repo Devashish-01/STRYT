@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useMap } from "react-map-gl/maplibre";
-import { MapPin, X, Check, Loader } from "@/components/Icons";
+import { MapPin, X, Check, Loader, Navigation } from "@/components/Icons";
 import { useI18n } from "@/lib/i18n";
 import MapBottomDock from "./MapBottomDock";
 
@@ -39,13 +39,16 @@ export function PickCenterTracker({
 // absolutely-positioned HTML fixed at the viewport center, tip pointing at
 // the exact center point, while the map pans underneath it.
 export function LocationPinDropOverlay({
-  address, addressLoading, confirming, onConfirm, onCancel,
+  address, addressLoading, confirming, onConfirm, onCancel, onLocateMe, locating = false,
 }: {
   address: string;
   addressLoading: boolean;
   confirming: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Moves the pin to the person's GPS position — the usual starting point for "set my location". */
+  onLocateMe?: () => void;
+  locating?: boolean;
 }) {
   const { t } = useI18n();
   return (
@@ -64,6 +67,19 @@ export function LocationPinDropOverlay({
         <span className="semi" style={{ fontSize: 13, color: "var(--ink-800)", flex: 1 }}>
           {t("map_pin_instruction")}
         </span>
+        {onLocateMe && (
+          <button
+            type="button"
+            className="icon-btn map-glass-panel"
+            onClick={onLocateMe}
+            disabled={locating}
+            style={{ flexShrink: 0, color: "var(--brand-600)" }}
+            aria-label={t("map_recenter_aria")}
+            title={t("map_locate_hint")}
+          >
+            {locating ? <Loader size={16} className="spin" /> : <Navigation size={16} />}
+          </button>
+        )}
         <button
           className="icon-btn map-glass-panel"
           onClick={onCancel}

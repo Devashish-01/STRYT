@@ -29,6 +29,7 @@ export default function ReportSheet({
   const { t } = useI18n();
   const [reason, setReason] = useState<string | null>(null);
   const [details, setDetails] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -78,8 +79,10 @@ export default function ReportSheet({
         <button
           className="btn btn-block"
           style={{ marginTop: 14, background: reason ? "var(--red-500)" : "var(--ink-200)", color: "#fff" }}
-          disabled={!reason}
+          disabled={!reason || submitting}
           onClick={async () => {
+            if (submitting) return;
+            setSubmitting(true);
             try {
               await adminService.submitReport({
                 targetType,
@@ -98,6 +101,7 @@ export default function ReportSheet({
                 showToast("Error submitting report. Try again.");
               }
             }
+            setSubmitting(false);
             onClose();
           }}
         >

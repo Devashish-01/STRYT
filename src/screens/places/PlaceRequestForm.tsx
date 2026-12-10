@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AppBar } from "@/components/common";
 import { Camera, Mountains, Trophy, Binoculars, MapPin, ChevronDown, X } from "@/components/Icons";
 import { placesService, uploadService } from "@/services";
+import { reverseGeocodeFull } from "@/lib/geocode";
 import { useApp } from "@/store";
 import LocationPicker from "@/components/LocationPicker";
 import { SelectableChip } from "@/components/ui/SelectableChip";
@@ -34,6 +35,12 @@ interface PlaceRequestFormProps {
   embedded?: boolean;
   onDone?: () => void;
   onClose?: () => void;
+}
+
+/** Digits and at most one decimal point (a pasted "1.2.3" used to be saved as 1.2): "1.2.3" → "1.23". */
+function oneDecimalPoint(raw: string): string {
+  const [whole, ...rest] = raw.replace(/[^0-9.]/g, "").split(".");
+  return rest.length ? `${whole}.${rest.join("")}` : whole;
 }
 
 export default function PlaceRequestForm({ mode = "request", embedded = false, onDone, onClose }: PlaceRequestFormProps) {
@@ -71,19 +78,20 @@ export default function PlaceRequestForm({ mode = "request", embedded = false, o
     if (!name.trim()) { showToast(t("prf_name_first")); return; }
     if (lat == null || lng == null) { showToast(t("prf_drop_pin")); return; }
     setSubmitting(true);
+    let coverImage: string | undefined;
     try {
-      let coverImage: string | undefined;
       if (photo) coverImage = await uploadService.upload(photo, "place-photo");
 
       const distanceNum = parseFloat(distanceFromCityKm);
-      // The submitter's own city, so the place can be filtered and labelled by city later — it used to be left out
-      // entirely (P4). Reverse geocoding the pin would be better; this is what we already know for certain.
+      // The pin's own city, so a place is labelled where it is — not where the person (often an admin) adding it
+      // lives. Falls back to their city only if the geocoder can't name the spot.
+      const pinCity = await reverseGeocodeFull(lat, lng).then((r) => r?.city ?? null).catch(() => null);
       const payload = {
         name: name.trim(),
         category,
         description: description.trim() || null,
         addressLine1: addressLine1.trim() || null,
-        city: (user.city || user.area || "").trim() || null,
+        city: (pinCity || user.city || user.area || "").trim() || null,
         lat,
         lng,
         coverImage: coverImage ?? null,
@@ -106,6 +114,8 @@ export default function PlaceRequestForm({ mode = "request", embedded = false, o
       if (onDone) onDone();
       else nav(-1);
     } catch (e) {
+      // Nothing points at the photo once the save fails; remove it rather than leave an orphan in storage.
+      if (coverImage) void uploadService.remove(coverImage).catch(() => {});
       showToast(errorMessage(e, "Couldn't submit — try again"));
     } finally {
       setSubmitting(false);
@@ -275,7 +285,7 @@ export default function PlaceRequestForm({ mode = "request", embedded = false, o
               </div>
               <div style={{ width: 120 }}>
                 <label htmlFor="placerequestform-distance-km" className="tiny semi muted" style={{ display: "block", marginBottom: 6 }}>{t("prf_distance")}</label>
-                <input id="placerequestform-distance-km" className="input" inputMode="decimal" placeholder="35" value={distanceFromCityKm} onChange={(e) => setDistanceFromCityKm(e.target.value.replace(/[^0-9.]/g, ""))} />
+                <input id="placerequestform-distance-km" className="input" inputMode="decimal" placeholder="35" value={distanceFromCityKm} onChange={(e) => setDistanceFromCityKm(oneDecimalPoint(e.target.value))} />
               </div>
             </div>
 

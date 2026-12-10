@@ -19,6 +19,7 @@ import AnimatedNumber from "@/components/AnimatedNumber";
 import type { MyQueueEntry } from "@/types";
 import { openExternal } from "@/lib/openExternal";
 import { errorMessage } from "@/lib/errorMessage";
+import { formatDayNo } from "@/lib/dayNumber";
 
 // A queue entry stays "active" (still needs the customer's attention) while
 // waiting or called — and, crucially, after being SERVED while payment is still
@@ -63,7 +64,7 @@ function etaClock(min: number): string {
 
 export default function MyQueues() {
   const nav = useNavigate();
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const { showToast, user } = useApp();
   const messageUser = useMessageUser();
   const { data, loading, error, refetch } = useQueryWithRealtime(() => businessService.myQueues(), "queue_tokens", [user.id], user.id ? `customer_user_id=eq.${user.id}` : undefined);
@@ -239,6 +240,9 @@ export default function MyQueues() {
                         <Users size={11} /> {q.partySize} · <Clock size={11} /> joined {timeAgo(q.joinedAtISO)}
                       </div>
                       <div className="row gap-6" style={{ marginTop: 6, flexWrap: "wrap" }}>
+                        {q.dayNo && (q.status === "WAITING" || isCalled) && (
+                          <span className="badge badge-blue bold">{tf("dayno_token", { n: formatDayNo(q.dayNo) })}</span>
+                        )}
                         {q.status === "WAITING" && (
                           <span className="badge badge-purple">
                             <LivePulseDot /> You're #<AnimatedNumber value={q.position} /> · <AnimatedNumber value={q.peopleAhead} /> ahead
@@ -406,6 +410,7 @@ export default function MyQueues() {
           tokenId={payingQueue.tokenId}
           businessName={payingQueue.businessName}
           businessUpiId={payingQueue.businessUpiId}
+          dayNo={payingQueue.dayNo}
           onPaid={refetch}
           onClose={() => setPayingQueue(null)}
         />

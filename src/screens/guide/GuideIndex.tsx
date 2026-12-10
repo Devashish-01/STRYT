@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AppBar } from "@/components/common";
 import { ArrowRight, Search as SearchIcon, X } from "@/components/Icons";
 import { useApp } from "@/store";
@@ -104,7 +104,7 @@ export default function GuideIndex() {
         {results.length === 0 ? (
           <div className="col center" style={{ padding: "40px 16px", textAlign: "center", gap: 6 }}>
             <span style={{ fontSize: 28 }}>🔍</span>
-            <span className="tiny muted">No articles match "{query}" — try a different word, or Contact Support.</span>
+            <span className="tiny muted">No articles match "{query}" — try a different word, or <Link to="/support" style={{ color: "var(--brand-600)", fontWeight: 600 }}>Contact Support</Link>.</span>
           </div>
         ) : (
           <div className="col gap-8">

@@ -1,5 +1,6 @@
 import { getSupabase, currentUserId } from "@/lib/supabaseClient";
 import { throwIfError } from "@/lib/supabasePage";
+import { notifyEngagementChanged } from "@/lib/optInSurfaces";
 import type {
   MyPgStay,
   PaymentMethod,
@@ -286,6 +287,7 @@ export const pgService = {
       p_invite_code: opts.inviteCode?.trim().toUpperCase() || undefined,
     });
     throwIfError(error);
+    notifyEngagementChanged();
     return mapResident(data as Record<string, any>);
   },
 

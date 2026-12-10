@@ -8,6 +8,8 @@ import { AlertTriangle } from "@/components/Icons";
 import { useApp } from "@/store";
 import { getSupabase } from "@/lib/supabaseClient";
 import { errorMessage } from "@/lib/errorMessage";
+import { adminService } from "@/services/core/adminService";
+import { SuspendAccountSheet } from "./SuspendAccountSheet";
 
 export function AdminProfiles() {
   const { showToast, user: currentAdmin } = useApp();
@@ -29,6 +31,37 @@ export function AdminProfiles() {
   const [deleting, setDeleting] = useState(false);
 
   const isSuperAdmin = (currentAdmin.roles as string[]).includes("super_admin");
+
+  // Account suspension (people, not listings): which listed customers are suspended, and who is being suspended now.
+  const [suspendedIds, setSuspendedIds] = useState<Set<string>>(new Set());
+  const [suspendingUser, setSuspendingUser] = useState<any | null>(null);
+  const [suspensionBusy, setSuspensionBusy] = useState<string | null>(null);
+  useEffect(() => {
+    if (searchType !== "CUSTOMER" || results.length === 0) { setSuspendedIds(new Set()); return; }
+    let live = true;
+    adminService.suspendedUserIds(results.map((r) => r.id as string))
+      .then((ids) => { if (live) setSuspendedIds(ids); })
+      .catch(() => { if (live) setSuspendedIds(new Set()); });
+    return () => { live = false; };
+  }, [results, searchType]);
+
+  async function changeAccountSuspension(userId: string, reason: string | null) {
+    setSuspensionBusy(userId);
+    try {
+      if (reason) await adminService.suspendUser(userId, reason);
+      else await adminService.unsuspendUser(userId);
+      setSuspendedIds((prev) => {
+        const next = new Set(prev);
+        if (reason) next.add(userId); else next.delete(userId);
+        return next;
+      });
+      showToast(reason ? "Account suspended — signed out everywhere" : "Suspension lifted — they can sign in again");
+    } catch (e) {
+      showToast("Couldn't change the suspension: " + errorMessage(e));
+    } finally {
+      setSuspensionBusy(null);
+    }
+  }
 
   useEffect(() => {
     if (subTab === "requests") {
@@ -239,7 +272,9 @@ export function AdminProfiles() {
             <div className="col gap-10">
               {results.map((item) => {
                 const name = item.name || item.display_name || "Unknown";
-                const isSuspended = item.status === "SUSPENDED";
+                const isAccountSuspended = searchType === "CUSTOMER" && suspendedIds.has(item.id);
+                const isSuspended = item.status === "SUSPENDED" || isAccountSuspended;
+                const isStaff = ((item.roles as string[] | undefined) ?? []).some((r) => r === "admin" || r === "super_admin");
                 const isDeleted = item.deleted_at || item.customer_deleted_at;
                 const isEnabled = item.customer_enabled !== false && item.owner_enabled !== false;
                 
@@ -269,6 +304,16 @@ export function AdminProfiles() {
                             style={{ fontSize: 11, padding: "4px 8px" }}
                           >
                             {isSuspended ? "Activate" : "Suspend"}
+                          </button>
+                        )}
+                        {searchType === "CUSTOMER" && !isDeleted && !isStaff && item.id !== currentAdmin.id && (
+                          <button
+                            className={`btn btn-sm ${isAccountSuspended ? "btn-outline" : "btn-outline-danger"}`}
+                            disabled={suspensionBusy === item.id}
+                            onClick={() => (isAccountSuspended ? void changeAccountSuspension(item.id, null) : setSuspendingUser(item))}
+                            style={{ fontSize: 11, padding: "4px 8px" }}
+                          >
+                            {isAccountSuspended ? "Lift suspension" : "Suspend"}
                           </button>
                         )}
                         <button
@@ -439,6 +484,17 @@ export function AdminProfiles() {
             </div>
           </div>
         </div>
+      )}
+      {suspendingUser && (
+        <SuspendAccountSheet
+          name={suspendingUser.name || suspendingUser.alias || ""}
+          onCancel={() => setSuspendingUser(null)}
+          onConfirm={(reason) => {
+            const target = suspendingUser;
+            setSuspendingUser(null);
+            void changeAccountSuspension(target.id, reason);
+          }}
+        />
       )}
     </div>
   );

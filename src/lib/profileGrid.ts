@@ -44,6 +44,8 @@ export interface ProfileMenuRow {
   badgeTone?: "brand" | "amber" | "green" | "red";
   tone?: "default" | "accent" | "danger";
   keywords?: string;
+  /** Listed only in search results — an opt-in feature this user hasn't used (see optInSurfaces.ts). */
+  searchOnly?: boolean;
   icon?: unknown;
   onClick: () => void;
 }
@@ -212,7 +214,12 @@ export function filterProfileMenuGroups<T extends ProfileMenuRow>(
   query: string
 ): ProfileMenuGroup<T>[] {
   const q = query.trim().toLowerCase();
-  if (!q) return groups;
+  if (!q) {
+    if (!groups.some((g) => g.rows.some((r) => r.searchOnly))) return groups;
+    return groups
+      .map((group) => ({ ...group, rows: group.rows.filter((row) => !row.searchOnly) }))
+      .filter((group) => group.rows.length > 0);
+  }
   const terms = q.split(/\s+/).filter(Boolean);
 
   return groups

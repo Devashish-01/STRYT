@@ -4,7 +4,7 @@ STRYT includes real personal-safety tools for meeting people from the app in per
 
 **Live location sharing with "My People."** Instantly share your continuously-updating live location with your chosen emergency contacts — delivered as a live map inside your chat with each of them, until you manually stop sharing. Find this via the persistent safety icon/banner, or the **Safety Hub**.
 
-**Emergency contacts.** You choose who your live-location shares can go to — and STRYT limits this to people you've already chatted with in the app, as a built-in trust boundary (never a total stranger). Manage this list in **Safety Hub → Emergency contacts**.
+**Emergency contacts.** You choose who your live-location shares can go to: add up to 10 people by their mobile number, email or STRYT username. There is no directory to browse, so you can only add someone you already know how to reach. Manage this list in **Safety Hub → Emergency contacts**.
 
 **Requesting someone's exact location.** On any user's public profile, you can ask them to reveal their exact location just once. They have to **approve** before it's shown to you, and the share is **time-limited and revocable** — you can't just take someone's exact location without their say-so. Manage approvals for requests made *to you* in **Settings**.
 

@@ -29,8 +29,10 @@ export default function TermsAccept() {
     setSaving(true);
     try {
       await userService.acceptTerms(LEGAL_VERSION);
+      // App.tsx's gate sees the acceptance and leaves /auth/terms itself, returning to the link that
+      // triggered the prompt (or this hat's home). Navigating here too would race it and drop that link.
       await refreshUser();
-      nav("/home", { replace: true });
+      setSaving(false);
     } catch (err) {
       showToast(err instanceof Error && err.message ? err.message : t("gate_terms_failed"));
       setSaving(false);

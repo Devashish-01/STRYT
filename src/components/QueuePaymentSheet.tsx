@@ -3,6 +3,7 @@ import { X } from "@/components/Icons";
 import { businessService } from "@/services";
 import { useApp } from "@/store";
 import { PaymentMethodPanel } from "@/components/PaymentMethodPanel";
+import { upiOrderNote } from "@/lib/dayNumber";
 import type { PaymentMethod } from "@/types";
 import { errorMessage } from "@/lib/errorMessage";
 
@@ -10,6 +11,8 @@ interface QueuePaymentSheetProps {
   tokenId: string;
   businessName: string;
   businessUpiId?: string | null;
+  /** The customer's number at this shop today — goes first in the UPI note so the shop can match the payment. */
+  dayNo?: number;
   onPaid: () => void;
   onClose: () => void;
 }
@@ -17,7 +20,7 @@ interface QueuePaymentSheetProps {
 // Payment claim sheet for a live-queue token. Unlike appointments/agreements,
 // a queue token has no catalog or proposal price at join time, so the amount
 // is always entered freeform by the customer.
-export function QueuePaymentSheet({ tokenId, businessName, businessUpiId, onPaid, onClose }: QueuePaymentSheetProps) {
+export function QueuePaymentSheet({ tokenId, businessName, businessUpiId, dayNo, onPaid, onClose }: QueuePaymentSheetProps) {
   const { showToast } = useApp();
   const [amount, setAmount] = useState<string>("");
   const [claiming, setClaiming] = useState(false);
@@ -78,7 +81,7 @@ export function QueuePaymentSheet({ tokenId, businessName, businessUpiId, onPaid
           businessUpiId={businessUpiId}
           businessName={businessName}
           amount={numAmount}
-          txnNote="Queue service"
+          txnNote={upiOrderNote({ dayNo, fallback: "Queue service" })}
           cashTitle="Pay in cash"
           claiming={claiming}
           onSubmit={claim}

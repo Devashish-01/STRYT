@@ -23,6 +23,7 @@ export default function GroupBuyClaimPassModal({ token, onClose }: { token: Grou
   return (
     <div
       style={{ position: "fixed", inset: 0, zIndex: 1250, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "fadeIn .2s" }}
+      data-back-close=""
       onClick={onClose}
     >
       <div

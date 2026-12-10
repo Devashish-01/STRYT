@@ -34,6 +34,8 @@ import { LiveOrderEta, LiveOrderHeadline } from "@/components/delivery/LiveOrder
 import { isLiveOrder, isOrderActivity, myDealsOrderUrl } from "@/lib/orderLists";
 import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
 import type { MyQueueEntry } from "@/types";
+import { useEngagementSummary } from "@/hooks/useEngagementSummary";
+import { needsPgData } from "@/lib/optInSurfaces";
 
 // Wraps the html5-qrcode camera library (~340kB) — deferred so it's only
 // fetched when the user actually opens the scanner, not on every Home visit.
@@ -394,18 +396,22 @@ export default function Home() {
     `home:nearby-prov:${user.id}`
   );
   const { data: myAppointments, refetch: refetchAppointments } = useQuery(() => appointmentService.listForCustomer(user.id), [user.id], `home:appointments:${user.id}`);
-  const { data: myQueuesData, refetch: refetchQueues } = useQueryWithRealtime(() => businessService.myQueues(), "queue_tokens", [user.id], user.id ? `customer_user_id=eq.${user.id}` : undefined, `home:queues:${user.id}`);
+  // A guest has no tokens or grants, so no channel at all (unfiltered, it heard every change in the table).
+  const { data: myQueuesData, refetch: refetchQueues } = useQueryWithRealtime(() => businessService.myQueues(), user.id ? "queue_tokens" : null, [user.id], user.id ? `customer_user_id=eq.${user.id}` : undefined, `home:queues:${user.id}`);
   const { data: myBulkPledges, refetch: refetchBulkPledges } = useQuery(() => bulkService.myPledgedDeals(user.lat || 0, user.lng || 0), [user.id, user.lat, user.lng], `home:bulk-pledges:${user.id}`);
-  const { data: pendingLocReqs, refetch: refetchPendingLoc } = useQueryWithRealtime(() => locationService.pendingForMe(), "location_share_grants", [user.id], user.id ? `owner_user_id=eq.${user.id}` : undefined, `home:pending-loc:${user.id}`);
+  const { data: pendingLocReqs, refetch: refetchPendingLoc } = useQueryWithRealtime(() => locationService.pendingForMe(), user.id ? "location_share_grants" : null, [user.id], user.id ? `owner_user_id=eq.${user.id}` : undefined, `home:pending-loc:${user.id}`);
+  // PG stay data is fetched only for residents / invitees (one summary call decides; unknown → fetch).
+  const { summary: engagement, loading: engagementLoading } = useEngagementSummary(user.id);
+  const wantPg = Boolean(user.id) && !engagementLoading && needsPgData(engagement);
   const { data: myPgStays, refetch: refetchPgStays } = useQuery(
-    () => (user.id ? pgService.myStays() : Promise.resolve([])),
-    [user.id],
-    user.id ? `home:pg-stays:${user.id}` : undefined,
+    () => (wantPg ? pgService.myStays() : Promise.resolve([])),
+    [user.id, wantPg],
+    wantPg ? `home:pg-stays:${user.id}` : undefined,
   );
   const { data: myPgInvites, refetch: refetchPgInvites } = useQuery(
-    () => (user.id ? pgService.myPendingInvites() : Promise.resolve([])),
-    [user.id],
-    user.id ? `home:pg-invites:${user.id}` : undefined,
+    () => (wantPg ? pgService.myPendingInvites() : Promise.resolve([])),
+    [user.id, wantPg],
+    wantPg ? `home:pg-invites:${user.id}` : undefined,
   );
   const primaryPgStay = (myPgStays ?? [])[0];
   const { data: primaryPgDues, refetch: refetchPgDues } = useQuery(
@@ -1162,6 +1168,7 @@ export default function Home() {
           tokenId={payingQueueToken.tokenId}
           businessName={payingQueueToken.businessName}
           businessUpiId={payingQueueToken.businessUpiId ?? null}
+          dayNo={payingQueueToken.dayNo}
           onPaid={refetchQueues}
           onClose={() => setPayingQueueToken(null)}
         />

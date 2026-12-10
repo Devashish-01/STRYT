@@ -5,12 +5,21 @@ import { useApp } from "@/store";
 import { profileControlService } from "@/services/core/profileControlService";
 import { ACCOUNT_DELETION_GRACE_DAYS } from "@/lib/accountDeletion";
 import { errorMessage } from "@/lib/errorMessage";
+import { contextHomePath } from "@/lib/contextHome";
+import { useI18n } from "@/lib/i18n";
+
+/** A failed final purge is retried this often while the screen stays open, and on "Try again". */
+const PURGE_RETRY_MS = 30_000;
 
 export default function DeletionPending() {
   const nav = useNavigate();
-  const { user, refreshUser, showToast, signOut } = useApp();
+  const { user, refreshUser, showToast, signOut, activeContext } = useApp();
+  const { t } = useI18n();
   const [cancelling, setCancelling] = useState(false);
   const [purging, setPurging] = useState(false);
+  // Bumped to re-run the purge after a failure; purgeFailed shows the manual "Try again".
+  const [purgeAttempt, setPurgeAttempt] = useState(0);
+  const [purgeFailed, setPurgeFailed] = useState(false);
 
   const daysRemaining = (() => {
     if (!user.deletionScheduledAt) return ACCOUNT_DELETION_GRACE_DAYS;
@@ -33,8 +42,10 @@ export default function DeletionPending() {
   useEffect(() => {
     if (!graceEnded || purging || cancelling) return;
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       setPurging(true);
+      setPurgeFailed(false);
       try {
         await profileControlService.completeScheduledDeletion();
         if (cancelled) return;
@@ -45,11 +56,13 @@ export default function DeletionPending() {
         if (!cancelled) {
           showToast(errorMessage(err, "Could not finish deleting your account. We'll retry shortly."));
           setPurging(false);
+          setPurgeFailed(true);
+          retryTimer = setTimeout(() => setPurgeAttempt((n) => n + 1), PURGE_RETRY_MS);
         }
       }
     })();
-    return () => { cancelled = true; };
-  }, [graceEnded]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { cancelled = true; if (retryTimer) clearTimeout(retryTimer); };
+  }, [graceEnded, purgeAttempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleCancelDeletion() {
     setCancelling(true);
@@ -57,7 +70,7 @@ export default function DeletionPending() {
       await profileControlService.cancelDeletion();
       await refreshUser();
       showToast("Welcome back — account deletion cancelled.");
-      nav("/home", { replace: true });
+      nav(contextHomePath(activeContext), { replace: true });
     } catch (err) {
       showToast(errorMessage(err, "Failed to cancel deletion"));
     } finally {
@@ -172,7 +185,11 @@ export default function DeletionPending() {
           </div>
 
           <div style={{ fontSize: 13, color: "rgba(255, 255, 255, 0.8)", lineHeight: 1.6 }}>
-            {purging || graceEnded ? (
+            {purgeFailed && !purging ? (
+              <button type="button" className="btn btn-secondary" onClick={() => setPurgeAttempt((n) => n + 1)}>
+                {t("deletion_retry")}
+              </button>
+            ) : purging || graceEnded ? (
               <>
                 <Loader className="spin" size={18} style={{ display: "inline", verticalAlign: "middle", marginRight: 8 }} />
                 Completing deletion — no admin approval required.

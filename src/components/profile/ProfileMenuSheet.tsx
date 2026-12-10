@@ -36,6 +36,8 @@ import { useApp } from "@/store";
 import { useI18n } from "@/lib/i18n";
 import { displayName } from "@/lib/publicName";
 import { APK_DOWNLOAD_URL, APK_FILENAME } from "@/lib/apkDownload";
+import { useEngagementSummary } from "@/hooks/useEngagementSummary";
+import { showOptIn } from "@/lib/optInSurfaces";
 import {
   filterProfileMenuGroups,
   type ProfileMenuGroup,
@@ -66,6 +68,7 @@ export default function ProfileMenuSheet({
   const { user, ownedBusinessIds, ownedProviderId, manageableBusinessIds, signOut } = useApp();
   const [query, setQuery] = useState("");
   const [signingOut, setSigningOut] = useState(false);
+  const { summary: engagement } = useEngagementSummary(user.id);
 
   const hasSellerProfile =
     ownedBusinessIds.length > 0 || Boolean(ownedProviderId) || manageableBusinessIds.length > 0;
@@ -118,6 +121,7 @@ export default function ProfileMenuSheet({
           iconNode: <Handshake size={18} />,
           label: t("prof_ig_act_deals"),
           keywords: "deals agreements orders receipts",
+          searchOnly: !showOptIn("agreements", engagement),
           onClick: () => go("/agreements"),
         },
         {
@@ -125,6 +129,7 @@ export default function ProfileMenuSheet({
           iconNode: <Clock size={18} />,
           label: t("prof_ig_act_queues"),
           keywords: "queues tokens wait",
+          searchOnly: !showOptIn("queues", engagement),
           onClick: () => go("/queues"),
         },
         {
@@ -133,6 +138,7 @@ export default function ProfileMenuSheet({
           label: t("stay_menu_entry"),
           hint: t("stay_menu_hint"),
           keywords: "pg hostel stay rent join code resident",
+          searchOnly: !showOptIn("stay", engagement),
           onClick: () => go("/my-stay"),
         },
         {
@@ -182,6 +188,15 @@ export default function ProfileMenuSheet({
                 label: t("prof_ig_become_provider"),
                 keywords: "provider service offer",
                 onClick: () => go("/onboard/provider"),
+              },
+              // Staff who were given a shop login but have no access yet: their only way in.
+              {
+                id: "shop-login",
+                iconNode: <Key size={18} />,
+                label: t("bacc_have_shop_login"),
+                hint: t("bacc_have_shop_login_hint"),
+                keywords: "staff team shop login employee work",
+                onClick: () => go("/business-login"),
               },
             ]),
       ],
@@ -258,10 +273,18 @@ export default function ProfileMenuSheet({
           onClick: () => go("/guide"),
         },
         {
-          id: "legal-data",
+          id: "legal",
           iconNode: <FileText size={18} />,
-          label: t("prof_ig_row_legal_data"),
-          keywords: "legal terms privacy export delete account",
+          label: t("prof_ig_row_legal"),
+          keywords: "legal terms privacy policy guidelines",
+          onClick: () => go("/legal"),
+        },
+        {
+          id: "your-data",
+          iconNode: <Download size={18} />,
+          label: t("prof_ig_row_your_data"),
+          hint: t("prof_ig_row_your_data_hint"),
+          keywords: "data export download delete account close",
           onClick: () => go("/settings/data"),
         },
         ...(!Capacitor.isNativePlatform()
@@ -315,7 +338,7 @@ export default function ProfileMenuSheet({
         },
       ],
     },
-  ], [t, bookmarksCount, listsCount, badgesSummary, hasSellerProfile, isAdmin, signOut, signingOut, nav, go, onClose]);
+  ], [t, bookmarksCount, listsCount, badgesSummary, engagement, hasSellerProfile, isAdmin, signOut, signingOut, nav, go, onClose]);
 
   const filteredGroups = useMemo(() => filterProfileMenuGroups(groups, query), [groups, query]);
 

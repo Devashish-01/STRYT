@@ -331,6 +331,8 @@ export interface MyQueueEntry {
   peopleAhead: number;
   partySize: string;
   joinedAtISO: string;
+  /** The customer's number at this shop today — shared with any order they place there today. */
+  dayNo?: number;
   /** Estimated minutes until this customer is called (peopleAhead × avg service time). */
   estWaitMin?: number;
   /** Business's UPI ID, for the payment QR — queue tokens have no catalog price, so amount is always entered freeform. */
@@ -357,6 +359,8 @@ export interface QueueOwnerToken {
   arrivedAt?: string | null;
   /** Null for walk-ins the owner added (no account to message). */
   customerUserId?: string | null;
+  /** The customer's number at this shop today (shared with their orders today). */
+  dayNo?: number;
   paymentStatus?: PaymentStatus;
   paymentMethod?: PaymentMethod | null;
   paymentAmount?: number | null;
@@ -371,6 +375,8 @@ export interface QueueHistoryToken {
   joinedAtISO: string;
   status: QueueTokenStatus;
   closedReason?: string | null;
+  /** The customer's number at this shop on the day they queued. */
+  dayNo?: number;
   paymentStatus?: PaymentStatus;
   paymentMethod?: PaymentMethod | null;
   paymentAmount?: number | null;

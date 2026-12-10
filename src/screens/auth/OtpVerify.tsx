@@ -111,6 +111,8 @@ export default function OtpVerify() {
       await finishSignIn();
     } catch (e) {
       const key = otpErrorKey(e);
+      // A suspended account can't be fixed with another code: show why, with the support contact.
+      if (key === "account_suspended_signin") { nav("/auth/suspended", { replace: true }); return; }
       setError(otpErrorText(e, t, tf));
       if (typed !== null) {
         setDigits(["", "", "", "", "", ""]);
@@ -174,7 +176,7 @@ export default function OtpVerify() {
   return (
     <div className="screen otp-screen">
       <header className="otp-top">
-        <button type="button" className="otp-back" onClick={() => nav(-1)} aria-label={t("back_word")}>
+        <button type="button" className="otp-back" onClick={() => nav("/auth/phone", { replace: true })} aria-label={t("back_word")}>
           <ArrowLeft size={22} />
         </button>
       </header>

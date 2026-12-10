@@ -91,6 +91,8 @@ export default function BusinessAccess() {
   );
   const [manage, setManage] = useState<Business | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
+  // Leaving a shop's team is immediate and only the owner can undo it, so it is confirmed first.
+  const [confirmLeave, setConfirmLeave] = useState<AccessSession | null>(null);
 
   const activeGrants = (mySessions ?? []).filter((s) => s.status === "ACTIVE" && (!s.expiresAt || Date.parse(s.expiresAt) > Date.now()));
 
@@ -146,7 +148,7 @@ export default function BusinessAccess() {
                     className="tiny semi"
                     style={{ color: "var(--red-600)", flexShrink: 0, padding: "4px 6px" }}
                     disabled={leaving === s.id}
-                    onClick={() => leaveAccess(s)}
+                    onClick={() => setConfirmLeave(s)}
                   >
                     {leaving === s.id ? "…" : "Remove"}
                   </button>
@@ -195,6 +197,17 @@ export default function BusinessAccess() {
       </div>
 
       {manage && <ManageSheet business={manage} onClose={() => setManage(null)} />}
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmLeave)}
+        onClose={() => setConfirmLeave(null)}
+        onConfirm={() => { const s = confirmLeave; setConfirmLeave(null); if (s) void leaveAccess(s); }}
+        title={confirmLeave ? tf("bacc_leave_title", { name: confirmLeave.businessName ?? "" }) : ""}
+        description={t("bacc_leave_desc")}
+        confirmLabel={t("bacc_leave_confirm")}
+        cancelLabel={t("keep_it")}
+        destructive
+      />
     </div>
   );
 }

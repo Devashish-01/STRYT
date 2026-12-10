@@ -24,6 +24,7 @@ import { amountDue, isAutoOrderNote } from "@/lib/orderLines";
 import { isLiveOrder, isOrderActivity } from "@/lib/orderLists";
 import { APPOINTMENT_STATUS_BADGE } from "@/lib/statusBadges";
 import type { AppointmentRecord } from "@/types";
+import { DayNumberBadge } from "@/components/DayNumberBadge";
 
 export function CompactOrderCard({
   apt,
@@ -343,6 +344,8 @@ export function CompactOrderCard({
             background: "var(--surface)",
           }}
         >
+          {/* Past orders: the permanent ID is what a refund or dispute needs; the day number has expired. */}
+          <DayNumberBadge orderCode={apt.orderCode} size="sm" />
           {/* Metadata row: exact order timestamp + optional quick shop link */}
           <div className="row between center-v gap-8">
             <div className="tiny muted row gap-4 center-v" style={{ minWidth: 0 }}>

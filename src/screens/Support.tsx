@@ -52,12 +52,10 @@ export default function Support() {
   const [ticketSubmitted, setTicketSubmitted] = useState(false);
   const [bugSubmitted, setBugSubmitted] = useState(false);
 
-  // Auto-fill user email if they have it (or name/phone placeholders)
+  // Pre-fill the reply address from the account (still editable), without overwriting what was typed.
   useEffect(() => {
-    if (user?.phone) {
-      // Set email to empty since we don't have user.email, but we can collect it.
-    }
-  }, [user]);
+    if (user?.email) setEmail((current) => current || user.email || "");
+  }, [user?.email]);
 
   const handleContactSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

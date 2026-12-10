@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { AppBar, EmptyState, SafeImg } from "@/components/common";
 import { EmptyListIllustration } from "@/components/illustrations";
@@ -31,6 +31,11 @@ export default function Lists() {
   const [emoji, setEmoji] = useState("🌟");
 
   const active = lists.find((l) => l.id === open);
+  // A ?list= for a deleted list (or someone else's link) would otherwise sit in the URL while the index shows.
+  // Only judged once lists have loaded, so a cold deep link isn't cleared before they arrive.
+  useEffect(() => {
+    if (open && !active && lists.length > 0) setParams({}, { replace: true });
+  }, [open, active, lists.length, setParams]);
 
   // Fetched by ID, not the generic "nearby" feed filtered client-side — that
   // feed is capped and radius-scoped, so a saved item outside it (or just
@@ -209,9 +214,16 @@ export default function Lists() {
       <div className="screen-scroll page-pad col gap-12">
         {creating && (
           <div className="card">
-            <div className="row gap-8" style={{ overflowX: "auto", marginBottom: 10 }}>
+            <div className="row gap-8" role="group" aria-label={t("list_icon_label")} style={{ overflowX: "auto", marginBottom: 10 }}>
               {emojis.map((e) => (
-                <button key={e} onClick={() => setEmoji(e)} style={{ fontSize: 22, opacity: emoji === e ? 1 : 0.4, transform: emoji === e ? "scale(1.2)" : "scale(1)" }}>{e}</button>
+                <button
+                  key={e}
+                  type="button"
+                  aria-pressed={emoji === e}
+                  aria-label={tf("list_icon_option", { icon: e })}
+                  onClick={() => setEmoji(e)}
+                  style={{ fontSize: 22, minWidth: 44, minHeight: 44, flexShrink: 0, opacity: emoji === e ? 1 : 0.4, transform: emoji === e ? "scale(1.2)" : "scale(1)" }}
+                >{e}</button>
               ))}
             </div>
             <input className="input" placeholder={t("list_name_placeholder")} value={name} onChange={(e) => setName(e.target.value)} autoFocus />

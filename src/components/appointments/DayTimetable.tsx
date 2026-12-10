@@ -318,7 +318,7 @@ export default function DayTimetable({
 
       {/* Shared slot (capacity > 1) — pick which booking to open. */}
       {slotList && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 1150, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} onClick={() => setSlotList(null)}>
+        <div style={{ position: "fixed", inset: 0, zIndex: 1150, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} data-back-close="" onClick={() => setSlotList(null)}>
           <div className="card col gap-8" style={{ width: "100%", maxWidth: 360, padding: 14, background: "var(--surface)" }} onClick={(e) => e.stopPropagation()}>
             <div className="row between center-v" style={{ marginBottom: 2 }}>
               <span className="bold small">{slotList.length} bookings at {slotList[0]?.timeLabel}</span>
@@ -346,7 +346,7 @@ export default function DayTimetable({
 
       {/* Tap a booked block — the full appointment card, unchanged, just revealed on demand. */}
       {expandedApt && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 1150, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "flex-end" }} onClick={() => setExpandedApt(null)}>
+        <div style={{ position: "fixed", inset: 0, zIndex: 1150, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "flex-end" }} data-back-close="" onClick={() => setExpandedApt(null)}>
           <div className="col" style={{ width: "100%", maxHeight: "85vh", overflowY: "auto", background: "var(--bg)", borderRadius: "20px 20px 0 0", padding: "10px 14px 20px" }} onClick={(e) => e.stopPropagation()}>
             <div className="row center" style={{ padding: "4px 0 10px" }}>
               <span style={{ width: 36, height: 4, borderRadius: 2, background: "var(--ink-200)" }} />
@@ -358,7 +358,7 @@ export default function DayTimetable({
 
       {/* Tap a blocked block — reason + unblock. */}
       {blockedPopup && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 1150, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} onClick={() => setBlockedPopup(null)}>
+        <div style={{ position: "fixed", inset: 0, zIndex: 1150, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} data-back-close="" onClick={() => setBlockedPopup(null)}>
           <div className="card col gap-12" style={{ width: "100%", maxWidth: 340, padding: 18, background: "var(--surface)" }} onClick={(e) => e.stopPropagation()}>
             <div className="row between center-v">
               <div className="row gap-8 center-v"><Lock size={16} color="var(--red-600)" /><span className="bold small">{blockedPopup.timeLabel ?? "Blocked"}</span></div>
@@ -378,7 +378,7 @@ export default function DayTimetable({
 
       {/* Tap open space — quick walk-in / block actions for that time. */}
       {quickAction && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 1150, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} onClick={() => setQuickAction(null)}>
+        <div style={{ position: "fixed", inset: 0, zIndex: 1150, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} data-back-close="" onClick={() => setQuickAction(null)}>
           <div className="card col gap-10" style={{ width: "100%", maxWidth: 340, padding: 18, background: "var(--surface)" }} onClick={(e) => e.stopPropagation()}>
             <div className="row between center-v">
               <div className="row gap-8 center-v"><Clock size={16} color="var(--brand-600)" /><span className="bold small">{quickAction}</span></div>

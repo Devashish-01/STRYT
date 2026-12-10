@@ -286,8 +286,9 @@ export default function RequestDetail() {
 
           {r.status === "OPEN" && r.expiresAt && <ExpiryCountdown expiresAt={r.expiresAt} />}
 
-          {/* Owner Management Controls (CRUD) */}
-          {isMine && (
+          {/* Owner Management Controls (CRUD) — only while the request is still open; once a deal is
+              agreed or done, editing or deleting it would pull the ground from under that agreement. */}
+          {isMine && r.status === "OPEN" && (
             <div className="row gap-8" style={{ marginTop: "var(--space-sm)", background: "var(--ink-50)", padding: "var(--space-xs)", borderRadius: 12 }}>
               <button className="btn btn-outline btn-sm grow row center gap-6" onClick={startEdit}>
                 <Edit3 size={14} /> {t("edit_request")}

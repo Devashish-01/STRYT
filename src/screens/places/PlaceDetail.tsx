@@ -140,7 +140,8 @@ export default function PlaceDetail() {
           </div>
 
           {weather && (() => {
-            const WeatherIcon = weather.isRaining ? CloudRain : weather.code <= 3 && weather.code > 0 ? CloudFog : Sun;
+            // WMO codes: 0 clear, 1–3 cloud cover, 45/48 fog, 51+ precipitation (snow 71–77/85–86 has no icon here; shown as cloud).
+            const WeatherIcon = weather.isRaining ? CloudRain : weather.code === 0 ? Sun : CloudFog;
             return (
               <div className="card row gap-10 center-v" style={{ padding: 12 }}>
                 <WeatherIcon size={22} color={weather.isRaining ? "var(--blue-500)" : "var(--amber-500)"} />

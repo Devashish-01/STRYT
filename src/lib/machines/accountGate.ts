@@ -11,12 +11,14 @@ import { LEGAL_VERSION } from "@/lib/legal";
  * The three route layouts in App.tsx (GuestOrAuthLayout, ProtectedLayout, PublicOnlyLayout) each used to re-implement this
  * order by hand (GAPS #46). They still decide what to do on their own paths; the order lives only here.
  */
-export type AccountGate = "DELETION_PENDING" | "TERMS" | "ONBOARD" | "READY";
+export type AccountGate = "SUSPENDED" | "DELETION_PENDING" | "TERMS" | "ONBOARD" | "READY";
 
 export function accountGate(
-  user: Pick<CurrentUser, "deletionScheduledAt" | "termsAcceptedVersion" | "onboardingCompletedAt">,
+  user: Pick<CurrentUser, "deletionScheduledAt" | "termsAcceptedVersion" | "onboardingCompletedAt"> & Partial<Pick<CurrentUser, "suspendedAt">>,
   legalVersion: string = LEGAL_VERSION,
 ): AccountGate {
+  // An admin suspension outranks everything: the account cannot be used at all (auth also refuses new sign-ins).
+  if (user.suspendedAt) return "SUSPENDED";
   if (user.deletionScheduledAt) return "DELETION_PENDING";
   if (user.termsAcceptedVersion !== legalVersion) return "TERMS";
   // Explicitly null = not finished. Undefined means the field wasn't loaded, which the layouts treat as finished (unchanged).

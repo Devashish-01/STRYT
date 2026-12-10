@@ -49,7 +49,11 @@ export default function RequestsFeedPanel({ categoryName, radius }: RequestsFeed
     undefined,
     `explore:requests:nearby:${categoryName ?? "all"}:${radius}:${geoKey}`
   );
-  const { data: mineList, loading: mineLoading } = useQueryWithRealtime(() => requestService.mine(user.lat || 0, user.lng || 0), "requests", [user.lat, user.lng], undefined, `explore:requests:mine:${user.id}`);
+  const { data: mineList, loading: mineLoading } = useQueryWithRealtime(
+    () => requestService.mine(user.lat || 0, user.lng || 0),
+    // Only this person's own rows can change "mine"; a guest has none.
+    user.id ? "requests" : null, [user.lat, user.lng, user.id], user.id ? `requester_user_id=eq.${user.id}` : undefined, `explore:requests:mine:${user.id}`,
+  );
 
   // Pagination: the first page comes from the realtime-backed query above; any
   // further pages are appended here via the service's cursor.

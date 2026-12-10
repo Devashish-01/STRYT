@@ -218,6 +218,7 @@ flowchart TD
     end
 
     subgraph AccountGateFSM ["Account Gate Decision Matrix"]
+        EvalGates -->|SUSPENDED| G0["Redirect /auth/suspended (signs out)"]
         EvalGates -->|DELETION_PENDING| G1["Redirect /auth/deletion-pending"]
         EvalGates -->|TERMS mismatch| G2["Remember Return URL -> Redirect /auth/terms"]
         EvalGates -->|ONBOARD null| G3["Remember Return URL -> Redirect /auth/onboard"]
@@ -427,7 +428,7 @@ High-concurrency, financially sensitive, and multi-table state changes are execu
 
 ### 5.4 Row-Level Security (RLS) & Anti-IDOR Governance
 
-All 106 public application tables have PostgreSQL Row Level Security enabled (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`).
+All 108 public application tables have PostgreSQL Row Level Security enabled (`ALTER TABLE ... ENABLE ROW LEVEL SECURITY;`).
 - **No Direct Table Mutation for Critical Flows:** Tables like `agreements`, `appointment_deliveries`, `business_access_sessions`, `pg_residents`, `pg_rent_dues`, and `pg_tickets` have **no permissive client UPDATE policies**. State changes must occur via authenticated `SECURITY DEFINER` RPCs containing embedded authorization checks (`pg_upsert_resident`, `pg_generate_monthly_rent`, `pg_claim_rent_payment`, `pg_decide_rent_payment`, etc.). PG property metadata (`stay_profile` JSONB on `businesses`) is owner-writable via `businessService.update` with a DB object constraint; admin queue notifications use the corrected `notify_admins_business_pending()` trigger (`sub_category`/`category_name` + `cover_image`). Media uploads (`uploadService`) normalize Android empty-MIME photos (`isImageFile`) and upload sequentially during onboarding while `SafeImg` serves direct public bucket URLs unless `VITE_SUPABASE_IMAGE_TRANSFORM="true"` is enabled.
 - **Owner and Delegate Scoping:** RLS policies evaluate `auth.uid()` against ownership columns (`owner_user_id`), active delegate access sessions (`business_access_sessions`), or `has_business_scope()`. Also enforces feature-first visibility (`sellerFeatures`, `enabled_features`) and hat-isolated navigation (`hatNavigation`).
 - **IDOR Audit Automation:** The project pipeline includes `scripts/db-tests/idor-sweep.mjs` which validates that non-owners cannot mutate records by guessing surrogate UUIDs.
@@ -441,7 +442,8 @@ All 106 public application tables have PostgreSQL Row Level Security enabled (`A
 STRYT implements a resilient hybrid authentication architecture:
 1. **Firebase Auth Bridge (Google & Phone OTP):** Mobile native clients utilize `@capacitor-firebase/authentication` and web clients use the Firebase Web SDK (bridging Google ID tokens via `signInWithIdToken` and phone OTP tokens via `firebase-phone-auth`), all terminating in Supabase JWT sessions. Both Google and Phone users pass the explicit unticked clickwrap gate (`TermsAccept.tsx` -> `record_terms_acceptance`); browsewrap login acceptance (`record_login_acceptance`) is retired.
 2. **Profile Self-Healing:** Upon successful login, the client evaluates whether a corresponding record exists in `public.users`. If absent (e.g., brand-new OAuth or phone sign-up), a database trigger or client self-heal RPC (`customer_onboarding`) seeds a baseline profile, avoiding orphan session states.
-3. **Session Persistence:** Supabase JWT tokens are securely stored in native device storage via Capacitor Preferences on mobile, and secure browser storage on web.
+3. **Account suspension (2026-12-10):** `admin_suspend_user` records the suspension in `account_suspensions`, sets `auth.users.banned_until` (Supabase Auth then refuses Google, phone-bridge and password sign-in and every token refresh) and deletes the account's `auth.sessions`. An open session meets it at the next profile load: `accountGate` returns `SUSPENDED` first and the layouts send it to `/auth/suspended`, which signs out. `admin_unsuspend_user` reverses both.
+4. **Session Persistence:** Supabase JWT tokens are securely stored in native device storage via Capacitor Preferences on mobile, and secure browser storage on web.
 
 ### 6.2 Account Gate Finite State Machine
 
@@ -451,11 +453,13 @@ Before granting access to standard app features, authenticated accounts are eval
 stateDiagram-v2
     [*] --> Evaluating
 
+    Evaluating --> SUSPENDED : user.suspendedAt != null (account_suspensions)
     Evaluating --> DELETION_PENDING : user.deletionScheduledAt != null
     Evaluating --> TERMS : user.termsAcceptedVersion != CURRENT_LEGAL_VERSION
     Evaluating --> ONBOARD : user.onboardingCompletedAt == null
     Evaluating --> READY : All checks pass
 
+    SUSPENDED --> /auth/suspended : Signed Out
     DELETION_PENDING --> /auth/deletion-pending : Route Lockout
     TERMS --> /auth/terms : Clickwrap Acceptance Gate
     ONBOARD --> /auth/onboard : Profile Setup (Name, Location, Safety)

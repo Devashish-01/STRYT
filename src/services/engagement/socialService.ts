@@ -141,6 +141,8 @@ const storyMutes = () => (getSupabase() as unknown as { from: (t: string) => any
 
 // ── Service ───────────────────────────────────────────────────
 
+export const FOLLOWERS_PAGE = 100;
+
 export const socialService = {
   // ── Phase 33: Stories ────────────────────────────────────────
   async stories(): Promise<Story[]> {
@@ -621,14 +623,28 @@ export const socialService = {
   },
 
   // ── Followers of a user (reverse of "who I follow") ─────────────
-  async followers(userId: string): Promise<{ id: string; name: string; avatar: string }[]> {
+  /** How many people follow a user: an exact count (profiles used to count a 100-row list, so they capped at 100). */
+  async followerCount(userId: string): Promise<number> {
+    const sb = getSupabase();
+    const { count, error } = await sb
+      .from("follows")
+      .select("follower_user_id", { count: "exact", head: true })
+      .in("target_type", ["USER", "user"])
+      .eq("target_id", userId);
+    if (error) throw error;
+    return count ?? 0;
+  },
+
+  /** Followers, newest first, `limit` at a time from `offset` (Followers pages with it; previews take the first page). */
+  async followers(userId: string, offset = 0, limit = FOLLOWERS_PAGE): Promise<{ id: string; name: string; avatar: string }[]> {
     const sb = getSupabase();
     const { data, error } = await sb
       .from("follows")
       .select("follower_user_id, users!follower_user_id(name, alias, avatar)")
       .in("target_type", ["USER", "user"])
       .eq("target_id", userId)
-      .limit(100);
+      .order("created_at", { ascending: false })
+      .range(offset, offset + limit - 1);
     if (error) throw error;
     return (data ?? []).map((r) => ({
       id: r.follower_user_id,

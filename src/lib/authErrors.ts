@@ -54,10 +54,14 @@ const BY_CODE: Record<string, string> = {
   no_auth_time: "otp_err_expired",
   unsupported_number: "otp_err_unsupported_number",
   in_progress: "otp_err_in_progress",
+  // An admin-suspended account: the phone bridge says account_suspended, Supabase Auth (Google) says user_banned.
+  account_suspended: "account_suspended_signin",
+  user_banned: "account_suspended_signin",
 };
 
 /** Matches the plugin's free-text messages when it gives no code. */
 const BY_MESSAGE: Array<[RegExp, string]> = [
+  [/user is banned|account has been suspended/i, "account_suspended_signin"],
   [/invalid[- ]verification[- ]code|incorrect.*code|wrong.*code/i, "otp_err_invalid_code"],
   [/expired/i, "otp_err_expired"],
   [/too[- ]many|blocked all requests|quota/i, "otp_err_too_many"],

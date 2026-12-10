@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useMap } from "react-map-gl/maplibre";
 import { useApp } from "@/store";
 import { MapLocateButton } from "@/components/MapLocateButton";
-import { locateWithCalibration } from "@/lib/mapLocate";
+import { getLocationPrecisionState, locateWithCalibration } from "@/lib/mapLocate";
+import { autoLocateOnce } from "./autoLocate";
 import { useI18n } from "@/lib/i18n";
 import { mapRadiusBounds, isValidLatLng } from "./mapRadiusBounds";
 import type { PreciseIssueMode } from "@/components/PreciseLocationSheet";
@@ -16,18 +17,29 @@ import type { PreciseIssueMode } from "@/components/PreciseLocationSheet";
 // radius strip changed; the strip retired with the map redesign (zoom now
 // defines the searched area), so it had nothing left to react to.
 
+
 // Flies to the calibrated user GPS location on tap; prompts directly for Precise
 // permission when missing or surfaces the friendly PreciseLocationSheet if locked.
+//
+// With `autoLocate`, it also locates once when the map first opens — but only if
+// precise permission is ALREADY granted. Opening a map must never throw a permission
+// prompt at someone; the button is how they opt in.
 export function RecenterButton({
   radiusKm,
   onRecentered,
   onPermissionIssue,
+  autoLocate = false,
+  triggerRef,
 }: {
   radiusKm: number;
   /** Fired with the calibrated GPS fix once the camera has moved. */
   onRecentered?: (lat: number, lng: number, accuracy?: number) => void;
   /** Fired when Precise GPS is locked to Approximate, denied, or device GPS is off. */
   onPermissionIssue?: (issue: PreciseIssueMode) => void;
+  /** Locate silently on first open when permission is already granted. */
+  autoLocate?: boolean;
+  /** Filled with this button's locate action, so a "Try again" elsewhere can re-run it. */
+  triggerRef?: React.MutableRefObject<(() => void) | null>;
 }) {
   const { current: mapRef } = useMap();
   const { showToast } = useApp();
@@ -45,20 +57,23 @@ export function RecenterButton({
     }
   };
 
-  const handleLocate = async () => {
+  // `silent`: the automatic on-open locate — no toasts and no permission sheet; a failure
+  // just leaves the map where it was (the user can still tap the button).
+  const handleLocate = async (silent = false) => {
     setCalibrating(true);
-    const hintTimer = window.setTimeout(() => showToast(t("map_precise_asking")), 700);
+    const hintTimer = silent ? undefined : window.setTimeout(() => showToast(t("map_precise_asking")), 700);
     try {
       const res = await locateWithCalibration();
       window.clearTimeout(hintTimer);
       if (res.status === "calibrated" && res.fix) {
         recenterMap(res.fix.lat, res.fix.lng);
         onRecentered?.(res.fix.lat, res.fix.lng, res.fix.accuracy);
-        if (typeof res.fix.accuracy === "number") {
+        if (!silent && typeof res.fix.accuracy === "number") {
           showToast(tf("map_precise_updated", { m: Math.max(1, Math.round(res.fix.accuracy)) }));
         }
         return;
       }
+      if (silent) return;
       if (res.status === "approximate_locked" || res.status === "denied" || res.status === "gps_off") {
         onPermissionIssue?.(res.status);
         return;
@@ -70,6 +85,22 @@ export function RecenterButton({
     }
   };
 
+  // Latest handler in a ref, so the mount-only effect and triggerRef never call a stale closure.
+  const handleLocateRef = useRef(handleLocate);
+  handleLocateRef.current = handleLocate;
+  useEffect(() => {
+    if (!triggerRef) return;
+    triggerRef.current = () => { void handleLocateRef.current(false); };
+    return () => { triggerRef.current = null; };
+  }, [triggerRef]);
+
+  useEffect(() => {
+    if (!autoLocate) return;
+    let live = true;
+    void autoLocateOnce(getLocationPrecisionState, () => { if (live) void handleLocateRef.current(true); });
+    return () => { live = false; };
+  }, [autoLocate]);
+
   return (
     <MapLocateButton
       icon="navigation"
@@ -77,7 +108,7 @@ export function RecenterButton({
       className="icon-btn map-glass-panel map-fab-recenter"
       ariaLabel={t("map_recenter_aria")}
       title={t("map_locate_hint")}
-      onLocate={handleLocate}
+      onLocate={() => handleLocate(false)}
     />
   );
 

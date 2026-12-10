@@ -19,7 +19,7 @@ import { PaymentStatusCard } from "@/components/PaymentStatusCard";
 import { isLiveOrder, isOrderActivity } from "@/lib/orderLists";
 import { amountDue } from "@/lib/orderLines";
 import { PaymentSheet } from "@/components/PaymentSheet";
-import ReviewSheet from "@/components/ReviewSheet";
+import TargetReviewSheet from "@/components/TargetReviewSheet";
 import { PhotoPreviewModal } from "@/components/appointments/PhotoPreviewModal";
 import { BUSINESS_PACKAGES, PACKAGE_KEYS, type BusinessPackageKey } from "@/lib/businessPackages";
 import type { AppointmentRecord } from "@/types";
@@ -566,7 +566,9 @@ export default function Agreements() {
       )}
 
       {reviewingApt && (
-        <ReviewSheet
+        <TargetReviewSheet
+          targetType={reviewingApt.targetType === "PROVIDER" ? "PROVIDER" : "BUSINESS"}
+          targetId={reviewingApt.targetId}
           targetName={reviewingApt.targetName}
           onSubmit={async (rating, comment) => {
             if (reviewingApt.targetType === "PROVIDER") {

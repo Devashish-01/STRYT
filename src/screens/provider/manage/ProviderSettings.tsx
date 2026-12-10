@@ -19,12 +19,9 @@ export default function ProviderSettings() {
   const nav = useNavigate();
   const { showToast, setContext, signOut, user } = useApp();
   const { t, tf } = useI18n();
-  // "New leads" has no notification-emission trigger yet — localStorage-only
-  // until that trigger exists. "Requests matching my skills", below, is
-  // different: it already fires server-side via NEARBY_REQUEST/
-  // notif_nearby_requests, so it's wired to the real column.
-  const [leads, setLeads] = useState(() => localStorage.getItem("prov_notif_leads") !== "false");
-  useEffect(() => { localStorage.setItem("prov_notif_leads", String(leads)); }, [leads]);
+  // Only switches backed by a real server-side notification live here. "Requests matching my skills"
+  // fires via NEARBY_REQUEST / users.notif_nearby_requests. (A "New leads" switch used to sit here,
+  // saved on the device but wired to nothing — removed until a lead notification exists.)
   const [matched, setMatched] = useState(user.notifNearbyRequests !== false);
   useEffect(() => { setMatched(user.notifNearbyRequests !== false); }, [user.notifNearbyRequests]);
   const [loading, setLoading] = useState(true);
@@ -257,12 +254,6 @@ export default function ProviderSettings() {
 
       <div className="screen-scroll page-pad col gap-16" style={{ paddingBottom: 20 }}>
         <SettingsSection title={t("notifications")}>
-          <SettingsToggleRow
-            label={t("bset_new_leads")}
-            hint="Saved on this device. Live push notifications for new leads coming soon."
-            on={leads}
-            onChange={setLeads}
-          />
           <SettingsToggleRow
             label={t("pset_matching_skills")}
             hint={t("bset_matching_requests_hint")}

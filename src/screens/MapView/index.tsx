@@ -20,6 +20,7 @@ import { noteManualLocationChoice } from "@/lib/startupLocation";
 
 import type { Layer as MapLayer } from "./mapIcons";
 import { meIconHtml } from "./mapIcons";
+import { locateWithCalibration } from "@/lib/mapLocate";
 import { RecenterButton, MapEventsController } from "./MapControllers";
 import { SearchBar } from "./SearchBar";
 
@@ -188,6 +189,11 @@ export default function MapView() {
   const [areaPickerOpen, setAreaPickerOpen] = useState(false);
   const [preciseIssue, setPreciseIssue] = useState<PreciseIssueMode | null>(null);
   const [driftFix, setDriftFix] = useState<{ lat: number; lng: number; area: string; accuracy?: number } | null>(null);
+  // Where the person actually IS (latest GPS fix this visit). The "you" dot sits here — not at the
+  // searched area, which moves every time they search somewhere else.
+  const [myFix, setMyFix] = useState<{ lat: number; lng: number } | null>(null);
+  const locateRef = useRef<(() => void) | null>(null);
+  const [pinLocating, setPinLocating] = useState(false);
   const [savingDrift, setSavingDrift] = useState(false);
   const { t, tf } = useI18n();
   const location = useLocation();
@@ -291,6 +297,28 @@ export default function MapView() {
   const suppressViewportMoveRef = useRef(false);
   const transformRequest = useMemo(() => makeMapboxTransformRequest(config.mapboxToken), []);
 
+  // Pin-drop "use my location": moves the map (and so the centre pin) to the GPS fix. The pin is
+  // still confirmed by the person, exactly like a hand-placed one.
+  async function locateForPin() {
+    setPinLocating(true);
+    try {
+      const res = await locateWithCalibration();
+      if (res.status === "calibrated" && res.fix) {
+        setMyFix({ lat: res.fix.lat, lng: res.fix.lng });
+        const map = mapRef.current?.getMap();
+        map?.easeTo({ center: [res.fix.lng, res.fix.lat], zoom: Math.max(map.getZoom(), 16), duration: 600 });
+        return;
+      }
+      if (res.status === "approximate_locked" || res.status === "denied" || res.status === "gps_off") {
+        setPreciseIssue(res.status);
+        return;
+      }
+      showToast(t("map_gps_unavailable"));
+    } finally {
+      setPinLocating(false);
+    }
+  }
+
   function handleMapLoad(event: MapEvent) {
     styleLoadedRef.current = true;
     if (fallbackTimerRef.current) {
@@ -377,6 +405,9 @@ export default function MapView() {
   const searched = viewport.searched;
   const centerLat = searched.lat;
   const centerLng = searched.lng;
+  // No saved location and no fix yet (e.g. a guest who never shared one): no dot, rather than
+  // a "you" marker planted on the app's default city.
+  const youAt = myFix ?? (user.lat && user.lng && isValidLatLng(user.lat, user.lng) ? { lat: user.lat, lng: user.lng } : null);
 
   // An explicit "within N km", or null to follow the map's zoom.
   //
@@ -834,7 +865,10 @@ export default function MapView() {
         {!pin.pickMode && (
           <RecenterButton
             radiusKm={initialRadiusKm}
+            autoLocate={!location.state?.pickLocation}
+            triggerRef={locateRef}
             onRecentered={(lat, lng, accuracy) => {
+              setMyFix({ lat, lng });
               viewport.searchAt({ lat, lng, radiusKm: radiusOverride ?? viewport.searched.radiusKm });
               const movedFar = !user.lat || !user.lng || haversineKm(user.lat, user.lng, lat, lng) > 0.15;
               if (movedFar) {
@@ -853,10 +887,12 @@ export default function MapView() {
         )}
         {pin.pickMode && <PickCenterTracker onCenterChange={pin.onCenterChange} startAt={pin.pickStart} />}
 
-        {/* User dot */}
-        <Marker longitude={centerLng} latitude={centerLat} anchor="center">
-          <span dangerouslySetInnerHTML={{ __html: meIconHtml }} />
-        </Marker>
+        {/* User dot — at the live GPS fix, else the saved location; never at the searched area. */}
+        {youAt && (
+          <Marker longitude={youAt.lng} latitude={youAt.lat} anchor="center">
+            <span dangerouslySetInnerHTML={{ __html: meIconHtml }} />
+          </Marker>
+        )}
 
         {/* Business density + open-now glow — under the radius ring so the
             ring's boundary still reads clearly on top of it. Hidden below
@@ -977,6 +1013,8 @@ export default function MapView() {
           confirming={pin.confirming}
           onConfirm={pin.confirmPickMode}
           onCancel={pin.cancelPickMode}
+          onLocateMe={locateForPin}
+          locating={pinLocating}
         />
       )}
 
@@ -1004,8 +1042,8 @@ export default function MapView() {
           mode={preciseIssue}
           onRetry={() => {
             setPreciseIssue(null);
-            const btn = document.querySelector<HTMLButtonElement>(".map-fab-recenter");
-            btn?.click();
+            // In pick mode the recenter button is not mounted; retry the pin-drop locate instead.
+            if (pin.pickMode) void locateForPin(); else locateRef.current?.();
           }}
           onPickOnMap={() => pin.enterPickMode()}
           onClose={() => setPreciseIssue(null)}

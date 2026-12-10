@@ -18,8 +18,8 @@ const render = (phone?: string) =>
 
 describe("BeatIdentity", () => {
   it("doesn't ask again for a number the person already gave — it shows it with a way to change it", () => {
-    const html = render("+919876543210");
-    expect(html).toContain("+91 98765 43210");
+    const html = render("+919812345678");
+    expect(html).toContain("+91 98123 45678");
     expect(html).toContain("ob_phone_change");
     expect(html).not.toContain('id="onboard-phone"');
   });
@@ -32,18 +32,24 @@ describe("BeatIdentity", () => {
     }
   });
 
+  it("asks again when the saved number is the old placeholder example (Play test robots typed it in)", () => {
+    const html = render("+919876543210");
+    expect(html).toContain('id="onboard-phone"');
+    expect(html).not.toContain("ob_phone_change");
+  });
+
   it("no longer shows the read-only Google email field", () => {
-    expect(render("+919876543210")).not.toContain("onboard-email");
+    expect(render("+919812345678")).not.toContain("onboard-email");
   });
 
   it("keeps the 18+ confirmation, unchecked until the person ticks it", () => {
-    const html = render("+919876543210");
+    const html = render("+919812345678");
     expect(html).toContain('id="onboard-adult"');
     expect(html).not.toMatch(/id="onboard-adult"[^>]*checked/);
   });
 
   it("leads with the name field and the line saying it stays private", () => {
-    const html = render("+919876543210");
+    const html = render("+919812345678");
     expect(html).toContain('id="onboard-name"');
     expect(html).toContain("ob_identity_sub");
   });

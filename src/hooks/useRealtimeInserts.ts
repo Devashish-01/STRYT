@@ -18,9 +18,17 @@ import { getSupabase, hasSupabaseEnv } from "@/lib/supabaseClient";
  */
 export function useRealtimeInserts(
   tableName: string,
-  opts: { filter?: string; enabled?: boolean } = {}
+  opts: {
+    filter?: string;
+    enabled?: boolean;
+    /** Client-side test for what a server filter can't express (distance, several columns). Read through a ref, so
+     *  a new function each render doesn't re-subscribe. */
+    accept?: (row: Record<string, unknown>) => boolean;
+  } = {}
 ): { newIds: string[]; reset: () => void } {
-  const { filter, enabled = true } = opts;
+  const { filter, enabled = true, accept } = opts;
+  const acceptRef = useRef(accept);
+  acceptRef.current = accept;
   const [newIds, setNewIds] = useState<string[]>([]);
   // Mirrors newIds so the subscription callback can de-dupe without needing to
   // re-subscribe every time the list changes.
@@ -49,6 +57,7 @@ export function useRealtimeInserts(
           if (!active) return;
           const id = payload?.new?.id;
           if (typeof id !== "string" || seen.current.has(id)) return;
+          if (acceptRef.current && !acceptRef.current(payload.new ?? {})) return;
           seen.current.add(id);
           setNewIds((prev) => [...prev, id]);
         }

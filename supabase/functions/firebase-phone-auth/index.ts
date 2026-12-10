@@ -224,6 +224,10 @@ serve(async (req) => {
       signIn = await sbAnon.auth.signInWithPassword({ phone, password });
     }
 
+    // An admin-suspended account (admin_suspend_user sets auth.users.banned_until): say so, instead of a generic failure.
+    if (signIn.error && ((signIn.error as { code?: string }).code === "user_banned" || /banned/i.test(signIn.error.message))) {
+      throw new HttpError(403, "account_suspended", "This account has been suspended.");
+    }
     if (signIn.error || !signIn.data?.session) {
       throw new Error(signIn.error?.message || "Failed to mint Supabase session");
     }

@@ -42,15 +42,9 @@ export default function BusinessSettings() {
   const [savingAccepting, setSavingAccepting] = useState(false);
   const [savingBookingsOn, setSavingBookingsOn] = useState(false);
   const [savingPrivacy, setSavingPrivacy] = useState(false);
-  // "New leads"/"New reviews" have no notification-emission trigger yet (no
-  // insert into public.notifications is fired by the leads or ratings
-  // tables) — localStorage-only until that trigger exists. "Matching
-  // requests", below, is different: it already fires server-side via
-  // NEARBY_REQUEST/notif_nearby_requests, so it's wired to the real column.
-  const [leads, setLeads] = useState(() => localStorage.getItem("biz_notif_leads") !== "false");
-  const [reviewsN, setReviewsN] = useState(() => localStorage.getItem("biz_notif_reviews") !== "false");
-  useEffect(() => { localStorage.setItem("biz_notif_leads", String(leads)); }, [leads]);
-  useEffect(() => { localStorage.setItem("biz_notif_reviews", String(reviewsN)); }, [reviewsN]);
+  // Only switches backed by a real server-side notification live here. "Matching requests" fires via
+  // NEARBY_REQUEST / users.notif_nearby_requests. ("New leads" / "New reviews" switches used to sit here,
+  // saved on the device but wired to nothing — removed until those notifications exist.)
   const [requests, setRequests] = useState(user.notifNearbyRequests !== false);
   useEffect(() => { setRequests(user.notifNearbyRequests !== false); }, [user.notifNearbyRequests]);
   const [upiId, setUpiId] = useState("");
@@ -423,18 +417,6 @@ export default function BusinessSettings() {
             label={t("bset_customer_reviews")}
             hint={t("bset_customer_reviews_hint")}
             onClick={() => nav(`/business/${id}/manage/reviews`)}
-          />
-          <SettingsToggleRow
-            label={t("bset_new_leads")}
-            hint="Saved on this device. Live push notifications for new leads coming soon."
-            on={leads}
-            onChange={setLeads}
-          />
-          <SettingsToggleRow
-            label={t("bset_new_reviews")}
-            hint="Saved on this device. Live push notifications for new reviews coming soon."
-            on={reviewsN}
-            onChange={setReviewsN}
           />
           <SettingsToggleRow
             label={t("bset_matching_requests")}

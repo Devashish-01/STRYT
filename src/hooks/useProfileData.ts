@@ -13,6 +13,8 @@ import {
 } from "@/services";
 import type { ProfileTabKey } from "@/lib/profileGrid";
 import type { Business, Provider, RequestPost } from "@/types";
+import { useEngagementSummary } from "@/hooks/useEngagementSummary";
+import { needsPgData } from "@/lib/optInSurfaces";
 
 /**
  * Consolidates eager above-the-fold/Tab-1 queries and lazy Tab-2/3/4 queries
@@ -28,10 +30,10 @@ export function useProfileData(activeTab: ProfileTabKey) {
     uid ? `profile:my-biz:${uid}` : undefined
   );
 
-  const { data: followersData } = useQuery(
-    () => (uid ? socialService.followers(uid) : Promise.resolve([])),
+  const { data: followerCount } = useQuery(
+    () => (uid ? socialService.followerCount(uid) : Promise.resolve(0)),
     [uid],
-    uid ? `profile:followers:${uid}` : undefined
+    uid ? `profile:follower-count:${uid}` : undefined
   );
 
   const { data: myStoriesData, loading: storiesLoading, refetch: refetchStories } = useQuery(
@@ -73,16 +75,19 @@ export function useProfileData(activeTab: ProfileTabKey) {
     uid ? `home:appointments:${uid}` : undefined
   );
 
+  // PG stay data only for residents / invitees — same rule and cache keys as Home.
+  const { summary: engagement, loading: engagementLoading } = useEngagementSummary(uid);
+  const wantPg = Boolean(uid) && !engagementLoading && needsPgData(engagement);
   const { data: pgStaysData } = useQuery(
-    () => (uid ? pgService.myStays() : Promise.resolve([])),
-    [uid],
-    uid ? `home:pg-stays:${uid}` : undefined
+    () => (wantPg ? pgService.myStays() : Promise.resolve([])),
+    [uid, wantPg],
+    wantPg ? `home:pg-stays:${uid}` : undefined
   );
 
   const { data: pgInvitesData } = useQuery(
-    () => (uid ? pgService.myPendingInvites() : Promise.resolve([])),
-    [uid],
-    uid ? `home:pg-invites:${uid}` : undefined
+    () => (wantPg ? pgService.myPendingInvites() : Promise.resolve([])),
+    [uid, wantPg],
+    wantPg ? `home:pg-invites:${uid}` : undefined
   );
 
   // Tab 2 (Activity) lazy query: user's own requests.
@@ -148,7 +153,7 @@ export function useProfileData(activeTab: ProfileTabKey) {
 
   return {
     myBizList: myBizList ?? [],
-    followersCount: followersData?.length ?? 0,
+    followersCount: followerCount ?? 0,
     followingCount,
     myStories: myStoriesData ?? [],
     highlights: highlightsData ?? [],

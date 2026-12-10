@@ -5,6 +5,9 @@ import { ListSkeleton, ErrorView } from "@/components/states";
 import { ChevronRight } from "@/components/Icons";
 import { useQuery } from "@/hooks/useApi";
 import { socialService } from "@/services";
+import { FOLLOWERS_PAGE } from "@/services/engagement/socialService";
+import { useLoadMore, type Page } from "@/hooks/useLoadMore";
+import { LoadMoreButton } from "@/components/LoadMoreButton";
 import { useApp } from "@/store";
 import { useI18n } from "@/lib/i18n";
 
@@ -13,11 +16,14 @@ export default function Followers() {
   const { user, showToast, refreshNotifBadges } = useApp();
   const { t } = useI18n();
   const [respondingTo, setRespondingTo] = useState<string | null>(null);
-  const { data, loading, error, refetch } = useQuery(
-    () => socialService.followers(user.id),
-    [user.id],
-    `followers:${user.id}`
-  );
+  // Paged 100 at a time; this used to stop at 100 and call that the total.
+  const followersPage = async (offset: number): Promise<Page<{ id: string; name: string; avatar: string }, number>> => {
+    const items = await socialService.followers(user.id, offset);
+    return { items, next: items.length === FOLLOWERS_PAGE ? offset + FOLLOWERS_PAGE : null };
+  };
+  const { data: firstPage, loading, error, refetch } = useQuery(() => followersPage(0), [user.id], `followers:p:${user.id}`);
+  const more = useLoadMore(firstPage, followersPage);
+  const data = firstPage ? more.items : undefined;
   const requests = useQuery(
     () => socialService.incomingFollowRequests(user.id),
     [user.id],
@@ -41,7 +47,7 @@ export default function Followers() {
 
   return (
     <div className="screen">
-      <AppBar title="Followers" subtitle={data ? `${data.length} following you` : undefined} />
+      <AppBar title="Followers" subtitle={data ? `${data.length}${more.hasMore ? "+" : ""} following you` : undefined} />
       <div className="screen-scroll page-pad col gap-10" style={{ paddingTop: 14 }}>
         {requests.error && <ErrorView error={requests.error} onRetry={requests.refetch} />}
         {!!requests.data?.length && (
@@ -84,6 +90,7 @@ export default function Followers() {
             <ChevronRight size={18} color="var(--ink-300)" />
           </button>
         ))}
+        <LoadMoreButton hasMore={more.hasMore} loading={more.loadingMore} failed={more.failed} onClick={() => void more.loadMore()} />
       </div>
     </div>
   );

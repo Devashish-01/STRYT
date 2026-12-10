@@ -423,6 +423,25 @@ export const adminService = {
 
   /** "Remove" (admin_moderation_remove): a post, comment or story is deleted; a request is closed and stays hidden;
    *  a review or bulk deal stays hidden for good. Every open report on it is closed as actioned. */
+  /** Suspends a person's account (admin_suspend_user): signs them out everywhere, blocks sign-in, closes their reports. */
+  async suspendUser(userId: string, reason: string): Promise<void> {
+    const { error } = await getSupabase().rpc("admin_suspend_user", { p_user_id: userId, p_reason: reason.trim() });
+    throwIfError(error);
+  },
+
+  async unsuspendUser(userId: string): Promise<void> {
+    const { error } = await getSupabase().rpc("admin_unsuspend_user", { p_user_id: userId });
+    throwIfError(error);
+  },
+
+  /** Which of these accounts are currently suspended. */
+  async suspendedUserIds(userIds: string[]): Promise<Set<string>> {
+    if (userIds.length === 0) return new Set();
+    const { data, error } = await getSupabase().from("account_suspensions").select("user_id").in("user_id", userIds);
+    throwIfError(error);
+    return new Set((data ?? []).map((r) => r.user_id));
+  },
+
   async moderationRemove(targetType: string, targetId: string): Promise<void> {
     const { error } = await getSupabase().rpc("admin_moderation_remove", { p_target_type: targetType, p_target_id: targetId });
     throwIfError(error);

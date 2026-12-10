@@ -11,6 +11,8 @@ import { useApp } from "@/store";
 import { LANGUAGES_ENABLED } from "@/lib/features";
 import { useI18n, LANG_LABELS } from "@/lib/i18n";
 import { APK_DOWNLOAD_URL, APK_FILENAME } from "@/lib/apkDownload";
+import { useEngagementSummary } from "@/hooks/useEngagementSummary";
+import { showOptIn } from "@/lib/optInSurfaces";
 
 interface Row {
   icon: React.ReactNode;
@@ -21,6 +23,8 @@ interface Row {
   danger?: boolean;
   /** Extra words this row should match on when searching. */
   keywords?: string;
+  /** Listed only in search results — a feature this user doesn't use (see optInSurfaces.ts). */
+  searchOnly?: boolean;
 }
 
 /**
@@ -31,7 +35,8 @@ interface Row {
  */
 export default function AccountSettings() {
   const nav = useNavigate();
-  const { user, signOut, ownedBusinessIds, ownedProviderId } = useApp();
+  const { user, signOut, ownedBusinessIds, ownedProviderId, manageableBusinessIds } = useApp();
+  const { summary: engagement } = useEngagementSummary(user.id);
   const { lang, t } = useI18n();
   const [q, setQ] = useState("");
 
@@ -45,6 +50,7 @@ export default function AccountSettings() {
 
   // Entity passwords only exist for people who actually sell something.
   const hasHats = ownedBusinessIds.length > 0 || !!ownedProviderId;
+  const hasTeamAccess = hasHats || manageableBusinessIds.length > 0;
 
   const groups: { title: string; rows: Row[] }[] = useMemo(() => [
     {
@@ -52,8 +58,10 @@ export default function AccountSettings() {
       rows: [
         { icon: <UserCircle size={19} color="var(--brand-600)" />, label: "Public profile", hint: "How neighbours see you", onClick: () => nav(`/u/${user.id}`) },
         { icon: <Pencil size={19} color="var(--brand-600)" />, label: "Edit profile", hint: "Name, handle, photo, area", onClick: () => nav("/profile/edit") },
-        { icon: <Home size={19} color="var(--brand-600)" />, label: t("stay_menu_entry"), hint: t("stay_menu_hint"), keywords: "pg hostel stay rent join code resident", onClick: () => nav("/my-stay") },
-        { icon: <Key size={19} color="var(--orange-500)" />, label: "Team & access", hint: "Add team members", keywords: "business delegate staff", onClick: () => nav("/account/business-access") },
+        { icon: <Home size={19} color="var(--brand-600)" />, label: t("stay_menu_entry"), hint: t("stay_menu_hint"), keywords: "pg hostel stay rent join code resident", searchOnly: !showOptIn("stay", engagement), onClick: () => nav("/my-stay") },
+        // Owners add staff here and staff see the shops they can open. Anyone else finds it by search
+        // ("shop login", "staff"); the profile menu also offers the shop login to non-sellers.
+        { icon: <Key size={19} color="var(--orange-500)" />, label: "Team & access", hint: "Add team members", keywords: "business delegate staff shop login employee", searchOnly: !hasTeamAccess, onClick: () => nav("/account/business-access") },
       ],
     },
     {
@@ -122,7 +130,7 @@ export default function AccountSettings() {
         { icon: <Trash2 size={19} color="var(--red-600)" />, label: "Delete account", hint: "Permanently close your account", danger: true, keywords: "close remove erase", onClick: () => nav("/settings/data?action=delete") },
       ],
     },
-  ], [nav, user.id, lang, t, isAdmin, hasHats]);
+  ], [nav, user.id, lang, t, isAdmin, hasHats, hasTeamAccess, engagement]);
 
   // Search filters rows by label, hint and keywords — the single thing that
   // keeps a settings tree usable as it grows, instead of making people
@@ -132,7 +140,9 @@ export default function AccountSettings() {
     ? groups
         .map((g) => ({ ...g, rows: g.rows.filter((r) => `${r.label} ${r.hint ?? ""} ${r.keywords ?? ""} ${g.title}`.toLowerCase().includes(needle)) }))
         .filter((g) => g.rows.length > 0)
-    : groups;
+    : groups
+        .map((g) => ({ ...g, rows: g.rows.filter((r) => !r.searchOnly) }))
+        .filter((g) => g.rows.length > 0);
 
   return (
     <div className="screen screen-boxed">

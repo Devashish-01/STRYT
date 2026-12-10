@@ -50,6 +50,8 @@ function kmBetween(lat1: number, lng1: number, lat2: number, lng2: number): numb
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+const CARD_KEY_PREFIX: Record<NonNullable<Selected>["kind"], string> = { business: "b", provider: "p", request: "r", place: "pl" };
+
 export function MapCarousel({
   centerLat, centerLng, loading,
   businesses, providers, requests, stories, places,
@@ -193,7 +195,9 @@ export function MapCarousel({
 
   useEffect(() => {
     if (!selected) return;
-    const key = `${selected.kind[0]}:${selected.id}`;
+    // The same prefixes the cards are keyed with. `kind[0]` made a place "p:" (a provider's prefix), so a tapped place
+    // pin never scrolled to its "pl:" card and could land on a provider with the same id.
+    const key = `${CARD_KEY_PREFIX[selected.kind]}:${selected.id}`;
     if (key === lastSyncedKeyRef.current) return;
     const el = cardRefs.current.get(key);
     const container = containerRef.current;

@@ -76,6 +76,16 @@ export interface AppointmentRecord {
   isOutOfRange?: boolean;
   /** create() payload only: ask the server to schedule "as soon as possible" (shop prep time from now). Delivery only. */
   asap?: boolean;
+  /** The customer's number at this shop for the day (#1 resets at midnight IST). Same for every
+   *  order and queue token the customer places there that day; walk-ins each get their own.
+   *  Assigned by the database (20261209010000) — absent only on unsaved create() payloads. */
+  dayNo?: number;
+  /** Which of the customer's orders at this shop that day this is (1st, 2nd, …). */
+  daySeq?: number;
+  /** India-time calendar day (YYYY-MM-DD) the order is served on — the day `dayNo` belongs to. */
+  businessDate?: string;
+  /** Permanent order code (ST-XXXXXX) for refunds, disputes and support — `dayNo` repeats daily. */
+  orderCode?: string;
 }
 
 // A customer paying a business/provider a self-chosen amount with no

@@ -259,6 +259,7 @@ export function SearchBar({
                 query (same pattern as MapFilterStrip's popover dismiss). */}
             <div
               onClick={dismissPanel}
+              data-back-close=""
               role="presentation"
               aria-hidden="true"
               style={{ position: "fixed", inset: 0, zIndex: 1009 }}

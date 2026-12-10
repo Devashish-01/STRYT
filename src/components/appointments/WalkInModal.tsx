@@ -58,7 +58,7 @@ export default function WalkInModal({ date, timeLabel, packages, defaultCapacity
   }, [maxParty]);
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 1250, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} onClick={onClose}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 1250, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} data-back-close="" onClick={onClose}>
       <div className="card col gap-14" style={{ width: "100%", maxWidth: 400, padding: 20, background: "var(--surface)" }} onClick={(e) => e.stopPropagation()}>
         <div className="row between center-v">
           <div className="bold" style={{ fontSize: 16 }}>Add walk-in booking</div>

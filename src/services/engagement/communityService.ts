@@ -129,6 +129,27 @@ function relLabel(iso: string | null): string {
   return `${Math.floor(h / 24)} day ago`;
 }
 
+export const AUTHOR_POSTS_PAGE = 30;
+export interface AuthorPostsPage { posts: CommunityPost[]; nextBefore: string | null }
+
+async function mapAuthorPage(rows: any[]): Promise<AuthorPostsPage> {
+  // The cursor comes from the raw rows: hidden posts are dropped after paging, so a short visible page is not the end.
+  const nextBefore = rows.length === AUTHOR_POSTS_PAGE ? (rows[rows.length - 1].created_at as string) : null;
+  if (rows.length === 0) return { posts: [], nextBefore };
+  const sb = getSupabase();
+  const uid = await currentUserId();
+  const likedIds = new Set<string>();
+  if (uid) {
+    const { data: likes } = await sb
+      .from("post_likes")
+      .select("post_id")
+      .eq("user_id", uid)
+      .in("post_id", rows.map((r) => r.id));
+    (likes ?? []).forEach((l) => likedIds.add(l.post_id));
+  }
+  return { posts: rows.map((r) => mapPost(r, likedIds, {}, {})).filter(isVisibleCommunityPost), nextBefore };
+}
+
 export const communityService = {
   async feed(
     opts: {
@@ -324,57 +345,47 @@ export const communityService = {
     return isVisibleCommunityPost(post) ? post : undefined;
   },
 
-  /** Community posts authored by a given user (e.g. a business owner). */
+  /** Community posts authored by a given user (e.g. a business owner): the newest page. */
   async byAuthor(userId: string): Promise<CommunityPost[]> {
+    return (await this.byAuthorPage(userId)).posts;
+  },
+
+  /** Community posts made "as" a specific business/provider — used on that seller's public Posts tab: the newest page. */
+  async byAuthorRef(authorType: "business" | "provider", refId: string): Promise<CommunityPost[]> {
+    return (await this.byAuthorRefPage(authorType, refId)).posts;
+  },
+
+  /** A page of a person's own posts, older than `before` (a created_at). `nextBefore` is null on the last page, so
+   *  archive screens can offer "Load more" instead of silently stopping at the page size. */
+  async byAuthorPage(userId: string, before?: string): Promise<AuthorPostsPage> {
     const sb = getSupabase();
-    const uid = await currentUserId();
-    const { data, error } = await sb
+    let q = sb
       .from("community_posts")
       .select("*")
       .eq("author_user_id", userId)
       .or("author_type.eq.user,author_type.is.null")
       .is("author_ref_id", null)
       .order("created_at", { ascending: false })
-      .limit(30);
+      .limit(AUTHOR_POSTS_PAGE);
+    if (before) q = q.lt("created_at", before);
+    const { data, error } = await q;
     throwIfError(error);
-    const rows = data ?? [];
-    if (rows.length === 0) return [];
-    const likedIds = new Set<string>();
-    if (uid) {
-      const { data: likes } = await sb
-        .from("post_likes")
-        .select("post_id")
-        .eq("user_id", uid)
-        .in("post_id", rows.map((r) => r.id));
-      (likes ?? []).forEach((l) => likedIds.add(l.post_id));
-    }
-    return rows.map((r) => mapPost(r, likedIds, {}, {})).filter(isVisibleCommunityPost);
+    return mapAuthorPage(data ?? []);
   },
 
-  /** Community posts made "as" a specific business/provider — used on that seller's public Posts tab. */
-  async byAuthorRef(authorType: "business" | "provider", refId: string): Promise<CommunityPost[]> {
+  async byAuthorRefPage(authorType: "business" | "provider", refId: string, before?: string): Promise<AuthorPostsPage> {
     const sb = getSupabase();
-    const uid = await currentUserId();
-    const { data, error } = await sb
+    let q = sb
       .from("community_posts")
       .select("*")
       .eq("author_type", authorType)
       .eq("author_ref_id", refId)
       .order("created_at", { ascending: false })
-      .limit(30);
+      .limit(AUTHOR_POSTS_PAGE);
+    if (before) q = q.lt("created_at", before);
+    const { data, error } = await q;
     throwIfError(error);
-    const rows = data ?? [];
-    if (rows.length === 0) return [];
-    const likedIds = new Set<string>();
-    if (uid) {
-      const { data: likes } = await sb
-        .from("post_likes")
-        .select("post_id")
-        .eq("user_id", uid)
-        .in("post_id", rows.map((r) => r.id));
-      (likes ?? []).forEach((l) => likedIds.add(l.post_id));
-    }
-    return rows.map((r) => mapPost(r, likedIds, {}, {})).filter(isVisibleCommunityPost);
+    return mapAuthorPage(data ?? []);
   },
 
   async create(data: Partial<CommunityPost> & { lat?: number; lng?: number }): Promise<CommunityPost> {

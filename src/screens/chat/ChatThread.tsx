@@ -7,7 +7,7 @@ import { chatService, inboxScopeFor, MESSAGE_PAGE_SIZE } from "@/services/engage
 import { uploadService } from "@/services";
 import { socialService } from "@/services/engagement/socialService";
 import { useQuery, useQueryWithRealtime } from "@/hooks/useApi";
-import { SafeImg } from "@/components/common";
+import { SafeImg, EmptyState } from "@/components/common";
 import { Skeleton } from "@/components/states";
 import { useApp } from "@/store";
 import LiveLocationCard from "@/features/live-share/LiveLocationCard";
@@ -60,6 +60,10 @@ function ChatThreadContent({ id }: { id: string }) {
     `chat:conversations:${user.id}:`,
   );
   const conv: Conversation | undefined = (convs ?? []).find((c) => c.id === id);
+  // The list may first come from cache, which can predate a thread created a moment ago. Only a fetched list
+  // (a new array, or the first one when nothing was cached) can prove the thread doesn't exist.
+  const firstConvs = useRef(convs);
+  const convsFresh = convs !== undefined && (firstConvs.current === undefined || convs !== firstConvs.current);
 
   const isReplyingAsBusiness = Boolean(
     conv?.subjectType === "business" &&
@@ -328,6 +332,18 @@ function ChatThreadContent({ id }: { id: string }) {
   const seenByOther = otherLastReadAt && lastMineIdx >= 0
     ? new Date(otherLastReadAt).getTime() >= new Date(messages[lastMineIdx].createdAt).getTime()
     : false;
+
+  // A deleted thread or a link to someone else's: say so instead of a composer that silently sends nothing.
+  if (!conv && convsFresh) {
+    return (
+      <div className="screen">
+        <header className="appbar">
+          <button className="icon-btn" onClick={goBack} aria-label={t("go_back")}><ArrowLeft size={20} /></button>
+        </header>
+        <EmptyState emoji="💬" title={t("chat_not_found")} text={t("chat_not_found_desc")} />
+      </div>
+    );
+  }
 
   return (
     <div className="screen" style={{ display: "flex", flexDirection: "column" }}>
