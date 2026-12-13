@@ -1,5 +1,7 @@
 # STRYT — System Architecture & Technical Specification
 
+**Seller plan boundary · 13 Dec 2026.** The administrator edits a draft, isolated by user ID in preview. Only implemented seller switches enter an offer. Prices use INR paise. The listing owner's feature choices and staff scopes remain independent restrictions. The provider Jobs route is history-capable even when new bookings are disabled. Approval of a local document cannot grant server access.
+
 > **Document Version:** 1.2.0  
 > **Target Release:** v1.0.107+  
 > **Source Base:** 100% verified against active codebase, components, store slices, services, Capacitor configurations, and PostgreSQL migrations.  

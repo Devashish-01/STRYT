@@ -1,5 +1,9 @@
 # STRYT — Complete Product, Screen-by-Screen Atlas & Public Release Plan
 
+**13 Dec 2026 · Seller plan editor.** Administrators open Product & Plans in `/admin`. The default build stores valid proposals per admin in this browser. JSON export preserves all terms. Matrix import is limited to monthly standard prices and shipped switches, with a confirmation listing excluded fields. The editor covers 16 trades separately for each seller kind. It cannot activate proposed tools. No live purchase occurs in preview.
+
+Seller setup suggests salon and service tools. The picker warns when removing a catalogue affects dependent tools. New resident setup requires Stay. New group campaigns need an eligible business, catalogue and group switch. Existing campaign fulfilment and provider jobs stay accessible. Owner payment settings stay private and staff payment shortcuts resolve to their operational screens. Delivery discovery follows the build flag.
+
 > **Codebase Snapshot:** Version `1.0.107` · Commit `19b1d0f` (Release baseline post-Phase 3 & Pre-Release 2 remediation; audited from `src/`, `supabase/`, `android/`, `ios/`, `.github/workflows/`, `vercel.json`)  
 > **Primary Purpose:** Give product owners and engineers a single, truthful map of **every route, screen, sheet, Edge Function, feature flag, and bug** in STRYT today, plus a **phase-wise maturation plan** for the first public release (`Line-1`: Android Play Store + `stryt.in` Web/PWA).
 

@@ -12,7 +12,8 @@ import { useDraft } from "@/hooks/useDraft";
 import { haptics } from "@/lib/haptics";
 import { isDraftMeaningful, validateDraft, type DraftIdentity } from "@/lib/communityDraft";
 import { COMMENT_POLICIES, COMMENT_POLICY_META } from "@/lib/commentPolicy";
-import { resolvePackage, BUSINESS_PACKAGES } from "@/lib/businessPackages";
+import { resolvePackage } from "@/lib/businessPackages";
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import {
   addMedia,
   alertExpiryHours,
@@ -131,9 +132,6 @@ export default function CommunityCompose() {
     [sellerCtx?.type, sellerCtx?.id],
     sellerCtx?.type === "business" ? `business:${sellerCtx.id}` : undefined
   );
-  // showCartStepper is the same signal BusinessStoreHub's "Bulk deals" tile
-  // gates on — a consultation isn't something you buy 3 of, so 8 of 13
-  // packages have nothing sensible to configure here.
   // Provider twin of sellerBiz, for the same reason: the identity being posted
   // under isn't necessarily activeContext's.
   const { data: sellerProv } = useQuery(
@@ -148,7 +146,9 @@ export default function CommunityCompose() {
   const sellerLat = sellerCtx?.type === "business" ? sellerBiz?.lat : sellerCtx?.type === "provider" ? sellerProv?.lat : undefined;
   const sellerLng = sellerCtx?.type === "business" ? sellerBiz?.lng : sellerCtx?.type === "provider" ? sellerProv?.lng : undefined;
 
-  const showBulkBuying = sellerCtx?.type === "business" && sellerBiz ? BUSINESS_PACKAGES[resolvePackage(sellerBiz)].showCartStepper : false;
+  const showBulkBuying = sellerCtx?.type === "business" && sellerBiz?.id === sellerCtx.id &&
+    ["shop", "dining", "takeaway"].includes(resolvePackage(sellerBiz)) &&
+    hasSellerFeature(sellerBiz, "bulk_deals") && hasSellerFeature(sellerBiz, "catalog");
 
   // The identities this person can post as. Only ever fetched for someone who
   // actually has a second hat — a regular member does no work here.
@@ -171,9 +171,7 @@ export default function CommunityCompose() {
     hasOtherIdentities ? `compose:identities:${ownedBusinessIds.join(",")}:${ownedProviderId ?? ""}` : undefined
   );
 
-  // Pre-armed when arriving from BulkDealsManager's "New campaign" button —
-  // that screen is only reachable under the same showCartStepper gate this
-  // toggle uses, so trusting the flag here can't strand an ineligible seller.
+  // Navigation state requests a campaign. Recheck the selected seller before publishing.
   const [isBulkBuying, setIsBulkBuying] = useState(() => !!(loc.state as any)?.bulkBuying);
   // Eligibility is only known once the identity and its business have loaded. Treating "still loading" as "not
   // eligible" dropped the pre-armed campaign ~0.5s after "New campaign" opened this screen, every time the shop
@@ -258,7 +256,10 @@ export default function CommunityCompose() {
   const meta = draft.type ? COMMUNITY_TYPE_META[draft.type] : null;
   const validation = validateDraft(draft);
   const campaignValidation = isBulkBuying ? validateCampaign() : { ok: true, message: null as string | null };
-  const canPost = (isBulkBuying ? campaignValidation.ok : validation.ok) && !posting && !uploading && !sellerCtxLoading;
+  const canPublish = !sellerCtx || (sellerCtx.type === "business"
+    ? sellerBiz?.id === sellerCtx.id && hasSellerFeature(sellerBiz, "posts")
+    : sellerProv?.id === sellerCtx.id && hasSellerFeature(sellerProv, "posts"));
+  const canPost = (isBulkBuying ? showBulkBuying && campaignValidation.ok : canPublish && validation.ok) && !posting && !uploading && !sellerCtxLoading;
   const reachKm = reachRadiusKm();
   const photoForward = !!draft.type && PHOTO_FORWARD_TYPES.includes(draft.type);
   const policyMeta = COMMENT_POLICY_META[draft.commentPolicy];

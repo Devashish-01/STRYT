@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Navigate, Outlet, useParams } from "react-router-dom";
+import { Navigate, Outlet, useLocation, useParams } from "react-router-dom";
 import { useBusinessAccess } from "@/lib/businessAccess";
 import { useApp } from "@/store";
 
@@ -10,15 +10,19 @@ import { useApp } from "@/store";
  */
 export default function RequireOwner() {
   const { id = "" } = useParams();
-  const { isOwner } = useBusinessAccess();
+  const { isOwner, hasScope } = useBusinessAccess();
+  const { pathname } = useLocation();
   const { showToast } = useApp();
   const base = `/business/${id}/manage`;
+  const transactionPage = pathname === base + "/payments"
+    ? hasScope("appointments") ? "/appointments" : hasScope("queue") ? "/queue" : ""
+    : "";
 
   useEffect(() => {
-    if (!isOwner) showToast("Only the business owner can open that section");
+    if (!isOwner && !transactionPage) showToast("Only the business owner can open that section");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOwner]);
+  }, [isOwner, transactionPage]);
 
-  if (!isOwner) return <Navigate to={base} replace />;
+  if (!isOwner) return <Navigate to={base + transactionPage} replace />;
   return <Outlet />;
 }

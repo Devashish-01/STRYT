@@ -1,3 +1,4 @@
+import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { AppBar, EmptyState, SafeImg, PullToRefreshIndicator } from "@/components/common";
@@ -558,7 +559,7 @@ export default function ProviderJobs() {
               renderAppointment={renderAppointmentCard}
               onBlockSlot={(d, t) => setBlockModal({ date: d, timeLabel: t })}
               onUnblockSlot={unblock}
-              onAddWalkIn={(d, t) => setWalkInModal({ date: d, timeLabel: t })}
+              onAddWalkIn={p && hasSellerFeature(p, "bookings") ? (d, t) => setWalkInModal({ date: d, timeLabel: t }) : undefined}
               onBlockWholeDay={() => setBlockModal({ date: selectedDate, timeLabel: null })}
               onUnblockWholeDay={unblock}
             />

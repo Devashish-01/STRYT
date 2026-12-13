@@ -19,13 +19,21 @@ export const SELLER_FEATURES = {
 export type SellerFeature = keyof typeof SELLER_FEATURES;
 export type SellerKind = "business" | "provider";
 
-interface SellerFeatureConfig {
+export interface SellerFeatureConfig {
+  packageKey?: string | null;
   featuresConfigured?: boolean;
   enabledFeatures?: SellerFeature[] | null;
 }
 
 const BUSINESS_ONLY = new Set<SellerFeature>(["queue", "delivery", "bulk_deals", "qna", "team", "residents"]);
-const CATALOG_DEPENDENTS = new Set<SellerFeature>(["inventory", "delivery"]);
+const CATALOG_DEPENDENTS = new Set<SellerFeature>(["inventory", "delivery", "bulk_deals"]);
+
+export function eligibleFeature(kind: SellerKind, feature: SellerFeature, layout?: string | null) {
+  if (kind === "provider" && BUSINESS_ONLY.has(feature)) return false;
+  if (feature === "residents") return layout === "stay";
+  if (feature === "bulk_deals") return ["shop", "dining", "takeaway"].includes(layout ?? "");
+  return true;
+}
 
 export function sellerFeatureOptions(kind: SellerKind): SellerFeature[] {
   return (Object.keys(SELLER_FEATURES) as SellerFeature[]).filter((feature) =>
@@ -48,14 +56,16 @@ export function hasSellerFeature(
   if (feature === "delivery" && !DELIVERY_AGENT_ENABLED) return false;
   if (!seller?.featuresConfigured) return legacy;
   const features = seller.enabledFeatures ?? [];
-  return features.includes(feature) && (!CATALOG_DEPENDENTS.has(feature) || features.includes("catalog"));
+  // Older campaigns still need fulfilment even if this seller cannot start another one.
+  return features.includes(feature) && (feature === "bulk_deals" || !CATALOG_DEPENDENTS.has(feature) || features.includes("catalog"));
 }
 
 export function sellerToolFeature(segment: string, kind: SellerKind): SellerFeature | undefined {
   switch (segment) {
     case "store": case "catalog": return "catalog";
     case "inventory": return "inventory";
-    case "jobs": return "bookings";
+    // The provider's existing jobs and unpaid work remain reachable even with new bookings off.
+    case "jobs": return kind === "provider" ? undefined : "bookings";
     case "queue": return "queue";
     case "deliveries": case "delivery-settings": return "delivery";
     case "bulk-deals": return "bulk_deals";

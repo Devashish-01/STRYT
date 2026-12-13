@@ -1,5 +1,7 @@
 # STRYT — Codebase Map
 
+**Seller plans.** [Offer validation and import](../../../src/lib/sellerPlans.ts) maps the offline decision matrix to supported tools. [AdminPlans](../../../src/screens/admin/tabs/AdminPlans.tsx) handles editing, preview and review. [Seller plan service](../../../src/services/core/sellerPlanService.ts) isolates the optional server API behind `VITE_SELLER_PLANS_ENABLED`, off by default.
+
 > **Purpose:** one file to orient anyone (human or AI) before touching the code.
 > Read this first to know *where* a feature lives and *what* to update to change it.
 >

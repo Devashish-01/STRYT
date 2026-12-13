@@ -2,6 +2,13 @@
 // Keep the key set identical across en, hi and mr — src/lib/i18n.parity.test.ts enforces it.
 
 const strings = {
+    seller_disable_related: "Also turn off",
+    seller_selected_tools: "Selected tools",
+    seller_plan_restricted: "Outside this plan",
+    seller_plan_label: "Your plan",
+    seller_plan_checkout: "Renew or upgrade",
+    seller_plan_paid: "Payment received. Refresh to check access.",
+    seller_plan_pending: "Payment pending. Check again before retrying.",
     login_google: "Continue with Google",
     login_failed: "Google sign-in failed. Please try again.",
     login_terms_prefix: "After signing in, you'll review and confirm our",

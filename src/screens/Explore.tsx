@@ -1,3 +1,4 @@
+import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Search, Map, MessageSquare, ChevronDown, ArrowLeft, X } from "@/components/Icons";
@@ -127,7 +128,7 @@ export default function Explore() {
   const [sub, setSub] = useState<string | null>(() => searchParams.get("sub"));
   const [sort, setSort] = useState<Sort>(() => sortFromParam(searchParams.get("sort")));
   const [openNow, setOpenNow] = useState<boolean>(() => searchParams.get("open") === "1");
-  const [deliveryOnly, setDeliveryOnly] = useState<boolean>(() => searchParams.get("del") === "1");
+  const [deliveryOnly, setDeliveryOnly] = useState<boolean>(() => DELIVERY_AGENT_ENABLED && searchParams.get("del") === "1");
   const [verifiedOnly, setVerifiedOnly] = useState<boolean>(() => searchParams.get("ver") === "1");
 
   // Re-sync when URL search params change externally (e.g. deep-link navigation
@@ -138,7 +139,7 @@ export default function Explore() {
     const nextSub = searchParams.get("sub");
     const nextSort = sortFromParam(searchParams.get("sort"));
     const nextOpen = searchParams.get("open") === "1";
-    const nextDel = searchParams.get("del") === "1";
+    const nextDel = DELIVERY_AGENT_ENABLED && searchParams.get("del") === "1";
     const nextVer = searchParams.get("ver") === "1";
     if (nextTab !== tab) setTab(nextTab);
     if (nextCat !== cat) setCat(nextCat);
@@ -500,7 +501,7 @@ export default function Explore() {
                 <button type="button" className={`chip ${openNow ? "active" : ""}`} onClick={() => { haptics.selection(); setOpenNow((v) => !v); }}>
                   {t("open_now")}
                 </button>
-                {tab !== "provider" && (
+                {DELIVERY_AGENT_ENABLED && tab !== "provider" && (
                   <button type="button" className={`chip ${deliveryOnly ? "active" : ""}`} onClick={() => { haptics.selection(); setDeliveryOnly((v) => !v); }}>
                     {t("explore_filter_delivery")}
                   </button>
@@ -586,7 +587,7 @@ export default function Explore() {
                     <button type="button" className={`chip ${openNow ? "active" : ""}`} onClick={() => { haptics.selection(); setOpenNow((v) => !v); }}>
                       {t("open_now")}
                     </button>
-                    {tab !== "provider" && (
+                    {DELIVERY_AGENT_ENABLED && tab !== "provider" && (
                       <button type="button" className={`chip ${deliveryOnly ? "active" : ""}`} onClick={() => { haptics.selection(); setDeliveryOnly((v) => !v); }}>
                         {t("explore_filter_delivery")}
                       </button>

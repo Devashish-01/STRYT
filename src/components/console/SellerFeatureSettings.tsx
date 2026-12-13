@@ -22,6 +22,7 @@ export default function SellerFeatureSettings({ kind, navigation }: { kind: Sell
   const [draft, setDraft] = useState<SellerFeature[] | null>(null);
   const [saving, setSaving] = useState(false);
   const selection = draft ?? seller?.enabledFeatures ?? sellerFeatureOptions(kind).filter((feature) =>
+    (feature !== "residents" || seller?.packageKey === "stay") &&
     hasSellerFeature(seller, feature, feature === "bookings" ? seller?.bookingsEnabled !== false
       : feature === "delivery" ? Boolean(seller && "deliveryEnabled" in seller && seller.deliveryEnabled)
         : true),
@@ -55,7 +56,7 @@ export default function SellerFeatureSettings({ kind, navigation }: { kind: Sell
           {!loading && !seller && <ErrorView error={error ?? { code: "NOT_FOUND", status: 404, name: "ApiError", message: "Listing unavailable" }} onRetry={refetch} />}
           {seller && (
             <>
-              <SellerFeaturePicker kind={kind} value={selection} onChange={setDraft} disabled={saving} />
+              <SellerFeaturePicker kind={kind} layout={seller.packageKey} value={selection} onChange={setDraft} disabled={saving} />
               <p className="small muted">Finish active work before turning off a feature.</p>
               <button type="button" className="btn btn-primary" disabled={!draft || saving} onClick={() => void save()}>
                 {saving ? "Saving…" : "Save features"}

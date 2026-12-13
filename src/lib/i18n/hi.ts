@@ -2,6 +2,13 @@
 // Keep the key set identical across en, hi and mr — src/lib/i18n.parity.test.ts enforces it.
 
 const strings: Record<string, string> = {
+    seller_disable_related: "इन्हें भी बंद करें",
+    seller_selected_tools: "चुने गए टूल",
+    seller_plan_restricted: "इस प्लान में नहीं है",
+    seller_plan_label: "आपका प्लान",
+    seller_plan_checkout: "नवीनीकरण या अपग्रेड करें",
+    seller_plan_paid: "भुगतान मिला। स्थिति फिर से देखें।",
+    seller_plan_pending: "भुगतान लंबित है। दोबारा प्रयास से पहले जाँच करें।",
     login_google: "Google के साथ जारी रखें",
     login_failed: "Google से साइन इन नहीं हुआ। फिर से कोशिश करें।",
     login_terms_prefix: "साइन इन के बाद आप कृपया पढ़ें व स्वीकार करें:",

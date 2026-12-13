@@ -461,7 +461,7 @@ export default function ManageDashboard() {
                     </div>
                   ) : actionCount > 0 ? (
                     <div className="col gap-10">
-                      {isOwner && customClaims.length > 0 && (
+                      {tools.payments && customClaims.length > 0 && (
                         <button type="button" className="card row gap-10 center-v" style={{ padding: 14, textAlign: "start" }} onClick={() => nav(`${base}/payments`)}>
                           <Wallet size={18} aria-hidden="true" />
                           <span className="semi small grow">{t("bdial_payments")}</span>
@@ -563,7 +563,7 @@ export default function ManageDashboard() {
           </section>
         )}
 
-        {isOwner && (
+        {tools.payments && (
           <section className="page-pad" style={{ paddingTop: 0 }}>
             <button className="card row gap-12 center-v" style={{ width: "100%", textAlign: "left" }} onClick={() => nav(`${base}/payments`)}>
               <span style={{ width: 40, height: 40, borderRadius: 10, background: "var(--green-100)", display: "grid", placeItems: "center" }}><Wallet size={20} color="var(--green-600)" /></span>
@@ -572,7 +572,7 @@ export default function ManageDashboard() {
           </section>
         )}
 
-        {hasScope("leads") && matchingRequests.length > 0 && (
+        {tools.leads && matchingRequests.length > 0 && (
           <section className="page-pad" style={{ paddingTop: 0 }}>
             <button className="card row gap-12 center-v" style={{ width: "100%", textAlign: "left", background: "var(--orange-50)" }} onClick={() => nav(`${base}/requests`)}><Search size={20} color="var(--orange-600)" /><div className="grow"><div className="semi small">{matchingRequests.length} nearby request{matchingRequests.length === 1 ? "" : "s"} match you</div><div className="tiny muted">{t("mdash_send_proposal")}</div></div><ChevronRight size={18} color="var(--orange-500)" /></button>
           </section>
@@ -582,8 +582,8 @@ export default function ManageDashboard() {
           <section className="page-pad" style={{ paddingTop: 0 }}>
             <div className="small semi muted" style={{ marginBottom: 8 }}>{t("mdash_grow")}</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
-              <GrowAction icon={<Megaphone size={18} color="var(--brand-600)" />} label={t("mdash_post_update")} onClick={() => nav("/community/new", { state: composeState })} />
-              <GrowAction icon={<Camera size={18} color="var(--pink-500)" />} label={t("mdash_post_story")} onClick={() => nav("/story/new", { state: composeState })} />
+              {tools.posts && <GrowAction icon={<Megaphone size={18} color="var(--brand-600)" />} label={t("mdash_post_update")} onClick={() => nav("/community/new", { state: composeState })} />}
+              {tools.posts && <GrowAction icon={<Camera size={18} color="var(--pink-500)" />} label={t("mdash_post_story")} onClick={() => nav("/story/new", { state: composeState })} />}
               <GrowAction icon={<QrCode size={18} color="var(--ink-700)" />} label={t("mdash_share_qr")} onClick={() => setShare(true)} />
               {!business?.isVerified && <GrowAction icon={<BadgeCheck size={18} color="var(--green-600)" />} label={t("mdash_get_verified")} onClick={() => nav(`${base}/verify`)} />}
             </div>

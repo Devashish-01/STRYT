@@ -15,7 +15,7 @@ import { DEFAULT_ONBOARD_DAYS_PATTERN, DEFAULT_START_TIME, DEFAULT_ONBOARD_END_T
 import { reverseGeocodeFull } from "@/lib/geocode";
 import { getBusinessTheme, BUSINESS_PACKAGES, type BusinessPackageKey } from "@/lib/businessPackages";
 import SellerFeaturePicker from "@/components/console/SellerFeaturePicker";
-import type { SellerFeature } from "@/lib/sellerFeatures";
+import { eligibleFeature, type SellerFeature } from "@/lib/sellerFeatures";
 import { PackageConfirmCard } from "@/components/PackageConfirmCard";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { useI18n } from "@/lib/i18n";
@@ -229,11 +229,13 @@ export default function BusinessOnboard() {
   const wantsCatalog = ["shop", "dining", "takeaway", "stay"].includes(effectivePackageKey);
   const isStay = effectivePackageKey === "stay";
   const defaultFeatures: SellerFeature[] = [
+    ...(effectivePackageKey === "salon" ? (["queue", "portfolio"] as const) : []),
+    ...(["homeservice", "professional", "events", "generic"].includes(effectivePackageKey) ? (["leads", "portfolio"] as const) : []),
     ...(BUSINESS_PACKAGES[effectivePackageKey].bookingsDefault ? (["bookings"] as const) : []),
     ...(wantsCatalog ? (["catalog"] as const) : []),
     ...(isStay ? (["residents", "payments", "qna", "portfolio"] as const) : []),
   ];
-  const enabledFeatures = featureSelection ?? defaultFeatures;
+  const enabledFeatures = (featureSelection ?? defaultFeatures).filter(feature => eligibleFeature("business", feature, effectivePackageKey));
   const wantsBookings = enabledFeatures.includes("bookings");
 
   const uploadedPhotoUrls = photos
@@ -654,7 +656,7 @@ export default function BusinessOnboard() {
                 {t("bon_stay_features_note")}
               </div>
             )}
-            <SellerFeaturePicker kind="business" value={enabledFeatures} onChange={setFeatureSelection} />
+            <SellerFeaturePicker kind="business" layout={effectivePackageKey} value={enabledFeatures} onChange={setFeatureSelection} />
           </>
         )}
 

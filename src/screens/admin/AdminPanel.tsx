@@ -8,6 +8,7 @@ import { errorMessage } from "@/lib/errorMessage";
 import type { Tab } from "./types";
 
 import { AdminAccount } from "./tabs/AdminAccount";
+import { AdminPlans } from "./tabs/AdminPlans";
 import { AdminDashboard } from "./tabs/AdminDashboard";
 import { AdminQueue } from "./tabs/AdminQueue";
 import { AdminVerificationQueue } from "./tabs/AdminVerificationQueue";
@@ -21,6 +22,7 @@ import { AdminDeliveries } from "./tabs/AdminDeliveries";
 
 const TABS: [Tab, string][] = [
   ["dashboard", "Overview"],
+  ["plans", "Product & Plans"],
   ["queue", "Queue"],
   ["verification", "Verification"],
   ["location", "Location changes"],
@@ -171,6 +173,7 @@ export default function AdminPanel() {
         {tab === "profiles" && <AdminProfiles />}
         {tab === "deliveries" && <AdminDeliveries />}
         {tab === "account" && <AdminAccount />}
+        {tab === "plans" && <AdminPlans userId={user.id} />}
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
 # STRYT — Investor Pitch Deck Master Playbook & Unit Economics
 
+**13 Dec 2026 · Pricing experiments.** The editor proposes Free, monthly Business Pro at ₹499 and Provider Pro at ₹199. Business Premium at ₹1,499 starts archived. The four-week target group is ten salons and five solo home-service providers. Pricing, adoption and renewal remain unverified. Earlier projections and package constants below are historical assumptions. The preview collects no fees.
+
 > **Document Purpose:** A consolidated, investor-ready business, market, and financial reference for pitching **STRYT (`in.stryt.app` / `stryt.in`)**. Every product capability, technical scaling limit, and launch milestone is grounded in the live `v1.0.107` codebase (`PRODUCT_SCREEN_ATLAS.md`, `ARCHITECTURE.md`, `src/services/core/proService.ts`), while all macro, competitor, and valuation benchmarks are grounded in 2025–2026 Indian market data.  
 > **Stage:** MVP Built & Play Store Closed-Testing (`v1.0.107`) · **Beachhead Market:** Pune, India · **Target Raise:** Pre-Seed / Angel Round (₹1.50 Crore at ₹8.50 Crore Pre-Money)
 

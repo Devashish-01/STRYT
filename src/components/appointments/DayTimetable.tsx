@@ -11,7 +11,7 @@ interface DayTimetableProps {
   renderAppointment: (apt: AppointmentRecord) => React.ReactNode;
   onBlockSlot: (date: Date, timeLabel: string) => void;
   onUnblockSlot: (block: BlockedSlot) => void;
-  onAddWalkIn: (date: Date, timeLabel: string) => void;
+  onAddWalkIn?: (date: Date, timeLabel: string) => void;
   onBlockWholeDay: () => void;
   onUnblockWholeDay: (block: BlockedSlot) => void;
   /** Resolves a booking's real slot capacity from its package_id (catalog
@@ -384,9 +384,9 @@ export default function DayTimetable({
               <div className="row gap-8 center-v"><Clock size={16} color="var(--brand-600)" /><span className="bold small">{quickAction}</span></div>
               <button onClick={() => setQuickAction(null)}><XIcon size={16} color="var(--ink-400)" /></button>
             </div>
-            <button className="btn btn-primary btn-sm row gap-6 center" onClick={() => { onAddWalkIn(date, quickAction); setQuickAction(null); }}>
+            {onAddWalkIn && <button className="btn btn-primary btn-sm row gap-6 center" onClick={() => { onAddWalkIn(date, quickAction); setQuickAction(null); }}>
               <Plus size={13} /> Add walk-in
-            </button>
+            </button>}
             <button className="btn btn-outline btn-sm row gap-6 center" style={{ color: "var(--red-600)", borderColor: "var(--red-100)" }} onClick={() => { onBlockSlot(date, quickAction); setQuickAction(null); }}>
               <Lock size={13} /> Block this slot
             </button>

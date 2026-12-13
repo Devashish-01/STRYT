@@ -24,7 +24,7 @@ export default function ProviderDashboard() {
   const { t, tf } = useI18n();
   const leadsOn = hasSellerFeature(provider, "leads");
   const paymentsOn = hasSellerFeature(provider, "payments");
-  const bookingsOn = hasSellerFeature(provider, "bookings");
+  const bookingsOn = hasSellerFeature(provider, "bookings") || Boolean(appointments.data?.length);
   const [busy, setBusy] = useState(false);
   const jobs = `${base}/jobs`;
 

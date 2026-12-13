@@ -95,6 +95,7 @@ export default function ProviderOnboard() {
   const [featureSelection, setFeatureSelection] = useState<SellerFeature[] | null>(null);
   const wantsCatalog = true;
   const defaultFeatures: SellerFeature[] = [
+    ...(["homeservice", "professional", "events", "generic"].includes(effectivePackageKey) ? (["leads", "portfolio"] as const) : []),
     ...(BUSINESS_PACKAGES[effectivePackageKey].bookingsDefault ? (["bookings"] as const) : []),
     ...(wantsCatalog ? (["catalog"] as const) : []),
   ];
@@ -418,7 +419,7 @@ export default function ProviderOnboard() {
         {step === 1 && (
           <>
             <PackageConfirmCard suggested={bizThemeKey} selected={effectivePackageKey} onChange={setPackageOverride} accentColor="var(--green-500)" />
-            <SellerFeaturePicker kind="provider" value={enabledFeatures} onChange={setFeatureSelection} />
+            <SellerFeaturePicker kind="provider" layout={effectivePackageKey} value={enabledFeatures} onChange={setFeatureSelection} />
           </>
         )}
 

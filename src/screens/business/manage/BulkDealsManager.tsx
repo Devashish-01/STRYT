@@ -4,6 +4,7 @@ import { AppBar, EmptyState } from "@/components/common";
 import { inr } from "@/lib/format";
 import { ListSkeleton } from "@/components/states";
 import { Plus, QrCode, Trash2, CheckCircle2, X, Edit3, AlertTriangle } from "@/components/Icons";
+import { hasSellerFeature, eligibleFeature } from "@/lib/sellerFeatures";
 import { bulkService, businessService } from "@/services";
 import { useQuery, useQueryWithRealtime } from "@/hooks/useApi";
 import { useApp } from "@/store";
@@ -123,6 +124,7 @@ export default function BulkDealsManager() {
             <div className="small semi muted">{t("your_campaigns")}</div>
             <button
               className="btn btn-primary btn-sm row gap-6"
+              disabled={!biz || !eligibleFeature("business", "bulk_deals", biz.packageKey) || !hasSellerFeature(biz, "bulk_deals") || !hasSellerFeature(biz, "catalog")}
               onClick={() => nav("/community/new", { state: { businessId: id, businessName: biz?.name, businessAvatar: biz?.coverImage, bulkBuying: true } })}
             >
               <Plus size={14} /> New campaign
