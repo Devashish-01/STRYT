@@ -23,6 +23,7 @@ function providerDailyBuckets(isoDates: (string | null)[]): number[] {
 }
 
 import { getSupabase, currentUserId } from "@/lib/supabaseClient";
+import { getPlanTools } from "@/services/core/sellerPlanService";
 import type { TablesInsert, TablesUpdate } from "@/lib/dbTypes";
 import { throwIfError, toApiError } from "@/lib/supabasePage";
 import { toCamel, toSnake } from "@/lib/caseMap";
@@ -129,6 +130,7 @@ export const providerService = {
     if (!data) return undefined;
     const prov = toCamel<Provider>(data);
     if (!(await visibleMarketplaceEntries([prov])).length) return undefined;
+    prov.planTools = await getPlanTools("provider", id);
     prov.skills = Array.isArray(prov.skills) ? prov.skills : [];
     prov.catalog = Array.isArray(prov.catalog) ? prov.catalog : [];
     prov.avatar = getRelatableProviderAvatar(prov);

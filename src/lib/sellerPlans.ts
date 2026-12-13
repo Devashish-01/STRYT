@@ -15,6 +15,7 @@ export const layoutFor = (trade: Trade) => ["grocery", "fashion", "electronics"]
 export type Offer = {
   id: string; name: string; price: number; archived: boolean; features: SellerFeature[];
   items: number | null; photos: number | null; staff: number;
+  assignments?: boolean; reminders?: boolean;
 };
 export type Plans = Record<string, Offer[]>;
 export type Mode = "preview" | "trial" | "enforce";
@@ -36,11 +37,14 @@ export function defaultPlans(): Plans {
       return f !== "bookings" || !biz || trade !== "takeaway";
     });
     const free = features.filter(f => !["inventory", "bulk_deals", "team", "residents"].includes(f));
-    const pro = { id: "pro", name: "Pro", price: biz ? 49900 : 19900, archived: false, features, items: null, photos: biz ? 8 : null, staff: biz ? 3 : 0 };
+    const pro = { id: "pro", name: "Pro", price: biz ? 49900 : 19900, archived: false, features,
+      items: biz ? null : 100, photos: biz ? 8 : null, staff: biz ? 3 : 0,
+      assignments: biz && trade === "salon", reminders: !biz && trade === "homeservice" };
     result[groupKey(kind, trade)] = [
       { id: "free", name: "Free", price: 0, archived: false, features: free, items: 25, photos: biz ? 4 : null, staff: 0 },
       pro,
-      ...(biz ? [{ ...pro, id: "premium", name: "Premium", archived: true, price: 149900 }] : []),
+      { ...pro, id: "premium", name: "Premium", price: biz ? 149900 : 49900, items: null, staff: biz ? 10 : 0,
+        assignments: biz && features.includes("bookings"), reminders: !biz && features.includes("leads") },
     ];
   }
   return result;
@@ -64,7 +68,11 @@ export function validatePlans(input: unknown): asserts input is Plans {
         || !Array.isArray(p.features) || new Set(p.features).size !== p.features.length) throw fail();
       const enabled = p.features;
       if (enabled.some(f => !available.includes(f) || (catalogTools.includes(f) && !enabled.includes("catalog")))
-        || (Number(p.staff) > 0) !== enabled.includes("team")) throw fail();
+        || (Number(p.staff) > 0) !== enabled.includes("team")
+        || (p.assignments !== undefined && typeof p.assignments !== "boolean")
+        || (p.reminders !== undefined && typeof p.reminders !== "boolean")
+        || (p.assignments && (kind !== "business" || !enabled.includes("team") || !enabled.includes("bookings")))
+        || (p.reminders && (kind !== "provider" || !enabled.includes("leads")))) throw fail();
       ids.add(p.id);
     }
     if (!ids.has("free")) throw Error("Missing Free in " + key);
@@ -108,6 +116,8 @@ export function importPlans(raw: unknown): Plans {
         return level === "Include" || Boolean(exact.value) || p.features.includes(id);
       });
       p.staff = p.features.includes("team") ? p.staff || 3 : 0;
+      if (!p.features.includes("team") || !p.features.includes("bookings")) p.assignments = false;
+      if (!p.features.includes("leads")) p.reminders = false;
     }
   }
   validatePlans(result);

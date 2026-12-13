@@ -9,7 +9,7 @@
 
 import type { Business } from "@/types/marketplace";
 import { resolvePackage, BUSINESS_PACKAGES, type BusinessPackageKey } from "@/lib/businessPackages";
-import { hasSellerFeature } from "@/lib/sellerFeatures";
+import { canStartSellerWork } from "@/lib/sellerFeatures";
 
 export type StorefrontFulfillmentKind =
   | "RETAIL_COMMERCE"
@@ -61,10 +61,10 @@ export function resolveStorefrontActions(
 
   const isCommerce = model === "RETAIL_COMMERCE" || model === "FOOD_DINING_TAKEAWAY" || model === "RETAIL_SHOWROOM";
 
-  const canDeliver = hasSellerFeature(b, "delivery", b.deliveryEnabled === true || Boolean(b.fulfillmentCapabilities?.delivery));
-  const canPickup = hasSellerFeature(b, "catalog", b.fulfillmentCapabilities?.pickup !== false) && b.fulfillmentCapabilities?.pickup !== false;
-  const canBookSlot = hasSellerFeature(b, "bookings", !isCommerce && (b.bookingsEnabled ?? pkg.bookingsDefault));
-  const canJoinQueue = hasSellerFeature(b, "queue", b.fulfillmentCapabilities?.queue !== false);
+  const canDeliver = canStartSellerWork(b, "delivery", b.deliveryEnabled === true || Boolean(b.fulfillmentCapabilities?.delivery));
+  const canPickup = canStartSellerWork(b, "catalog", b.fulfillmentCapabilities?.pickup !== false) && b.fulfillmentCapabilities?.pickup !== false;
+  const canBookSlot = canStartSellerWork(b, "bookings", !isCommerce && (b.bookingsEnabled ?? pkg.bookingsDefault));
+  const canJoinQueue = canStartSellerWork(b, "queue", b.fulfillmentCapabilities?.queue !== false);
 
   let primaryCtaLabel = pkg.primaryCtaLabel;
   let closedLabel = pkg.bookingClosedLabel;

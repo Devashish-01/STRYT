@@ -4,6 +4,7 @@ import type { Icon as ProviderToolIcon } from "@phosphor-icons/react";
 import { Link, useNavigate } from "react-router-dom";
 import { BadgeCheck, Camera, ChevronRight, LayoutDashboard, Megaphone, QrCode } from "@/components/Icons";
 import { AccountStatusBanner } from "@/components/AccountStatusBanner";
+import { planApiEnabled } from "@/services/core/sellerPlanService";
 import { SetupChecklist } from "@/components/SetupChecklist";
 import ConsoleStatusStrip from "@/components/console/ConsoleStatusStrip";
 import ConsoleToolsSheet from "@/components/console/ConsoleToolsSheet";
@@ -76,6 +77,7 @@ export default function ProviderHome() {
       </section>
 
       <section className="page-pad col gap-8" style={{ paddingTop: 0 }}>
+        {planApiEnabled && <Link className="btn btn-primary btn-block" to={`${base}/features#plans`}>{t("plan_compare")}</Link>}
         <Link to={`${base}/dashboard`} className="card row gap-12 center-v" style={{ width: "100%", padding: 14 }}
           aria-label={actions.total > 0 ? tf("console_dashboard_actions", { n: actions.total }) : t("nav_dashboard")}>
           <LayoutDashboard size={21} color="var(--green-600)" aria-hidden="true" />

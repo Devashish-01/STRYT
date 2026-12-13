@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { hasSellerFeature, type SellerFeature } from "@/lib/sellerFeatures";
+import { canStartSellerWork, type SellerFeature } from "@/lib/sellerFeatures";
 import { useNavigate } from "react-router-dom";
 import { Briefcase, Camera, ChevronRight, ImageIcon, Users } from "@/components/Icons";
 import { ActionIconBadge } from "@/components/ActionIconBadge";
@@ -74,7 +74,7 @@ export default function ProviderCreateSheet({
       to: `${base}/portfolio`,
       state: undefined,
     },
-  ].filter(({ feature }) => hasSellerFeature(seller, feature));
+  ].filter(({ feature }) => canStartSellerWork(seller, feature));
 
   return (
     <AccessibleSheet isOpen={isOpen} onClose={onClose} title={t("prov_create_title")}>

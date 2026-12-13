@@ -13,7 +13,7 @@ import { haptics } from "@/lib/haptics";
 import { isDraftMeaningful, validateDraft, type DraftIdentity } from "@/lib/communityDraft";
 import { COMMENT_POLICIES, COMMENT_POLICY_META } from "@/lib/commentPolicy";
 import { resolvePackage } from "@/lib/businessPackages";
-import { hasSellerFeature } from "@/lib/sellerFeatures";
+import { canStartSellerWork } from "@/lib/sellerFeatures";
 import {
   addMedia,
   alertExpiryHours,
@@ -148,7 +148,7 @@ export default function CommunityCompose() {
 
   const showBulkBuying = sellerCtx?.type === "business" && sellerBiz?.id === sellerCtx.id &&
     ["shop", "dining", "takeaway"].includes(resolvePackage(sellerBiz)) &&
-    hasSellerFeature(sellerBiz, "bulk_deals") && hasSellerFeature(sellerBiz, "catalog");
+    canStartSellerWork(sellerBiz, "bulk_deals") && canStartSellerWork(sellerBiz, "catalog");
 
   // The identities this person can post as. Only ever fetched for someone who
   // actually has a second hat — a regular member does no work here.
@@ -257,8 +257,8 @@ export default function CommunityCompose() {
   const validation = validateDraft(draft);
   const campaignValidation = isBulkBuying ? validateCampaign() : { ok: true, message: null as string | null };
   const canPublish = !sellerCtx || (sellerCtx.type === "business"
-    ? sellerBiz?.id === sellerCtx.id && hasSellerFeature(sellerBiz, "posts")
-    : sellerProv?.id === sellerCtx.id && hasSellerFeature(sellerProv, "posts"));
+    ? sellerBiz?.id === sellerCtx.id && canStartSellerWork(sellerBiz, "posts")
+    : sellerProv?.id === sellerCtx.id && canStartSellerWork(sellerProv, "posts"));
   const canPost = (isBulkBuying ? showBulkBuying && campaignValidation.ok : canPublish && validation.ok) && !posting && !uploading && !sellerCtxLoading;
   const reachKm = reachRadiusKm();
   const photoForward = !!draft.type && PHOTO_FORWARD_TYPES.includes(draft.type);

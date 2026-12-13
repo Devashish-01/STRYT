@@ -44,6 +44,7 @@ export interface FulfillmentCapabilities {
 
 export interface Business {
   enabledFeatures?: SellerFeature[] | null;
+  planTools?: SellerFeature[] | null;
   featuresConfigured?: boolean;
   id: string;
   ownerUserId: string;
@@ -230,6 +231,7 @@ export interface CatalogItem {
 
 export interface Provider {
   enabledFeatures?: SellerFeature[] | null;
+  planTools?: SellerFeature[] | null;
   featuresConfigured?: boolean;
   id: string;
   userId: string;

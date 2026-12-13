@@ -150,3 +150,26 @@ Never edit or delete a past row; correct it with a new row.
 | `20260954_discovery_notifications_v2.sql` | `5597c893b7a7eaec18a75e0325d25cb482ce0ebcb0b784f10738634d0b0bc9fc` | `5597c893b7a70eb39e12fa49fdfb618c50a361948da5ca1e58e2f3a06d270633` |
 | `20260955_proposal_notifications_v2.sql` | `7b83be63e9b0682245b736bdfa676b9213192271df5a02cfc0590c88892f33c3` | `7b83be63e9b0d94ba56085a755d94d92837a1f7a41c9f43e81d652828b595269` |
 | `20260956_identity_system_notifications_v2.sql` | `22becafa6daa1d4d0360a0f443fb721865fb876b515bc47463f82079219b6264` | `22becafa6daa4b10c0825728aa320fa2c496bb8aeecffb7d7c70c76651955e56` |
+
+## Seller plans release (approved 2026-12-14 IST)
+
+Applied via Supabase MCP apply_migration. The staging ledger uses UTC. Schema cache reload and security review accompany each step. Function snapshots for access_for and seller_plan_admin are in the matching files under rollbacks. The final step enables enrolment with payment collection disabled.
+
+| Environment | Migration | Ledger | File SHA256 |
+|---|---|---|---|
+| stage | 20261213010000_seller_plan_pilot | 20261213190520 | ecd8c64f24153dbffd714ac8f8a79396a077ecc1bc01d1e50587d5ec05c7c3d5 |
+| stage | 20261214010000_seller_free_year | 20261213191530 | d245f30f0eb7a0d32a7663051e2e931010eb540ebc54bbe1c69edb4a456a1b9b |
+| stage | 20261214020000_seller_entitlements | 20261213191600 | 788863d48fdf83b2221df89fb2254d601e644f53f13828e7065aa41ba0e07583 |
+| stage | 20261214030000_seller_plan_admin | 20261213191607 | a89887c21a86021c1d67ecb7751da7a79adf5383ac27e7f1619081bf4846f366 |
+| stage | 20261214040000_seller_workflows | 20261213191613 | fe10f7d7ffa835a11462e07db52a609239c79bcd74c8a0e3a03cc4c3cf69fd41 |
+| stage | 20261214050000_seller_subscription_notifications | 20261213191620 | 5a9cf7c51367c3974a8006ab6a839b8c0e9697f7fafe2c90fbf36704f86d5784 |
+| prod | 20261213010000_seller_plan_pilot | 20261213192203 | ecd8c64f24153dbffd714ac8f8a79396a077ecc1bc01d1e50587d5ec05c7c3d5 |
+| prod | 20261214010000_seller_free_year | 20261213192219 | d245f30f0eb7a0d32a7663051e2e931010eb540ebc54bbe1c69edb4a456a1b9b |
+| prod | 20261214020000_seller_entitlements | 20261213192235 | 788863d48fdf83b2221df89fb2254d601e644f53f13828e7065aa41ba0e07583 |
+| prod | 20261214030000_seller_plan_admin | 20261213192251 | a89887c21a86021c1d67ecb7751da7a79adf5383ac27e7f1619081bf4846f366 |
+| prod | 20261214040000_seller_workflows | 20261213192309 | fe10f7d7ffa835a11462e07db52a609239c79bcd74c8a0e3a03cc4c3cf69fd41 |
+| prod | 20261214050000_seller_subscription_notifications | 20261213192653 | 5a9cf7c51367c3974a8006ab6a839b8c0e9697f7fafe2c90fbf36704f86d5784 |
+
+The owner approved all six migrations and both seller promotions. The personal access token was unavailable, so the two standard snapshot scripts used the authenticated Supabase connector for SQL transport. The pre-release production export and schema snapshots are private, outside Git. All 107 public tables passed the restore drill. The staging test rolled back its synthetic selections, publication, leave, duplicate claim, extension, reminders and expiry checks.
+
+The original function definitions matched both environments before replacement. The live functions matched the migration bodies after deployment. Security advisors flag intentional private tables without policies and callable security-definer entry points. The only anonymous plan RPC is seller_plan_tools. Production verified all 32 groups, one publisher, a 365-day offer, disabled checkout and an active reminder schedule. Existing listings retained their prior access.

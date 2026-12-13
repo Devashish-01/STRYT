@@ -1,4 +1,5 @@
 import { getSupabase, currentUserId } from "@/lib/supabaseClient";
+import { getPlanTools } from "@/services/core/sellerPlanService";
 import type { TablesInsert, TablesUpdate } from "@/lib/dbTypes";
 import { throwIfError, toApiError } from "@/lib/supabasePage";
 import { toCamel, toSnake } from "@/lib/caseMap";
@@ -217,6 +218,7 @@ export const businessService = {
     if (!data) return undefined;
     const b = toCamel<Business>(data);
     if (!(await visibleMarketplaceEntries([b])).length) return undefined;
+    b.planTools = await getPlanTools("business", id);
     b.coverImage = getRelatableBusinessCover(b);
     b.gallery = getRelatableBusinessGallery(b);
     b.catalog = enrichCatalogItems(b.id, b.catalog ?? [], b.name, b.categoryName);

@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { hasSellerFeature, type SellerFeature } from "@/lib/sellerFeatures";
+import { canStartSellerWork, type SellerFeature } from "@/lib/sellerFeatures";
 import { BUSINESS_PACKAGES, resolvePackage } from "@/lib/businessPackages";
 import { useNavigate } from "react-router-dom";
 import { Camera, ChevronRight, ImageIcon, Package, Tag, Users } from "@/components/Icons";
@@ -87,7 +87,7 @@ export default function BusinessCreateSheet({
       to: `${base}/bulk-deals`,
       state: undefined,
     },
-  ].filter(({ feature }) => hasSellerFeature(seller, feature));
+  ].filter(({ feature }) => canStartSellerWork(seller, feature));
 
   return (
     <AccessibleSheet isOpen={isOpen} onClose={onClose} title={t("biz_create_title")}>

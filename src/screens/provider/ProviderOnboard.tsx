@@ -13,6 +13,7 @@ import { parseAvailability } from "@/utils/availability";
 import { DEFAULT_ONBOARD_WORKING_HOURS, expandPatternToWeekly, serializeHoursValue } from "@/utils/availability";
 import { getBusinessTheme, BUSINESS_PACKAGES, type BusinessPackageKey } from "@/lib/businessPackages";
 import SellerFeaturePicker from "@/components/console/SellerFeaturePicker";
+import { planApiEnabled } from "@/services/core/sellerPlanService";
 import type { SellerFeature } from "@/lib/sellerFeatures";
 import { PackageConfirmCard } from "@/components/PackageConfirmCard";
 import { useFormDraft } from "@/hooks/useFormDraft";
@@ -67,10 +68,10 @@ export default function ProviderOnboard() {
 
   // Guard: if the user already owns a provider, go straight to manage.
   useEffect(() => {
-    if (ownedProviderId) {
+    if (ownedProviderId && ownedProviderId !== createdId) {
       nav(`/provider/${ownedProviderId}/manage`, { replace: true });
     }
-  }, [ownedProviderId, nav]);
+  }, [ownedProviderId, createdId, nav]);
 
   // #3 — object URLs are leaked otherwise: every preview holds its file in
   // memory for the life of the document, and onboarding can add six of them.
@@ -293,7 +294,7 @@ export default function ProviderOnboard() {
   }
 
   // Redirect is in-flight via the effect above — render nothing this frame.
-  if (ownedProviderId) return null;
+  if (ownedProviderId && ownedProviderId !== createdId) return null;
 
   if (done) {
     return (
@@ -320,6 +321,8 @@ export default function ProviderOnboard() {
           >
             Go to my dashboard
           </button>
+          {planApiEnabled && createdId && <button className="btn btn-outline btn-block"
+            onClick={() => nav(`/provider/${createdId}/manage/features#plans`)}>{t("plan_compare")}</button>}
           <button className="btn btn-ghost btn-block" onClick={() => nav("/home", { replace: true })}>{t("bon_back_home")}</button>
         </div>
       </div>

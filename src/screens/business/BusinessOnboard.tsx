@@ -15,6 +15,7 @@ import { DEFAULT_ONBOARD_DAYS_PATTERN, DEFAULT_START_TIME, DEFAULT_ONBOARD_END_T
 import { reverseGeocodeFull } from "@/lib/geocode";
 import { getBusinessTheme, BUSINESS_PACKAGES, type BusinessPackageKey } from "@/lib/businessPackages";
 import SellerFeaturePicker from "@/components/console/SellerFeaturePicker";
+import { planApiEnabled } from "@/services/core/sellerPlanService";
 import { eligibleFeature, type SellerFeature } from "@/lib/sellerFeatures";
 import { PackageConfirmCard } from "@/components/PackageConfirmCard";
 import { useFormDraft } from "@/hooks/useFormDraft";
@@ -482,6 +483,10 @@ export default function BusinessOnboard() {
           >
             Go to dashboard
           </button>
+          {planApiEnabled && createdId && <button className="btn btn-outline btn-block" onClick={() => {
+            setContext({ type: "business", id: createdId, name });
+            nav(`/business/${createdId}/manage/features#plans`);
+          }}>{t("plan_compare")}</button>}
           <button className="btn btn-ghost btn-block" onClick={() => nav("/home", { replace: true })}>{t("bon_back_home")}</button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 # STRYT — Codebase Map
 
-**Seller plans.** [Offer validation and import](../../../src/lib/sellerPlans.ts) maps the offline decision matrix to supported tools. [AdminPlans](../../../src/screens/admin/tabs/AdminPlans.tsx) handles editing, preview and review. [Seller plan service](../../../src/services/core/sellerPlanService.ts) isolates the optional server API behind `VITE_SELLER_PLANS_ENABLED`, off by default.
+**Seller plans.** [Offer validation and import](../../../src/lib/sellerPlans.ts) maps the offline matrix to supported tools. [AdminPlans](../../../src/screens/admin/tabs/AdminPlans.tsx) manages versions, promotion settings and extensions. [SellerPlans](../../../src/components/console/SellerPlans.tsx) handles review and confirmation. [SellerWorkflow](../../../src/components/console/SellerWorkflow.tsx) manages staff schedules and private follow-ups. [Seller plan service](../../../src/services/core/sellerPlanService.ts) calls the database. Set `VITE_SELLER_PLANS_ENABLED=false` to hide the live client integration. This leaves database rules in force.
 
 > **Purpose:** one file to orient anyone (human or AI) before touching the code.
 > Read this first to know *where* a feature lives and *what* to update to change it.

@@ -20,6 +20,7 @@ export type SellerFeature = keyof typeof SELLER_FEATURES;
 export type SellerKind = "business" | "provider";
 
 export interface SellerFeatureConfig {
+  planTools?: SellerFeature[] | null;
   packageKey?: string | null;
   featuresConfigured?: boolean;
   enabledFeatures?: SellerFeature[] | null;
@@ -58,6 +59,11 @@ export function hasSellerFeature(
   const features = seller.enabledFeatures ?? [];
   // Older campaigns still need fulfilment even if this seller cannot start another one.
   return features.includes(feature) && (feature === "bulk_deals" || !CATALOG_DEPENDENTS.has(feature) || features.includes("catalog"));
+}
+
+// Existing fulfilment screens still use hasSellerFeature to keep older work reachable.
+export function canStartSellerWork(seller: SellerFeatureConfig | null | undefined, feature: SellerFeature, legacy = true) {
+  return (!seller?.planTools || seller.planTools.includes(feature)) && hasSellerFeature(seller, feature, legacy);
 }
 
 export function sellerToolFeature(segment: string, kind: SellerKind): SellerFeature | undefined {

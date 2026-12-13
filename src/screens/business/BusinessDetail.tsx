@@ -1,4 +1,4 @@
-import { hasSellerFeature } from "@/lib/sellerFeatures";
+import { canStartSellerWork } from "@/lib/sellerFeatures";
 import { termsFromBusiness } from "@/lib/deliveryTerms";
 import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { useParams, useNavigate } from "react-router-dom";
@@ -325,15 +325,15 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   const tradeCopy = resolveTradeCopy(b);
   const localizedCatalogNoun = t(tradeCopy.catalogTitle);
   const sfActions = resolveStorefrontActions(b, t);
-  const bookingsOn = hasSellerFeature(b, "bookings", b.bookingsEnabled ?? bizTheme.bookingsDefault);
-  const catalogOn = hasSellerFeature(b, "catalog");
+  const bookingsOn = canStartSellerWork(b, "bookings", b.bookingsEnabled ?? bizTheme.bookingsDefault);
+  const catalogOn = canStartSellerWork(b, "catalog");
   const portfolioOn =
-    hasSellerFeature(b, "portfolio") ||
+    canStartSellerWork(b, "portfolio") ||
     Boolean(b.coverImage) ||
     (b.gallery?.length ?? 0) > 0 ||
     bizTheme.photoManagerTarget === "gallery";
-  const postsOn = hasSellerFeature(b, "posts");
-  const paymentsOn = hasSellerFeature(b, "payments");
+  const postsOn = canStartSellerWork(b, "posts");
+  const paymentsOn = canStartSellerWork(b, "payments");
   const liveStories = postsOn ? rawLiveStories : [];
   const highlights = postsOn ? rawHighlights : [];
   const canOrder = sfActions.isCommerce && (sfActions.canPickup || sfActions.canDeliver);
@@ -523,7 +523,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   const hoursLine = formatHoursForDisplay(b.hours);
 
   const fulfillmentChips: BusinessFulfillmentChip[] = [];
-  if (hasSellerFeature(b, "delivery", b.deliveryEnabled || b.fulfillmentCapabilities?.delivery)) {
+  if (canStartSellerWork(b, "delivery", b.deliveryEnabled || b.fulfillmentCapabilities?.delivery)) {
     const deliveryLabel = b.freeDeliveryAbove && b.freeDeliveryAbove > 0
       ? tf("card_free_delivery_above", { amount: inr(b.freeDeliveryAbove) })
       : b.deliveryFee === 0
@@ -1242,7 +1242,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
             readOnly={preview}
             onDirections={isOwner ? undefined : () => track(EVENTS.SELLER_CONTACTED, { contact_method: "directions" }, { type: "business", id: b.id })}
           />
-          {hasSellerFeature(b, "qna") && <div>
+          {canStartSellerWork(b, "qna") && <div>
             <div className="semi small row gap-6" style={{ marginBottom: 8 }}>
               <HelpCircle size={15} color="var(--blue-500)" /> {t("qna_title")}
             </div>

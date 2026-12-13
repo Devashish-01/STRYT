@@ -15,6 +15,7 @@ import { useI18n } from "@/lib/i18n";
 import ManageNav from "./ManageNav";
 import ShareCard from "@/components/ShareCard";
 import { AccountStatusBanner } from "@/components/AccountStatusBanner";
+import { planApiEnabled } from "@/services/core/sellerPlanService";
 import BusinessConsoleHeader from "@/components/console/BusinessConsoleHeader";
 import ConsoleStatusStrip from "@/components/console/ConsoleStatusStrip";
 import { SetupChecklist } from "@/components/SetupChecklist";
@@ -183,6 +184,7 @@ export default function BusinessHome() {
       <div className="screen-scroll">
         <div className="row gap-8 page-pad" style={{ paddingTop: 12, flexWrap: "wrap" }}>
           {isOwner && <Link className="btn btn-primary btn-sm row gap-6 center-v" to={`${base}/features`}><Plus size={16} aria-hidden="true" /> {t("bdial_features")}</Link>}
+          {isOwner && planApiEnabled && <Link className="btn btn-outline btn-sm" to={`${base}/features#plans`}>{t("plan_compare")}</Link>}
           <button type="button" className="btn btn-outline btn-sm" aria-haspopup="dialog" onClick={() => setToolsOpen(true)}>{t("console_all_tools")}</button>
           {!isOwner && <button type="button" className="btn btn-outline btn-sm" aria-haspopup="dialog" onClick={() => setSwitcherOpen(true)}>{t("console_switch_account")}</button>}
         </div>

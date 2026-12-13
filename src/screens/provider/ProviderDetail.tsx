@@ -1,4 +1,4 @@
-import { hasSellerFeature } from "@/lib/sellerFeatures";
+import { canStartSellerWork } from "@/lib/sellerFeatures";
 import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
@@ -279,9 +279,9 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
   }
 
   const saved = isBookmarked("PROVIDER", p.id);
-  const postsOn = hasSellerFeature(p, "posts");
-  const catalogOn = hasSellerFeature(p, "catalog");
-  const portfolioOn = hasSellerFeature(p, "portfolio");
+  const postsOn = canStartSellerWork(p, "posts");
+  const catalogOn = canStartSellerWork(p, "catalog");
+  const portfolioOn = canStartSellerWork(p, "portfolio");
   const portfolio = portfolioOn && Array.isArray(p.portfolio) ? p.portfolio : [];
   const liveStories = postsOn ? rawLiveStories : [];
   const highlights = postsOn ? rawHighlights : [];
@@ -328,7 +328,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
   const bizTheme = BUSINESS_PACKAGES[bizThemeKey];
   const accent = bizThemeKey === "generic" ? "var(--green-600)" : "var(--biz-accent-strong)";
   const accentSoft = bizThemeKey === "generic" ? "var(--green-100)" : "var(--biz-accent-soft)";
-  const bookingsOn = hasSellerFeature(p, "bookings", p.bookingsEnabled ?? bizTheme.bookingsDefault);
+  const bookingsOn = canStartSellerWork(p, "bookings", p.bookingsEnabled ?? bizTheme.bookingsDefault);
 
   async function handleStartChat() {
     if (!p?.userId) {
@@ -1102,8 +1102,8 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
           packages={(p.catalog ?? [])
             .filter((item) => item.stockStatus !== "OUT_OF_STOCK")
             .map((item) => ({ id: item.id, name: item.name, price: item.salePrice ?? item.price }))}
-          paymentTiming={hasSellerFeature(p, "payments") ? p.paymentTiming : undefined}
-          payeeUpiId={hasSellerFeature(p, "payments") ? p.upiId : undefined}
+          paymentTiming={canStartSellerWork(p, "payments") ? p.paymentTiming : undefined}
+          payeeUpiId={canStartSellerWork(p, "payments") ? p.upiId : undefined}
           depositPercent={(p as any).depositPercent}
           outOfRange={outOfRange}
           vocabulary={bizTheme.vocabulary}
