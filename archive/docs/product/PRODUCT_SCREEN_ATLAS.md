@@ -1,5 +1,9 @@
 # STRYT — Complete Product, Screen-by-Screen Atlas & Public Release Plan
 
+**Interruptions.** The automatic twelve-hour notification summary opens on the personal Home route only. It cannot cover seller actions, booking forms or links into an order. Manual access in Notifications remains available.
+
+**Shared pilot mode · pending database release.** With the API enabled, Product & Plans retrieves version history and trial participation. Draft and publication require a recent sign-in. Review a draft from a different administrator before publishing. Owners see their active offer and expiry under Manage features. Changes outside an enforced plan remain unavailable. This mode does not collect money.
+
 **13 Dec 2026 · Seller plan editor.** Administrators open Product & Plans in `/admin`. The default build stores valid proposals per admin in this browser. JSON export preserves all terms. Matrix import is limited to monthly standard prices and shipped switches, with a confirmation listing excluded fields. The editor covers 16 trades separately for each seller kind. It cannot activate proposed tools. No live purchase occurs in preview.
 
 Seller setup suggests salon and service tools. The picker warns when removing a catalogue affects dependent tools. New resident setup requires Stay. New group campaigns need an eligible business, catalogue and group switch. Existing campaign fulfilment and provider jobs stay accessible. Owner payment settings stay private and staff payment shortcuts resolve to their operational screens. Delivery discovery follows the build flag.

@@ -1056,7 +1056,8 @@ export default function App() {
       {/* Delivery location sharing outlives any one screen (it used to stop when the rider left the console). */}
       <DeliveryTrackingRunner />
       {partSheet}
-      {showDesktopSidebar && !location.pathname.startsWith("/admin") && isAuthed && profileReady && !profileLoadError &&
+      {/* An automatic digest must never steal focus from an active booking, form or deep link. */}
+      {showDesktopSidebar && location.pathname === "/home" && isAuthed && profileReady && !profileLoadError &&
         Boolean(user.id) && accountGate(user) === "READY" && !pendingContextSwitch && (
           <RecentHatsNotifications
             key={user.id}

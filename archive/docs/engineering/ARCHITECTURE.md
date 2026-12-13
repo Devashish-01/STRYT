@@ -1,5 +1,7 @@
 # STRYT — System Architecture & Technical Specification
 
+**Optional shared pilot backend.** Keep the seller plan API off until the database migration, reviewed founder permissions and identity checks are complete. A signed-in administrator drafts a validated version, then another founder with super administrator access publishes against the unchanged base version. The listing owner receives an eligibility snapshot in Manage features. Enrolled sellers keep their trial version for 28 days. Changes to staff, catalogue and gallery quotas are checked on new allocations in enforcement mode. Disabling the UI alone does not undo database checks.
+
 **Seller plan boundary · 13 Dec 2026.** The administrator edits a draft, isolated by user ID in preview. Only implemented seller switches enter an offer. Prices use INR paise. The listing owner's feature choices and staff scopes remain independent restrictions. The provider Jobs route is history-capable even when new bookings are disabled. Approval of a local document cannot grant server access.
 
 > **Document Version:** 1.2.0  

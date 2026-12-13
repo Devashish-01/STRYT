@@ -1,5 +1,7 @@
 # STRYT Database Architecture & Complete Schema Reference
 
+**Prepared, unapplied · 13 December 2026.** [Seller pilot migration](../../../supabase/migrations/20261213010000_seller_plan_pilot.sql) adds the private `stryt_plans` schema. Versions store the entire validated price book so trade and plan terms publish atomically. Control, members, audit, orders and billing_events track activation, eligibility and retained history separately from customer subscriptions. All six tables have RLS and no direct client grants. Only the owner can call `seller_plan_access` for their listing. The `seller_plan_admin` RPC checks administrator roles and recent authentication for changes. Publication requires a distinct super administrator and a current draft. Enrolment never charges. Both enforcement and checkout default off. New PG and campaign eligibility checks take effect on migration, independently of paid limits. Test legacy listings before application.
+
 > **Authoritative Technical Documentation** for STRYT -- Hyperlocal Commerce, Dynamic Storefronts, On-Demand Delivery & Multi-Persona Service Platform.
 
 ## 1. Executive Summary & Architecture Overview

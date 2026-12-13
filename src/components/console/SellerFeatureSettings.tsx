@@ -9,10 +9,15 @@ import { businessService, bustBusinessGetCache, providerService } from "@/servic
 import { useApp } from "@/store";
 import type { Business, Provider } from "@/types/marketplace";
 import SellerFeaturePicker from "./SellerFeaturePicker";
+import { getPlan, planApiEnabled } from "@/services/core/sellerPlanService";
+import { useI18n } from "@/lib/i18n";
 
 export default function SellerFeatureSettings({ kind, navigation }: { kind: SellerKind; navigation: ReactNode }) {
   const { id = "" } = useParams();
   const { showToast } = useApp();
+  const { t } = useI18n();
+  const plan = useQuery(() => getPlan(kind, id), [kind, id]);
+  const access = plan.data;
   const cacheKey = `${kind}:${id}`;
   const { data: seller, loading, error, refetch } = useQuery<Business | Provider | undefined>(
     () => kind === "business" ? businessService.get(id) : providerService.get(id),
@@ -56,9 +61,15 @@ export default function SellerFeatureSettings({ kind, navigation }: { kind: Sell
           {!loading && !seller && <ErrorView error={error ?? { code: "NOT_FOUND", status: 404, name: "ApiError", message: "Listing unavailable" }} onRetry={refetch} />}
           {seller && (
             <>
-              <SellerFeaturePicker kind={kind} layout={seller.packageKey} value={selection} onChange={setDraft} disabled={saving} />
+              {planApiEnabled && plan.error && <ErrorView error={plan.error} onRetry={plan.refetch} />}
+              {access && access.mode !== "preview" && <div className="card col gap-8" style={{padding:12}}>
+                <strong>{t("seller_plan_label")} · {access.current.name}</strong>
+                {access.expires && <time dateTime={access.expires}>{new Date(access.expires).toLocaleDateString()}</time>}
+              </div>}
+              <SellerFeaturePicker kind={kind} layout={seller.packageKey} value={selection} onChange={setDraft}
+                allowed={access?.mode === "enforce" ? access.allowed : undefined} disabled={saving || (planApiEnabled && (plan.loading || !!plan.error))} />
               <p className="small muted">Finish active work before turning off a feature.</p>
-              <button type="button" className="btn btn-primary" disabled={!draft || saving} onClick={() => void save()}>
+              <button type="button" className="btn btn-primary" disabled={!draft || saving || (planApiEnabled && (plan.loading || !!plan.error))} onClick={() => void save()}>
                 {saving ? "Saving…" : "Save features"}
               </button>
             </>

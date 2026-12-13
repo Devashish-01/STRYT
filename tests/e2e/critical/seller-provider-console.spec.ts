@@ -92,9 +92,8 @@ test("seller console: catalog item edit/delete and store hours save", async ({ o
 test("provider jobs: customer books service, provider accepts and marks job complete", async ({
   customer,
   provider,
-}, testInfo) => {
+}) => {
   const note = `e2e pjob ${uid()}`;
-  const time = `${2 + testInfo.repeatEachIndex}:00 PM`;
 
   await customer.goto(`/provider/${PROVIDER.id}`);
   await customer.getByRole("button", { name: /Request a Visit|Book Appointment/ }).first().click();
@@ -103,7 +102,11 @@ test("provider jobs: customer books service, provider accepts and marks job comp
     await pkgBtn.click();
   }
   await pickDay(customer, 5);
-  await customer.getByRole("button", { name: new RegExp(`^${time}\\b`) }).click();
+  // A previous interrupted run can leave the preferred time occupied on shared staging.
+  const slot = customer.getByRole("button", { name: /^[2-6]:(00|30) PM\b/, disabled: false }).first();
+  await expect(slot).toBeEnabled();
+  const time = (await slot.innerText()).match(/^[2-6]:(00|30) PM/)![0];
+  await slot.click();
   await customer.getByRole("textbox", { name: /Service Notes|Special|Notes/i }).fill(note);
   await customer.getByRole("button", { name: new RegExp(`(Confirm Booking|Confirm Visit) · ${time}`) }).click();
   await expect(customer.getByText(/booked for|requested for/i).first()).toBeVisible();
