@@ -1,4 +1,4 @@
-import { useNavigate, useLocation, NavLink } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import { APK_DOWNLOAD_URL, APK_FILENAME } from "@/lib/apkDownload";
 import { useApp } from "@/store";
@@ -263,7 +263,8 @@ export default function DesktopSidebar() {
           const Icon = item.icon;
           const isActive = isNavItemActive(item.to, item.exact, loc.pathname, loc.search);
           return (
-            <NavLink
+            // Link, not NavLink: NavLink also marks every item with the same path as current, ignoring the query.
+            <Link
               key={item.to}
               to={item.to}
               className={`sidebar-nav-item ${isActive ? "active" : ""}`}
@@ -272,7 +273,7 @@ export default function DesktopSidebar() {
               <Icon size={20} strokeWidth={isActive ? 2.5 : 2} aria-hidden="true" />
               <span className="grow text-left">{item.label}</span>
               {item.badge ? <span className="count-badge sidebar-badge">{item.badge}</span> : null}
-            </NavLink>
+            </Link>
           );
         })}
       </nav>

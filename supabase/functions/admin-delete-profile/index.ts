@@ -99,6 +99,82 @@ async function removeVerificationDocs(
 }
 // <<< verification-docs cleanup
 
+// >>> listing upload cleanup
+/** Every file under the owner's upload folder that these rows link to, as a public URL or a bare path. */
+function linkedUploads(rows: unknown, ownerId: string, out = new Set<string>()): Set<string> {
+  if (typeof rows === "string") {
+    const url = rows.split("/storage/v1/object/public/uploads/")[1];
+    let path = url === undefined ? rows : url.split(/[?#]/)[0];
+    try {
+      path = decodeURIComponent(path);
+    } catch { /* not URL-encoded: keep as stored */ }
+    if (path.startsWith(`${ownerId}/`)) out.add(path);
+  } else if (rows && typeof rows === "object") {
+    for (const value of Object.values(rows)) linkedUploads(value, ownerId, out);
+  }
+  return out;
+}
+
+/**
+ * Removes the public photos of one deleted listing. The upload folders (`<owner>/business-photo`, `<owner>/catalog`, …)
+ * are shared by every listing the person owns, so while another listing exists only the files the deleted one links to,
+ * and no other listing links to, are removed. `keptRows` is null when there is no other listing.
+ */
+async function removeListingUploads(
+  sb: ReturnType<typeof createClient>,
+  ownerId: string,
+  kinds: string[],
+  removedRows: unknown,
+  keptRows: unknown[] | null,
+): Promise<void> {
+  const bucket = sb.storage.from("uploads");
+  let paths: string[] = [];
+  if (keptRows === null) {
+    for (const kind of kinds) {
+      const { data, error } = await bucket.list(`${ownerId}/${kind}`, { limit: 1000 });
+      if (error) throw new Error(`uploads: could not list ${ownerId}/${kind}: ${error.message}`);
+      paths.push(...(data ?? []).map((file: { name: string }) => `${ownerId}/${kind}/${file.name}`));
+    }
+  } else {
+    const kept = linkedUploads(keptRows, ownerId);
+    paths = [...linkedUploads(removedRows, ownerId)].filter((p) => !kept.has(p));
+  }
+  for (let i = 0; i < paths.length; i += 100) {
+    const { error } = await bucket.remove(paths.slice(i, i + 100));
+    if (error) throw new Error(`uploads: could not remove files: ${error.message}`);
+  }
+}
+// <<< listing upload cleanup
+
+/** The result of a database call, or a thrown error: a failed read or delete must never look like success. */
+async function must<T>(query: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** A listing with everything it shows. */
+async function listingRows(sb: ReturnType<typeof createClient>, kind: "business" | "provider", id: string): Promise<unknown[]> {
+  const column = kind === "business" ? "business_id" : "provider_id";
+  return await Promise.all([
+    must(sb.from(kind === "business" ? "businesses" : "providers").select("*").eq("id", id)),
+    must(sb.from("catalog_items").select("*").eq(column, id)),
+    must(sb.from(kind === "business" ? "business_portfolio_items" : "portfolio_items").select("*").eq(column, id)),
+    must(sb.from("stories").select("*").eq("owner_id", id).eq("owner_type", kind)),
+  ]);
+}
+
+/** Every other listing of this owner with what it shows, or null when there is none. */
+async function otherListings(sb: ReturnType<typeof createClient>, ownerId: string, id: string): Promise<unknown[] | null> {
+  const businesses = await must(sb.from("businesses").select("id").eq("owner_user_id", ownerId).neq("id", id));
+  const providers = await must(sb.from("providers").select("id").eq("user_id", ownerId).neq("id", id));
+  const others = [
+    ...((businesses ?? []) as { id: string }[]).map((b) => listingRows(sb, "business", b.id)),
+    ...((providers ?? []) as { id: string }[]).map((p) => listingRows(sb, "provider", p.id)),
+  ];
+  return others.length ? await Promise.all(others) : null;
+}
+
 async function anonymizePgResidents(sb: ReturnType<typeof createClient>, targetId: string): Promise<void> {
   const { error } = await sb
     .from("pg_residents")
@@ -203,7 +279,7 @@ serve(async (req) => {
         await sb.from("catalog_items").delete().eq("business_id", biz.id);
         await sb.from("offers").delete().eq("business_id", biz.id);
         await sb.from("stories").delete().eq("owner_id", biz.id).eq("owner_type", "business");
-        await sb.from("businesses").delete().eq("id", biz.id);
+        await must(sb.from("businesses").delete().eq("id", biz.id));
       }
 
       // 2. Delete associated provider profiles owned by this user
@@ -218,17 +294,13 @@ serve(async (req) => {
         if (kycFiles && kycFiles.length > 0) {
           await sb.storage.from("uploads").remove(kycFiles.map(f => `kyc-docs/${prov.id}/${f.name}`));
         }
-        await sb.from("providers").delete().eq("id", prov.id);
+        await must(sb.from("providers").delete().eq("id", prov.id));
       }
 
       // 3. Delete user files from Storage
       const kinds = ["avatar", "story", "request-photo", "business-photo", "kyc-business", "catalog", "kyc-provider", "provider-photo", "portfolio"];
-      for (const kind of kinds) {
-        const { data: files } = await sb.storage.from("uploads").list(`${targetId}/${kind}`);
-        if (files && files.length > 0) {
-          await sb.storage.from("uploads").remove(files.map(f => `${targetId}/${kind}/${f.name}`));
-        }
-      }
+      // Up to 1,000 files a folder (the default page is 100).
+      await removeListingUploads(sb, targetId, kinds, [], null);
       // Identity documents, which live in the private bucket and were never removed here.
       await removeVerificationDocs(sb, { ownerId: targetId });
       await anonymizePgResidents(sb, targetId);
@@ -304,13 +376,8 @@ serve(async (req) => {
       });
 
       // Delete storage files
-      const kinds = ["business-photo", "kyc-business", "catalog"];
-      for (const kind of kinds) {
-        const { data: files } = await sb.storage.from("uploads").list(`${ownerId}/${kind}`);
-        if (files && files.length > 0) {
-          await sb.storage.from("uploads").remove(files.map(f => `${ownerId}/${kind}/${f.name}`));
-        }
-      }
+      await removeListingUploads(sb, ownerId, ["business-photo", "kyc-business", "catalog"],
+        await listingRows(sb, "business", targetId), await otherListings(sb, ownerId, targetId));
 
       // Purge catalog/offers/stories/bulk deals
       const { data: bulkDeals } = await sb.from("bulk_deals").select("id").eq("business_id", targetId);
@@ -326,16 +393,16 @@ serve(async (req) => {
       // Try deletion or soft-delete fallback
       const { error: delError } = await sb.from("businesses").delete().eq("id", targetId);
       if (delError) {
-        await sb.from("businesses").update({
+        await must(sb.from("businesses").update({
           owner_enabled: false,
           deleted_at: new Date().toISOString(),
           status: "SUSPENDED",
           name: "Deleted Business",
           description: "This business was deleted",
-          avatar: "",
-          photos: [],
+          cover_image: null,
+          gallery: [],
           phone: "0000000000",
-        }).eq("id", targetId);
+        }).eq("id", targetId));
       }
 
       await sb.from("profile_deletion_requests").update({ status: "COMPLETED" }).eq("target_id", targetId);
@@ -381,13 +448,8 @@ serve(async (req) => {
       });
 
       // Delete storage files
-      const kinds = ["kyc-provider", "provider-photo", "portfolio"];
-      for (const kind of kinds) {
-        const { data: files } = await sb.storage.from("uploads").list(`${ownerId}/${kind}`);
-        if (files && files.length > 0) {
-          await sb.storage.from("uploads").remove(files.map(f => `${ownerId}/${kind}/${f.name}`));
-        }
-      }
+      await removeListingUploads(sb, ownerId, ["kyc-provider", "provider-photo", "portfolio"],
+        await listingRows(sb, "provider", targetId), await otherListings(sb, ownerId, targetId));
       const { data: kycFiles } = await sb.storage.from("uploads").list(`kyc-docs/${targetId}`);
       if (kycFiles && kycFiles.length > 0) {
         await sb.storage.from("uploads").remove(kycFiles.map(f => `kyc-docs/${targetId}/${f.name}`));
@@ -401,14 +463,14 @@ serve(async (req) => {
       // Try deletion or soft-delete fallback
       const { error: delError } = await sb.from("providers").delete().eq("id", targetId);
       if (delError) {
-        await sb.from("providers").update({
+        await must(sb.from("providers").update({
           owner_enabled: false,
           deleted_at: new Date().toISOString(),
           status: "SUSPENDED",
           display_name: "Deleted Provider",
           avatar: "",
           phone: "0000000000",
-        }).eq("id", targetId);
+        }).eq("id", targetId));
       }
 
       await sb.from("profile_deletion_requests").update({ status: "COMPLETED" }).eq("target_id", targetId);

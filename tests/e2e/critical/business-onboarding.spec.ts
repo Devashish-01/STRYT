@@ -38,7 +38,7 @@ test("business onboarding: list a shop, admin approves, owner adds an item, cust
 
   // Step 5 — contact and hours.
   await expect(customer2.getByText("Step 5 of 5 • Contact")).toBeVisible();
-  await customer2.getByPlaceholder("98765 43210").fill("9000000002");
+  await customer2.getByRole("textbox", { name: /^Contact number/ }).fill("9000000002");
   await customer2.getByRole("button", { name: "Submit for review" }).click();
   await expect(customer2.getByRole("heading", { name: "Submitted for review" })).toBeVisible();
   await expect(customer2.getByText(new RegExp(`${name}.*Under review`))).toBeVisible();

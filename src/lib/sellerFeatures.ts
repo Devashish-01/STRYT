@@ -12,7 +12,7 @@ export const SELLER_FEATURES = {
   payments: "Digital payments",
   portfolio: "Work portfolio",
   posts: "Posts and stories",
-  team: "Staff and shop access",
+  team: "Staff and business access",
   residents: "PG residents & monthly rent",
 } as const;
 
@@ -28,11 +28,13 @@ export interface SellerFeatureConfig {
 
 const BUSINESS_ONLY = new Set<SellerFeature>(["queue", "delivery", "bulk_deals", "qna", "team", "residents"]);
 const CATALOG_DEPENDENTS = new Set<SellerFeature>(["inventory", "delivery", "bulk_deals"]);
+const COMMERCE_LAYOUTS = new Set(["shop", "dining", "takeaway"]);
 
 export function eligibleFeature(kind: SellerKind, feature: SellerFeature, layout?: string | null) {
   if (kind === "provider" && BUSINESS_ONLY.has(feature)) return false;
   if (feature === "residents") return layout === "stay";
-  if (feature === "bulk_deals") return ["shop", "dining", "takeaway"].includes(layout ?? "");
+  if (feature === "bulk_deals") return COMMERCE_LAYOUTS.has(layout ?? "");
+  if (layout && (feature === "delivery" || feature === "inventory")) return COMMERCE_LAYOUTS.has(layout);
   return true;
 }
 

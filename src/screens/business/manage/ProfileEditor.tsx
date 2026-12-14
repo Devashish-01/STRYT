@@ -19,6 +19,7 @@ import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { invalidateQueryCache } from "@/hooks/useApi";
 import { bustBusinessGetCache } from "@/services";
+import { contactNumberProblem, formatPhone, isSamplePhone, normalizePhone } from "@/lib/phone";
 
 const MAX_GALLERY_PHOTOS = 8;
 const MAX_RAW_GALLERY_BYTES = 20 * 1024 * 1024;
@@ -213,8 +214,8 @@ export default function ProfileEditor() {
     setAddress(b.addressLine1);
     setCity(b.city);
     setPincode(b.pincode);
-    setPhone(b.phone);
-    setWhatsapp(b.whatsapp ?? "");
+    setPhone(formatPhone(b.phone));
+    setWhatsapp(b.whatsapp ? formatPhone(b.whatsapp) : "");
     setBroadcastRadius(b.broadcastRadius ?? 5);
   }, [b, id]);
 
@@ -222,17 +223,18 @@ export default function ProfileEditor() {
   const cats = (categories ?? [])
     .filter((category) => category.kind !== "SERVICE")
     .map((category) => ({ ...category, children: category.children?.filter((child) => child.kind !== "SERVICE") }));
-  // A wrong phone or pincode is worse than a missing one: the shop looks reachable and isn't (PRF-6).
-  const phoneDigits = phone.replace(/\D/g, "");
-  const whatsappDigits = whatsapp.replace(/\D/g, "");
-  const contactProblem =
-    phoneDigits && !/^[6-9]\d{9}$/.test(phoneDigits.slice(-10))
-      ? "Enter a valid 10-digit mobile number."
-      : whatsappDigits && !/^[6-9]\d{9}$/.test(whatsappDigits.slice(-10))
-        ? "Enter a valid 10-digit WhatsApp number."
-        : pincode && !/^\d{6}$/.test(pincode)
-          ? "A pincode is 6 digits."
-          : null;
+  // Only a number the owner changed is checked and sent, so an old entry can't block an unrelated edit.
+  const phoneChanged = Boolean(b) && normalizePhone(phone) !== normalizePhone(b?.phone ?? "");
+  const whatsappChanged = Boolean(b) && normalizePhone(whatsapp) !== normalizePhone(b?.whatsapp ?? "");
+  const phoneProblem = phoneChanged ? contactNumberProblem(phone) : null;
+  const whatsappProblem = whatsappChanged && whatsapp.trim() ? contactNumberProblem(whatsapp) : null;
+  const contactProblem = phoneProblem
+    ? t(phoneProblem === "required" ? "contact_number_required" : phoneProblem === "sample" ? "ob_phone_sample" : "contact_number_invalid")
+    : whatsappProblem
+      ? t("whatsapp_number_invalid")
+      : pincode && !/^\d{6}$/.test(pincode)
+        ? "A pincode is 6 digits."
+        : null;
   const valid = name.trim().length > 1 && city.trim().length > 0 && !contactProblem;
 
   async function save() {
@@ -244,7 +246,9 @@ export default function ProfileEditor() {
     try {
       const categoryChanged = Boolean(b && cat && cat !== b.categoryId);
       const updated = await businessService.update(id, {
-        name, description: desc, addressLine1: address, city, pincode, phone, whatsapp, broadcastRadius,
+        name, description: desc, addressLine1: address, city, pincode, broadcastRadius,
+        ...(phoneChanged ? { phone: normalizePhone(phone) } : {}),
+        ...(whatsappChanged ? { whatsapp: whatsapp.trim() ? normalizePhone(whatsapp) : "" } : {}),
         ...(categoryChanged ? { categoryId: cat } : {}),
       });
       if (categoryChanged) setCat(updated.categoryId);
@@ -282,19 +286,19 @@ export default function ProfileEditor() {
           <Skeleton h={80} mb={0} />
         </div>
         <ConfirmDialog
-        isOpen={Boolean(confirmRemovePhoto)}
-        onClose={() => !busyPhotoUrl && setConfirmRemovePhoto(null)}
-        onConfirm={() => {
-          if (confirmRemovePhoto) void removeGalleryPhoto(confirmRemovePhoto);
-        }}
-        title={t("pedit_gallery_remove_confirm_title")}
-        description={t("pedit_gallery_remove_confirm_desc")}
-        confirmLabel={t("bset_remove")}
-        cancelLabel={t("cancel")}
-        destructive
-        busy={Boolean(busyPhotoUrl)}
-      />
-      <ManageNav bizId={id} />
+          isOpen={Boolean(confirmRemovePhoto)}
+          onClose={() => !busyPhotoUrl && setConfirmRemovePhoto(null)}
+          onConfirm={() => {
+            if (confirmRemovePhoto) void removeGalleryPhoto(confirmRemovePhoto);
+          }}
+          title={t("pedit_gallery_remove_confirm_title")}
+          description={t("pedit_gallery_remove_confirm_desc")}
+          confirmLabel={t("bset_remove")}
+          cancelLabel={t("cancel")}
+          destructive
+          busy={Boolean(busyPhotoUrl)}
+        />
+        <ManageNav bizId={id} />
       </div>
     );
   }
@@ -488,17 +492,46 @@ export default function ProfileEditor() {
             </button>
           )}
           <span className="tiny muted" style={{ marginTop: 6, display: "block", lineHeight: 1.5 }}>
-            Moving your shop needs admin approval. Your current location stays live until the change is approved.
+            Moving your business needs admin approval. Your current location stays live until the change is approved.
           </span>
         </div>
 
         <div className="field">
           <label htmlFor="biz-profile-phone">Phone</label>
-          <input id="biz-profile-phone" className="input" inputMode="numeric" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <input
+            id="biz-profile-phone"
+            className="input"
+            type="tel"
+            inputMode="tel"
+            maxLength={18}
+            aria-invalid={Boolean(phoneProblem)}
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+          {phoneProblem && (
+            <span className="tiny semi" role="alert" style={{ color: "var(--red-600)" }}>
+              {t(phoneProblem === "required" ? "contact_number_required" : phoneProblem === "sample" ? "ob_phone_sample" : "contact_number_invalid")}
+            </span>
+          )}
+          {!phoneChanged && b?.phone && isSamplePhone(b.phone) && (
+            <span className="tiny" role="status" style={{ color: "var(--red-600)" }}>{t("contact_number_example_warning")}</span>
+          )}
         </div>
         <div className="field">
           <label htmlFor="biz-profile-whatsapp">WhatsApp</label>
-          <input id="biz-profile-whatsapp" className="input" inputMode="numeric" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
+          <input
+            id="biz-profile-whatsapp"
+            className="input"
+            type="tel"
+            inputMode="tel"
+            maxLength={18}
+            aria-invalid={Boolean(whatsappProblem)}
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(e.target.value)}
+          />
+          {whatsappProblem && (
+            <span className="tiny semi" role="alert" style={{ color: "var(--red-600)" }}>{t("whatsapp_number_invalid")}</span>
+          )}
         </div>
         <div className="field">
           <RadiusSelector
@@ -519,7 +552,7 @@ export default function ProfileEditor() {
         isOpen={locModalOpen}
         onClose={() => setLocModalOpen(false)}
         title="Set business location"
-        description="Tap the map or drag the pin to your shop's exact spot. This is submitted for admin review — your live location won't change until it's approved."
+        description="Tap the map or drag the pin to your business's exact spot. This is submitted for admin review — your live location won't change until it's approved."
         variant="bottom-sheet"
       >
         <LocationPicker

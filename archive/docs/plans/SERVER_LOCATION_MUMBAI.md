@@ -42,7 +42,7 @@ Hardcoded Tokyo project refs that **must** change at cutover:
 |------|----------------------|
 | `supabase/config.toml` | `project_id = "gnswxlfmcwyhmzlfipql"` |
 | `capacitor.config.ts` | OTA `updateUrl` → `…/functions/v1/app-update` |
-| `vercel.json` | `/stryt.apk` redirect → Storage `uploads/stryt.apk` |
+| `vercel.json` | `/stryt.apk` redirect → Storage `app-updates/stryt.apk` |
 | `src/lib/apkDownload.ts` | APK download URL |
 | `scripts/publish-ota-update.mjs` | `SUPABASE_URL` |
 | `scripts/rollback-ota-update.mjs` | `SUPABASE_URL` |

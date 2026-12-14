@@ -89,7 +89,7 @@ export default function BusinessPortfolio() {
 
         {portfolio.length === 0 && (
           <p className="muted small center" style={{ padding: 40 }}>
-            No samples yet. Add photos of your past work — customers see these on your shop profile.
+            No samples yet. Add photos of your past work — customers see these on your business profile.
           </p>
         )}
 
@@ -177,7 +177,7 @@ export default function BusinessPortfolio() {
       >
         {confirmDelete && (
           <div>
-            <p className="small muted" style={{ marginBottom: 14 }}>It disappears from your shop profile straight away. You can upload it again later.</p>
+            <p className="small muted" style={{ marginBottom: 14 }}>It disappears from your business profile straight away. You can upload it again later.</p>
             <SafeImg src={confirmDelete.url} className="thumb" style={{ width: "100%", height: 150, borderRadius: 14, objectFit: "cover", marginBottom: 14 }} />
             <div className="row gap-10">
               <button className="btn btn-outline grow" disabled={deleting} onClick={() => setConfirmDelete(null)}>Keep it</button>

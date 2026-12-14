@@ -535,7 +535,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
       icon: <Package size={11} style={{ flexShrink: 0 }} />,
     });
   }
-  if (b.fulfillmentCapabilities?.pickup) {
+  if (sfActions.canPickup && b.fulfillmentCapabilities?.pickup) {
     fulfillmentChips.push({
       id: "pickup",
       label: t("cpd_pickup_field_label"),

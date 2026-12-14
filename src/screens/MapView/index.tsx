@@ -28,6 +28,7 @@ import { SearchBar } from "./SearchBar";
 import GuestRadiusNotice from "@/components/GuestRadiusNotice";
 import LocationPickerSheet from "@/components/LocationPickerSheet";
 import { GUEST_RADIUS_KM } from "@/lib/guestMode";
+import { useViewerRadius } from "@/hooks/useViewerRadius";
 import { MapMarkers, type Selected } from "./MapMarkers";
 import { MapCarousel } from "./MapCarousel";
 import { MapSheet, type MapSheetDetent } from "./MapSheet";
@@ -46,6 +47,7 @@ import { loadMapboxStyle, makeMapboxTransformRequest } from "./mapboxFallback";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useMapViewport } from "./useMapViewport";
 import { mapRadiusBounds, isValidLatLng } from "./mapRadiusBounds";
+import { mapCameraPadding } from "./mapCameraPadding";
 import { track, EVENTS } from "@/lib/analytics";
 import { paletteFor, retintFor } from "./mapPalette";
 import { RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
@@ -258,18 +260,11 @@ export default function MapView() {
   // GUEST_RADIUS_KM, applied to the area actually queried rather than by hiding
   // a control, so zooming out can't quietly widen it.
   //
-  // The map deliberately no longer WRITES notificationRadiusKm. The old radius
-  // strip doubled as a profile setting, which is part of why this screen was
-  // overloaded — and now that nothing here changes the radius, that write would
-  // only ever push a stale localStorage value over the user's real preference.
-  // Settings → Notifications owns it (NotificationSettings.tsx).
-  const initialRadiusKm = isGuest
-    ? GUEST_RADIUS_KM
-    : (() => {
-        const saved = localStorage.getItem("settings_radius");
-        const n = saved ? parseFloat(saved) : (user.notificationRadiusKm || 5);
-        return Number.isFinite(n) && n > 0 ? n : 5;
-      })();
+  // "How far" is the app-wide radius; "where" is the viewport. Choosing a radius here sets it everywhere.
+  // "Auto View" and "Search this area" search what is on screen instead, without touching the setting.
+  const { radiusKm: sharedRadiusKm, setRadiusKm: setSharedRadiusKm } = useViewerRadius();
+  const [followZoom, setFollowZoom] = useState(false);
+  const initialRadiusKm = sharedRadiusKm;
 
   useEffect(() => {
     localStorage.setItem("settings_map_avail_only", String(availOnly));
@@ -409,22 +404,8 @@ export default function MapView() {
   // a "you" marker planted on the app's default city.
   const youAt = myFix ?? (user.lat && user.lng && isValidLatLng(user.lat, user.lng) ? { lat: user.lat, lng: user.lng } : null);
 
-  // An explicit "within N km", or null to follow the map's zoom.
-  //
-  // The redesign derived radius purely from zoom, which removed the control
-  // people were actually using. "How far" and "where" are separate questions:
-  // zoom answers neither well on its own, so radius is explicit again and
-  // panning still decides the centre. Null keeps the zoom-derived behaviour as
-  // the default.
-  const [radiusOverride, setRadiusOverride] = useState<number | null>(() => {
-    const saved = localStorage.getItem("settings_map_radius_override");
-    if (saved === null || saved === "") return null;
-    const n = parseFloat(saved);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  });
-  useEffect(() => {
-    localStorage.setItem("settings_map_radius_override", radiusOverride == null ? "" : String(radiusOverride));
-  }, [radiusOverride]);
+  // An explicit "within N km", or null while following the map's zoom.
+  const radiusOverride = followZoom ? null : sharedRadiusKm;
 
   const searchRadiusKm = isGuest
     ? Math.min(radiusOverride ?? searched.radiusKm, GUEST_RADIUS_KM)
@@ -434,8 +415,9 @@ export default function MapView() {
   // list all describe the same circle — otherwise "within 10 km" while zoomed
   // into one street is a claim the screen visibly contradicts.
   function applyRadius(km: number | null) {
-    setRadiusOverride(km);
+    setFollowZoom(km == null);
     if (km == null) return;
+    setSharedRadiusKm(km);
     if (!isValidLatLng(centerLat, centerLng)) return;
     const map = mapRef.current?.getMap();
     if (!map) return;
@@ -448,7 +430,7 @@ export default function MapView() {
     suppressViewportMoveRef.current = true;
     map.fitBounds(
       mapRadiusBounds(centerLat, centerLng, km),
-      { padding: 48, duration: 600 },
+      { padding: mapCameraPadding(48), duration: 600 },
     );
     map.once("moveend", () => { suppressViewportMoveRef.current = false; });
   }
@@ -473,12 +455,13 @@ export default function MapView() {
     // fallback used before any radius is chosen at all, because someone who
     // just searched for a specific place wants to see what's near THAT point
     // now, not re-run their original broad radius somewhere new.
-    const framingKm = radiusOverride ?? 2;
+    // A World radius still frames the place itself, not the globe.
+    const framingKm = radiusOverride != null && radiusOverride < WORLD_RADIUS_KM ? radiusOverride : 2;
     const map = mapRef.current?.getMap();
     if (map) {
       map.fitBounds(
         mapRadiusBounds(lat, lng, framingKm),
-        { padding: 48, duration: 800 },
+        { padding: mapCameraPadding(48), duration: 800 },
       );
     }
     viewport.searchAt({ lat, lng, radiusKm: framingKm });
@@ -494,7 +477,7 @@ export default function MapView() {
     const map = mapRef.current?.getMap();
     if (!map) return;
     suppressViewportMoveRef.current = true;
-    map.easeTo({ center: [lng, lat], duration: 350 });
+    map.easeTo({ center: [lng, lat], padding: mapCameraPadding(24), duration: 350 });
     // Cleared on THIS ease's own moveend — not a timer guess — so a genuine
     // pan starting right after isn't accidentally swallowed too.
     map.once("moveend", () => { suppressViewportMoveRef.current = false; });
@@ -511,29 +494,30 @@ export default function MapView() {
   // instead of missing on every tiny position change.
   const geoCacheKey = isWorld ? "world" : `${centerLat.toFixed(2)}:${centerLng.toFixed(2)}:${searchRadiusKm}`;
 
-  // For "World" use a globally-sorted (newest-first) query with no geo filter
+  // "World" is newest first, still sending the centre and the World radius: without them the query fell back to
+  // the default city and the server's ordinary cap.
   //
   // cacheKey below makes revisiting the Map tab show the last-known pins
   // instantly (stale-while-revalidate, see useApi.ts) instead of refetching
   // from a blank slate every mount — the map's own GL instance already
   // persists across navigation (reuseMaps), the data layer hadn't caught up.
-  const { data: bizPage, loading: bizLoading } = useQuery(
+  const { data: bizPage, loading: bizLoading, error: bizError, refetch: refetchBiz } = useQuery(
     () => isWorld
-      ? discoveryService.businesses({ sort: "new" })
+      ? discoveryService.businesses({ lat: centerLat, lng: centerLng, radius: WORLD_RADIUS_KM, sort: "new" })
       : discoveryService.businesses({ lat: centerLat, lng: centerLng, radius: searchRadiusKm }),
     [centerLat, centerLng, searchRadiusKm],
     `map:biz:${geoCacheKey}`
   );
-  const { data: provPage, loading: provLoading } = useQuery(
+  const { data: provPage, loading: provLoading, error: provError, refetch: refetchProv } = useQuery(
     () => isWorld
-      ? discoveryService.providers({ sort: "new" })
+      ? discoveryService.providers({ lat: centerLat, lng: centerLng, radius: WORLD_RADIUS_KM, sort: "new" })
       : discoveryService.providers({ lat: centerLat, lng: centerLng, radius: searchRadiusKm }),
     [centerLat, centerLng, searchRadiusKm],
     `map:prov:${geoCacheKey}`
   );
   const { data: reqPage } = useQuery(
-    () => requestService.feed({ lat: centerLat, lng: centerLng }),
-    [centerLat, centerLng],
+    () => requestService.feed({ lat: centerLat, lng: centerLng, radiusKm: searchRadiusKm }),
+    [centerLat, centerLng, searchRadiusKm],
     `map:req:${geoCacheKey}`
   );
   const { data: nearbyStories } = useQuery(
@@ -738,7 +722,7 @@ export default function MapView() {
               searchThisArea={{
                 visible: viewport.hasMoved,
                 busy: bizLoading || provLoading,
-                onClick: () => viewport.searchHere(mapRef.current?.getMap()),
+                onClick: () => { setFollowZoom(true); viewport.searchHere(mapRef.current?.getMap()); },
               }}
             />
           )}
@@ -855,13 +839,8 @@ export default function MapView() {
         // from one that feels like a scrolling div.
         dragPan={{ deceleration: 1400 }}
       >
-        {/* Framed on HOME, not on the searched area. Feeding it `centerLat`
-            would re-run fitBounds every time the user tapped "Search this
-            area", yanking the map back to fit that circle and undoing the pan
-            they had just made. This controller's job is only "the radius strip
-        {/* RadiusController retired with the radius strip: its only job was
-            re-framing the map when the strip changed, and nothing changes the
-            radius any more — zoom defines the searched area. */}
+        {/* Framed on HOME, not on the searched area: following `centerLat` would re-run fitBounds on every
+            "Search this area" and undo the pan the person had just made. */}
         {!pin.pickMode && (
           <RecenterButton
             radiusKm={initialRadiusKm}
@@ -1056,6 +1035,8 @@ export default function MapView() {
             centerLat={centerLat}
             centerLng={centerLng}
             loading={bizLoading || provLoading}
+            failed={!!(bizError || provError)}
+            onRetry={() => { refetchBiz(); refetchProv(); }}
             businesses={shownBusinesses}
             providers={shownProviders}
             requests={shownRequests}

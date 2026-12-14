@@ -48,6 +48,8 @@ export interface Business {
   featuresConfigured?: boolean;
   id: string;
   ownerUserId: string;
+  /** Registration attempt that created this listing; see src/lib/listingSubmission.ts. */
+  clientSubmissionId?: string | null;
   name: string;
   slug: string;
   categoryId: string;

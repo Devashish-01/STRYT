@@ -193,6 +193,75 @@ export function serializeHoursValue(w: WeeklyHours): string {
   return JSON.stringify(w);
 }
 
+/** How the hours editor presents a week: one set of hours, Monday to Friday, Monday to Saturday, or every day on its own. */
+export type WeekLayout = "same" | "weekdays" | "mon_sat" | "custom";
+export const WEEKDAY_CODES: DayCode[] = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+export const MON_SAT_CODES: DayCode[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function allOpenAndEqual(w: WeeklyHours, codes: DayCode[]): boolean {
+  if (!codes.every((d) => w.days[d].open)) return false;
+  const key = (d: DayCode) => w.days[d].ranges.map((r) => `${r.from}-${r.to}`).join(",");
+  return codes.every((d) => key(d) === key(codes[0]));
+}
+
+/** The simplest layout that shows this week without hiding a difference. */
+export function weekLayoutOf(w: WeeklyHours): WeekLayout {
+  if (allOpenAndEqual(w, DAY_CODES)) return "same";
+  if (allOpenAndEqual(w, MON_SAT_CODES)) return "mon_sat";
+  return allOpenAndEqual(w, WEEKDAY_CODES) ? "weekdays" : "custom";
+}
+
+/**
+ * The days a layout starts from: "same" copies the first open day to all seven, "mon_sat" copies to Monday to
+ * Saturday leaving Sunday as it is, "weekdays" copies to Monday to Friday leaving the weekend as it is, and
+ * "custom" changes nothing.
+ */
+export function shapeWeek(
+  days: Record<DayCode, DaySchedule>, layout: WeekLayout, fallback: TimeRange,
+): Record<DayCode, DaySchedule> {
+  if (layout === "custom") return days;
+  const targets = layout === "same" ? DAY_CODES : layout === "mon_sat" ? MON_SAT_CODES : WEEKDAY_CODES;
+  const sourceDay = [...targets, ...DAY_CODES].find((d) => days[d].open && days[d].ranges.length > 0);
+  const ranges = sourceDay ? days[sourceDay].ranges : [fallback];
+  const next = { ...days };
+  for (const d of targets) next[d] = { open: true, ranges: ranges.map((r) => ({ ...r })) };
+  return next;
+}
+
+/** Validates one open day's shift list. Overnight shifts (to < from) are allowed; equal start/end or overlaps are not. */
+export function findDayRangeProblem(ranges: TimeRange[]): string | null {
+  if (ranges.length === 0) return "Add at least one shift or mark the day closed.";
+  for (const r of ranges) {
+    if (!r.from || !r.to) return "Set both a start and an end time.";
+    if (r.from === r.to) return "Start and end can't be the same time.";
+  }
+  if (ranges.length === 2) {
+    const span = (r: TimeRange) => {
+      const start = parseTimeToMinutes(r.from);
+      const end = parseTimeToMinutes(r.to);
+      return { start, end: end > start ? end : end + 1440 };
+    };
+    const x = span(ranges[0]);
+    const y = span(ranges[1]);
+    if (x.start < y.end && y.start < x.end) return "The two shifts overlap — give them separate times.";
+  }
+  return null;
+}
+
+/** Returns the first schedule error in a WeeklyHours object or serialized hours string, or null when valid. */
+export function findScheduleProblem(rawOrWeekly?: string | WeeklyHours): string | null {
+  if (!rawOrWeekly) return null;
+  const w = typeof rawOrWeekly === "string" ? parseHoursValue(rawOrWeekly) : rawOrWeekly;
+  if (w.mode === "24x7") return null;
+  for (const d of DAY_CODES) {
+    const ds = w.days[d];
+    if (!ds.open) continue;
+    const problem = findDayRangeProblem(ds.ranges);
+    if (problem) return `${d}: ${problem}`;
+  }
+  return null;
+}
+
 const PREV_DAY: Record<DayCode, DayCode> = {
   Mon: "Sun",
   Tue: "Mon",

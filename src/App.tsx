@@ -569,7 +569,7 @@ export default function App() {
   const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const location = useLocation();
   const navigationType = useNavigationType();
-  const staleHatEntry = isStaleHatEntry(navigationType === "POP");
+  const staleHatEntry = isStaleHatEntry(navigationType === "POP", location.key);
   const {
     toast,
     notifExplainerPending,

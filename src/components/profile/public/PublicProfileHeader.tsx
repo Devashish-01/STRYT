@@ -424,9 +424,9 @@ function LocationShareControl({
     try {
       await locationService.request(targetId);
       setStatus("PENDING");
-      showToast("Location request sent");
+      showToast(t("location_request_sent"));
     } catch {
-      showToast("Couldn't send request");
+      showToast(t("location_request_failed"));
     } finally {
       setBusy(false);
     }
@@ -439,11 +439,11 @@ function LocationShareControl({
       if (loc) {
         openExternal(`https://www.google.com/maps?q=${loc.lat},${loc.lng}`);
       } else {
-        showToast("Location no longer shared");
+        showToast(t("location_no_longer_shared"));
         setStatus("NONE");
       }
     } catch {
-      showToast("Couldn't load location");
+      showToast(t("location_load_failed"));
     } finally {
       setBusy(false);
     }

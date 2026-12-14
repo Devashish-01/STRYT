@@ -31,6 +31,8 @@ import {
 } from "@/lib/feedSort";
 import { bucketCampaigns, needsDeposit } from "@/lib/bulkFeed";
 import RadiusSelector from "@/components/RadiusSelector";
+import { useViewerRadius } from "@/hooks/useViewerRadius";
+import { currentRadiusKm, formatRadius } from "@/lib/viewerRadius";
 import { haptics } from "@/lib/haptics";
 import type { BulkDeal, CommunityPost, RequestPost } from "@/types";
 import { useSmartBack } from "@/hooks/useSmartBack";
@@ -40,7 +42,6 @@ import { getSupabase, hasSupabaseEnv } from "@/lib/supabaseClient";
 import { useI18n } from "@/lib/i18n";
 import { nextWidenRadius } from "@/lib/widenRadius";
 
-const DEALS_RADIUS_KM = 10;
 
 // The two chips ("Alerts", "Lost & Found") that stay on the main row are the
 // most commonly filtered/time-sensitive types; the other four move into the
@@ -59,13 +60,6 @@ const SORT_LABEL_KEY: Record<FeedSort, string> = { recent: "sort_label_recent", 
 const SORT_HINT_KEY: Record<FeedSort, string> = { recent: "sort_hint_recent", trending: "sort_hint_trending", nearest: "sort_hint_nearest" };
 
 type StreamFilter = "ALL" | CommunityPostType | "BULK";
-
-/** Compact radius for the header chip — matches RadiusSelector's own wording
- *  so the button and the sheet never disagree about the same number. */
-function radiusLabel(km: number): string {
-  if (km >= 5000) return "🌍";
-  return km === 0.5 ? "500m" : `${km} km`;
-}
 
 export default function CommunityHub() {
   const nav = useNavigate();
@@ -89,16 +83,8 @@ export default function CommunityHub() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  // ONE radius for this whole screen. Previously the bulk view kept its own
-  // dealsRadiusKm (default 10km) that never touched `settings_radius` — the
-  // key communityService/requestService actually read — so posts and campaigns
-  // were silently searched at two different distances, and the posts feed
-  // exposed no radius control at all beyond the empty state's "widen" button.
-  const [radiusKm, setRadiusKm] = useState<number>(() => {
-    const saved = typeof localStorage !== "undefined" ? localStorage.getItem("settings_radius") : null;
-    const parsed = saved ? parseFloat(saved) : NaN;
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : DEALS_RADIUS_KM;
-  });
+  // The app-wide radius: posts, campaigns, and every other screen move together.
+  const { radiusKm, setRadiusKm } = useViewerRadius();
   const [ordering, setOrdering] = useState<BulkDeal | null>(null);
   // Seeded from localStorage so a hidden post stays hidden across sessions —
   // these are a viewer preference, not a moderation record, so they never leave
@@ -137,11 +123,12 @@ export default function CommunityHub() {
           type: typeParam(postFilter as "ALL" | CommunityPostType),
           sort: postSort,
           query: searchQuery || undefined,
+          radiusKm,
         }),
-    [user.lat, user.lng, postFilter, postSort, searchQuery],
+    [user.lat, user.lng, postFilter, postSort, searchQuery, radiusKm],
     // The query is part of the cache key — without it, typing a second search
     // would be served the first one's cached page.
-    isSpecialView ? undefined : `hub:posts:${postFilter}:${postSort}:${searchQuery}:${hubGeoKey}`
+    isSpecialView ? undefined : `hub:posts:${postFilter}:${postSort}:${searchQuery}:${radiusKm}:${hubGeoKey}`
   );
 
   // Business bulk deals — the rail (top 3, "ALL" filter only) and the full
@@ -193,6 +180,7 @@ export default function CommunityHub() {
         type: typeParam(postFilter as "ALL" | CommunityPostType),
         sort: postSort,
         query: searchQuery || undefined,
+        radiusKm,
       });
       // appendPage drops anything already on screen: offset pagination re-serves
       // rows whenever a post is created between two page fetches, which would
@@ -235,9 +223,7 @@ export default function CommunityHub() {
       if (postFilter !== "ALL" && row.type !== postFilter) return false;
       const lat = Number(row.lat), lng = Number(row.lng);
       if (!user.lat || !user.lng || !Number.isFinite(lat) || !Number.isFinite(lng)) return true;
-      const saved = typeof localStorage !== "undefined" ? parseFloat(localStorage.getItem("settings_radius") ?? "") : NaN;
-      const radius = Number.isFinite(saved) && saved > 0 ? saved : 5;
-      return haversineKm(user.lat, user.lng, lat, lng) <= radius;
+      return haversineKm(user.lat, user.lng, lat, lng) <= currentRadiusKm();
     },
   });
 
@@ -271,20 +257,7 @@ export default function CommunityHub() {
 
   const { containerRef, pullDistance, refreshing } = usePullToRefresh<HTMLDivElement>(refreshFeed);
 
-  // An empty neighbourhood is usually a radius artifact, not genuinely nothing
-  // happening — communityService/requestService both default to 5km (or a
-  // smaller stored settings_radius). Both read localStorage fresh on every
-  // call, so bumping it here and refetching is enough; no extra dep wiring.
-  /** The single write path for this screen's radius. Persists to the key every
-   *  nearby-query in the app reads, then refetches BOTH feeds — so changing it
-   *  once moves posts and campaigns together instead of only one of them. */
-  function applyRadius(km: number) {
-    setRadiusKm(km);
-    localStorage.setItem("settings_radius", String(km));
-    refetchPosts();
-    refetchDeals();
-  }
-
+  // An empty neighbourhood is usually a radius artifact, so the empty state offers the next size up.
   // The next preset up, or null when there is nothing further to offer (see nextWidenRadius).
   const widenTo = nextWidenRadius(radiusKm);
 
@@ -397,7 +370,7 @@ export default function CommunityHub() {
             >
               <MapPin size={11} style={{ flexShrink: 0 }} />
               <span className="ellipsis" style={{ minWidth: 0 }}>{area}</span>
-              <span style={{ flexShrink: 0 }}>· {radiusLabel(radiusKm)}</span>
+              <span style={{ flexShrink: 0 }}>· {formatRadius(radiusKm, "🌍")}</span>
               {isLongTailFilter && (
                 <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--brand-600)", flexShrink: 0 }} />
               )}
@@ -671,7 +644,7 @@ export default function CommunityHub() {
               action={
                 <div className="col gap-12" style={{ alignItems: "center" }}>
                   {widenTo !== null && (
-                    <button className="btn btn-primary btn-sm" onClick={() => applyRadius(widenTo)}>
+                    <button className="btn btn-primary btn-sm" onClick={() => setRadiusKm(widenTo)}>
                       {tf("widen_to_n_km", { n: widenTo })}
                     </button>
                   )}
@@ -742,7 +715,7 @@ export default function CommunityHub() {
             <div style={{ marginBottom: 18 }}>
               <RadiusSelector
                 value={radiusKm}
-                onChange={applyRadius}
+                onChange={setRadiusKm}
                 label={t("search_radius")}
                 description={t("radius_applies_to_all")}
               />

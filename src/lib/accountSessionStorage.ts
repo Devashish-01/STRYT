@@ -1,8 +1,10 @@
+import { resetViewerRadius } from "@/lib/viewerRadius";
+
 const ACCOUNT_KEYS = new Set([
   "activeContext", "activeRole", "activeContextOwner", "locationPromptShown",
   "stryt_return_to", "stryt_google_acceptance_attempt", "stryt_viewed_stories",
   "stryt_notif_explained_v1", "stryt_recently_viewed", "stryt_hidden_posts",
-  "stryt_muted_authors", "stryt_profile_hold_hint_v1", "loc_synced", "settings_radius",
+  "stryt_muted_authors", "stryt_profile_hold_hint_v1", "loc_synced", "settings_radius", "settings_radius_unsaved",
 ]);
 
 const ACCOUNT_PREFIXES = [
@@ -18,4 +20,5 @@ export function clearAccountSessionStorage(): void {
       }
     }
   }
+  resetViewerRadius();
 }

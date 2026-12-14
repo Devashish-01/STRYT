@@ -260,6 +260,7 @@ STRYT supports seamless multi-hat operational workflows where a single authentic
 1. **Context Hat Isolation (`activeContext`):**
    - The user's active session role is managed via `activeContext` (`"CUSTOMER"`, `"BUSINESS"`, or `"PROVIDER"`), persisted in client storage to survive page refreshes and cold starts.
    - Headers, sidebars, bottom navigation, and action buttons dynamically reconfigure based on the active hat without requiring multiple user accounts.
+    - Owning a listing implies the role: `refreshUser` adds `business_owner` / `provider` to an account that owns a business or provider profile without it (a registration whose role update failed), and saves it. Admin roles are never granted this way (`enforce_role_privilege_guard`).
 2. **Conversation & Chat Persona Attribution:**
    - In `messages` and `conversations`, messages carry explicit metadata: `sender_role` (`"CUSTOMER" | "BUSINESS" | "PROVIDER"`), `entity_id` (the specific business or provider UUID), and `entity_name`.
    - This ensures that when a merchant replies to a customer query, the customer sees the verified business branding and storefront name, not the personal profile of the merchant owner or staff member typing the message.
@@ -357,7 +358,7 @@ flowchart TD
 
     subgraph DiscoveryTrack ["Track 1: Discovery Geofencing (Privacy & Anti-Scraping)"]
         GuestClamp["Anonymous Guest Clamp (Fixed 1.0 km Radius)"]
-        AuthCeiling["Authenticated Cap (Max 50.0 km Radius)"]
+        AuthCeiling["Signed-in Cap (World, 20000 km)"]
         ResultCap["Strict Page Ceiling (Max 25 Entities)"]
         CoordBounds["Coordinate Bounds Check (-90..90, -180..180)"]
         SecDefiner["SECURITY DEFINER RPCs (Revoked Direct SELECT)"]
@@ -377,16 +378,18 @@ flowchart TD
 ```
 
 #### 5.2.1 Discovery Geofencing Subsystem (Privacy & Anti-Enumeration)
-Discovery powers buyer exploration across shops, offers, community discussions, and provider packages (`businesses_nearby`, `community_posts_nearby`, `categories_nearby`, `search_nearby_directory`, `leads_nearby`, `offers_nearby`, `explore_feed_nearby`):
+Discovery powers browsing and search across shops, providers, community posts and stories (`businesses_nearby`, `providers_nearby`, `search_businesses_nearby`, `search_providers_nearby`, `category_counts_nearby`, `community_posts_nearby`, `stories_nearby`):
 1. **Coordinate Range Validation:**
    - Pre-execution validation verifies that latitude falls within $[-90.0, 90.0]$ and longitude within $[-180.0, 180.0]$, immediately raising `INVALID_COORDINATES` on malformed inputs.
 2. **Database-Level Guest Clamp:**
    - Anonymous requests (`auth.role() = 'anon'`) are forcefully clamped to a **1.0 km radius** via `least(greatest(in_radius_km, 0.05), 1.0)`, preventing unauthenticated callers from harvesting merchant catalogs across regions.
    - Results are capped at a maximum of **25 items** per query, neutralizing brute-force radius walking.
 3. **Authenticated Query Ceilings:**
-   - Authenticated sessions are capped at a **50.0 km radius** (`least(greatest(in_radius_km, 0.05), 50.0)`), mitigating database-level Denial-of-Service scans and competitor scraping.
+   - Signed-in sessions may ask for up to **20000 km** ("World") with at most 100 rows a page (`20261214110000`, written but not yet applied; until then the cap is 50 km). A typed search (two characters or more) also returns listings whose own reach covers the viewer; browsing feeds use the viewer's radius alone.
 4. **Narrowly Scoped Execution Privileges:**
-   - Direct `SELECT` on sensitive underlying tables is restricted; spatial queries execute exclusively via `SECURITY DEFINER` RPCs with `SET search_path = public`.
+   - The discovery functions are `SECURITY INVOKER` with `SET search_path = public`, so Row Level Security applies to every row they return.
+5. **One viewer radius in the client:**
+   - `src/lib/viewerRadius.ts` holds the single "how far" setting that Home, Search, Categories, Map, Community and stories read. It is kept on the device and copied to `users.notification_radius_km` by `src/store/AppProvider.tsx`; a choice the account has not accepted (offline, or a value the server refused) is not overwritten by the profile and is sent again on the next load.
    - RPCs return narrow, projection-only field sets, omitting internal foreign keys, administrative metadata, and private user identifiers.
 
 #### 5.2.2 Delivery Geofencing Subsystem (High-Precision Telemetry & Anti-Spoofing)

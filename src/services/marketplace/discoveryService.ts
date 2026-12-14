@@ -5,6 +5,8 @@ import { toCamel } from "@/lib/caseMap";
 import type { Business, Provider, Place } from "@/types";
 import { haversineKm } from "@/lib/geocode";
 import { clampRadiusForViewer } from "@/lib/guestMode";
+import { currentRadiusKm } from "@/lib/viewerRadius";
+import { normalizeSearchText } from "@/lib/searchText";
 import { config } from "@/config";
 import { getRelatableBusinessCover, getRelatableBusinessGallery, getRelatableProviderAvatar } from "@/lib/curatedImages";
 import { visibleMarketplaceEntries } from "./catalogService";
@@ -32,27 +34,16 @@ interface FeedParams {
 const DEFAULT_LAT = config.defaultLocation.lat;
 const DEFAULT_LNG = config.defaultLocation.lng;
 
-// Discovery is viewer-radius-only — a listing's own broadcast_radius/
-// serviceRadiusKm no longer gates general discovery (it still governs booking
-// eligibility and content/lead-matching reach, just not this). GLOBAL_RADIUS_KM
-// is only the RPC's own fallback when the viewer has no radius preference set.
-const GLOBAL_RADIUS_KM = 20000;
-
-function savedViewerRadius(): number | undefined {
-  const saved = localStorage.getItem("settings_radius");
-  if (!saved) return undefined;
-  const parsed = Number(saved);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
-}
+// Browsing feeds are bounded by the viewer's radius alone. A listing's own reach (broadcast_radius /
+// service_radius_km) governs bookings and lead matching, and lets a typed search find it from farther away.
 
 /**
- * The radius this feed should actually use. Clamped LAST, after the explicit
- * param and the saved preference have been resolved, so neither an explicit
- * `p.radius` from a caller nor a `settings_radius` left in localStorage by a
- * previous signed-in session on this device can widen a guest past 1 km.
+ * The radius a query should use: the caller's, else the app-wide setting. Clamped LAST so neither can widen a
+ * guest past 1 km, including a setting left behind by an earlier signed-in session on this device.
  */
-function resolveViewerRadius(explicit: number | undefined): number | undefined {
-  return clampRadiusForViewer(explicit ?? savedViewerRadius());
+function resolveViewerRadius(explicit: number | undefined): number {
+  const radius = explicit ?? currentRadiusKm();
+  return clampRadiusForViewer(radius) ?? radius;
 }
 
 function withDistance<T extends { lat?: number; lng?: number; distanceKm?: number }>(row: T, userLat: number, userLng: number): T {
@@ -97,7 +88,7 @@ async function queryNearbyRpc(
   params: FeedParams,
   userLat: number,
   userLng: number,
-  viewerRadius: number | undefined,
+  viewerRadius: number,
   from: number,
   limit: number
 ): Promise<{ rows: unknown[]; usedFallbackSort: boolean }> {
@@ -106,7 +97,7 @@ async function queryNearbyRpc(
   const baseArgs = {
     in_lng: userLng,
     in_lat: userLat,
-    in_radius_km: viewerRadius ?? GLOBAL_RADIUS_KM,
+    in_radius_km: viewerRadius,
     in_category: params.category ?? undefined,
     in_category_ids: params.categoryIds ?? undefined,
   };
@@ -288,28 +279,35 @@ export const discoveryService = {
     // surface suspended/deleted listings (Security Audit M-2). Strip the
     // filter metacharacters before building the %term% pattern.
     const safeQ = q.replace(/[,()]/g, "").trim();
-    const term = `%${safeQ}%`;
+    const escapedQ = safeQ.replace(/[\\%_]/g, (m) => `\\${m}`);
+    const term = `%${escapedQ}%`;
     const { from: bizFrom, to: bizTo, limit: bizLimit } = cursorToRange(opts.bizCursor);
     const { from: provFrom, to: provTo, limit: provLimit } = cursorToRange(opts.provCursor);
 
-    // With a location, search runs in the database (20260986): bounded by radius, ordered nearest first, and matching
-    // what a shop sells as well as its name (S1, S2). The plain filter below stays for the no-location case.
-    if (opts.lat != null && opts.lng != null) {
-      const args = { in_q: safeQ, in_lat: opts.lat, in_lng: opts.lng, in_radius_km: clampRadiusForViewer(opts.radius ?? 25) ?? 25 };
+    const hasCoords = opts.lat != null && opts.lng != null;
+    // With a location (or signed-in even before a saved pin is set), search runs in the database (20260986 +
+    // 20261214200000): bounded by radius when coords exist, punctuation-stripped, and matching what listings sell.
+    if (hasCoords || Boolean(await currentUserId())) {
+      const args = {
+        in_q: safeQ,
+        in_lat: hasCoords ? opts.lat! : undefined,
+        in_lng: hasCoords ? opts.lng! : undefined,
+        in_radius_km: resolveViewerRadius(opts.radius),
+      };
       const [bizRpc, provRpc] = await Promise.all([
         sb.rpc("search_businesses_nearby", { ...args, in_limit: bizLimit, in_offset: bizFrom }),
         sb.rpc("search_providers_nearby", { ...args, in_limit: provLimit, in_offset: provFrom }),
       ]);
       if (!bizRpc.error && !provRpc.error) {
-        // Same photo enrichment as the Explore feeds: without it a shop that has no cover photo is a blank tile here
-        // but a curated image in Explore.
+        const refLat = hasCoords ? opts.lat! : DEFAULT_LAT;
+        const refLng = hasCoords ? opts.lng! : DEFAULT_LNG;
         const bizRows = toCamel<Business[]>(bizRpc.data ?? []).map((b) => ({
-          ...withDistance(b, opts.lat!, opts.lng!),
+          ...withDistance(b, refLat, refLng),
           coverImage: getRelatableBusinessCover(b),
           gallery: getRelatableBusinessGallery(b),
         }));
         const provRows = toCamel<Provider[]>(provRpc.data ?? []).map((p) => ({
-          ...withDistance(p, opts.lat!, opts.lng!),
+          ...withDistance(p, refLat, refLng),
           avatar: getRelatableProviderAvatar(p),
         }));
         // A page shorter than the limit is the last one — the RPC doesn't count the whole set, and counting it would
@@ -327,7 +325,10 @@ export const discoveryService = {
         ]);
         return { businesses, providers };
       }
-      // Fall through to the filter search if the functions aren't deployed yet.
+      // Only a database without these functions gets the plain filter below; any other failure is a failed search,
+      // not a different, unbounded result list.
+      const rpcError = bizRpc.error ?? provRpc.error;
+      if (rpcError?.code !== "PGRST202" && rpcError?.code !== "42883") throwIfError(rpcError);
     }
 
     const [bizRes, provRes] = await Promise.all([
@@ -354,12 +355,12 @@ export const discoveryService = {
   },
 
   /** Save a search term so the user is notified when a new nearby listing matches it. */
-  async saveSearch(query: string, lat?: number, lng?: number, radiusKm = 5): Promise<void> {
+  async saveSearch(query: string, lat?: number, lng?: number, radiusKm = currentRadiusKm()): Promise<void> {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) throw new Error("Sign in to save a search and get told when something new matches it.");
     const { error } = await sb.from("saved_searches").upsert(
-      { user_id: uid, query: query.trim(), lat: lat ?? null, lng: lng ?? null, radius_km: radiusKm },
+      { user_id: uid, query: normalizeSearchText(query), lat: lat ?? null, lng: lng ?? null, radius_km: radiusKm },
       { onConflict: "user_id,query" }
     );
     throwIfError(error);

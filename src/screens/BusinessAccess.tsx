@@ -348,7 +348,7 @@ function ShopLoginSection({ businessId, allowResidents = false }: { businessId: 
         scopes,
       });
       haptics.success();
-      showToast(config ? "Shop login updated" : "Shop login created");
+      showToast(config ? "Business login updated" : "Business login created");
       setPassword("");
       refetch();
     } catch (e) {
@@ -379,7 +379,7 @@ function ShopLoginSection({ businessId, allowResidents = false }: { businessId: 
               ? "Loading…"
               : config
                 ? `${config.isEnabled ? "On" : "Off"} · ${config.requireApproval ? "you approve each sign-in" : "signs in straight away"} · ${config.sessionHours}h`
-                : "One id and password your staff use to open this shop"}
+                : "One id and password your staff use to open this business"}
           </div>
         </div>
         <ChevronRight size={17} color="var(--ink-400)" style={{ transform: open ? "rotate(90deg)" : "none", transition: "transform 0.15s ease", flexShrink: 0 }} />
@@ -389,7 +389,7 @@ function ShopLoginSection({ businessId, allowResidents = false }: { businessId: 
         <div className="card col gap-14" style={{ padding: 14 }}>
           <p className="tiny muted" style={{ lineHeight: 1.45, margin: 0 }}>
             Staff sign in to STRYT on their own phone, then use this id and password to
-            open this shop. Their access is scoped to what you allow below and ends
+            open this business. Their access is scoped to what you allow below and ends
             when the session does — you always see who is on the console.
           </p>
 

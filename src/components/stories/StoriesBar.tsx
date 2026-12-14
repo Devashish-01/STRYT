@@ -9,6 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { firstUnseenIndex, groupStories, orderGroups, ringTone, type StoryGroup } from "@/lib/stories";
 import type { Story } from "@/types";
 import { StoryViewer } from "./StoryViewer";
+import { useViewerRadius } from "@/hooks/useViewerRadius";
 
 const PURGE_FLAG = "stryt_story_purge_ran";
 
@@ -24,8 +25,7 @@ export function StoriesBar({ variant = "hub" }: { variant?: "hub" | "home" }) {
   // list; a viewer reading the live list would jump to a different person halfway through.
   const [open, setOpen] = useState<{ groups: StoryGroup[]; group: number; story: number } | null>(null);
 
-  const savedRadius = localStorage.getItem("settings_radius");
-  const radius = savedRadius ? parseFloat(savedRadius) : 5;
+  const { radiusKm: radius } = useViewerRadius();
   const { data: nearby, loading, refetch: refetchNearby } = useQueryWithRealtime(
     () => (user.lat && user.lng ? socialService.storiesNearby(user.lat, user.lng, radius) : socialService.stories()),
     "stories",

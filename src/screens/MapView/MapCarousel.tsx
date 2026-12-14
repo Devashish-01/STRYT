@@ -53,7 +53,7 @@ function kmBetween(lat1: number, lng1: number, lat2: number, lng2: number): numb
 const CARD_KEY_PREFIX: Record<NonNullable<Selected>["kind"], string> = { business: "b", provider: "p", request: "r", place: "pl" };
 
 export function MapCarousel({
-  centerLat, centerLng, loading,
+  centerLat, centerLng, loading, failed, onRetry,
   businesses, providers, requests, stories, places,
   selected, onSelect, onEaseTo, onStoryClick,
   isListView,
@@ -61,6 +61,9 @@ export function MapCarousel({
   centerLat: number;
   centerLng: number;
   loading: boolean;
+  /** A feed request failed: say so instead of claiming the area is empty. */
+  failed: boolean;
+  onRetry: () => void;
   businesses: Business[];
   providers: Provider[];
   requests: RequestPost[];
@@ -240,8 +243,11 @@ export function MapCarousel({
       <div className={`map-carousel${isListView ? " is-list-view" : ""}`}>
         <div className="map-carousel__card map-carousel__card--empty map-glass-panel">
           <span style={{ fontSize: 22 }}>🗺️</span>
-          <span className="tiny semi">{loading ? t("map_searching") : t("map_carousel_empty")}</span>
-          {!loading && <span className="tiny muted">{t("map_carousel_empty_hint")}</span>}
+          <span className="tiny semi">{loading ? t("map_searching") : failed ? t("map_load_failed") : t("map_carousel_empty")}</span>
+          {!loading && failed && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>{t("retry")}</button>
+          )}
+          {!loading && !failed && <span className="tiny muted">{t("map_carousel_empty_hint")}</span>}
         </div>
       </div>
     );

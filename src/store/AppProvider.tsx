@@ -34,6 +34,8 @@ import { emergencyService } from "@/services/engagement/emergencyService";
 import { bustBusinessGetCache } from "@/services/marketplace/businessService";
 import { bustProviderGetCache } from "@/services/marketplace/providerService";
 import { clearCatalogCategoryScope } from "@/services/marketplace/catalogService";
+import { adoptProfileRadiusKm, currentRadiusKm, hasUnsavedRadius, onRadiusChosen } from "@/lib/viewerRadius";
+import { saveRadiusToAccount } from "@/store/saveRadius";
 
 // Blank placeholder user shown before auth hydrates. No hardcoded identity —
 // the real profile is loaded from Supabase once signed in.
@@ -138,6 +140,17 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
   // changes at all. `id` stays "" so the existing
   // `user.id ? …fetch : Promise.resolve([])` guards keep short-circuiting the
   // personal data fetches a guest has no business making.
+  // Whatever screen the radius is chosen on, the account copy is written here once the choosing settles.
+  useEffect(() => {
+    if (!isAuthed) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = onRadiusChosen((km) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void saveRadiusToAccount(km), 600);
+    });
+    return () => { unsubscribe(); clearTimeout(timer); };
+  }, [isAuthed]);
+
   const viewUser = useMemo<CurrentUser>(() => {
     if (!isGuest || !guestLocation) return user;
     return {
@@ -245,9 +258,9 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
       setProfileLoadError(false);
       setUser(me);
       setSentryUser(me.id);
-      if (me.notificationRadiusKm) {
-        localStorage.setItem("settings_radius", String(me.notificationRadiusKm));
-      }
+      // The account carries the radius between devices; a choice it has not accepted yet is sent again instead.
+      if (hasUnsavedRadius()) void saveRadiusToAccount(currentRadiusKm());
+      else adoptProfileRadiusKm(me.notificationRadiusKm);
       // Seed the timezone from the device once. send-push needs it to evaluate
       // quiet hours; without it that setting can't mean anything. Best-effort
       // and fire-and-forget — a failure here must never block sign-in.
@@ -272,7 +285,14 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
         setLang(me.language as Lang);
       }
       setArea(me.area);
-      setRoles(me.roles);
+      // A listing's role is granted after its row is created, so an app killed in between would leave the owner
+      // without it. Ownership is the source of truth; write back whatever is missing.
+      const owedRoles: Role[] = [];
+      if (owned.businessIds.length > 0 && !me.roles.includes("business_owner")) owedRoles.push("business_owner");
+      if (owned.providerId && !me.roles.includes("provider")) owedRoles.push("provider");
+      const grantedRoles = [...me.roles, ...owedRoles];
+      setRoles(grantedRoles);
+      if (owedRoles.length > 0) void userService.update({ roles: grantedRoles }).catch(() => {});
       setOwnedBusinessIds(owned.businessIds);
       setDelegatedBusinessIds(owned.delegatedBusinessIds);
       setOwnedProviderId(owned.providerId);

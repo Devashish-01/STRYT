@@ -19,7 +19,8 @@ import { useSmartBack } from "@/hooks/useSmartBack";
 import { haptics } from "@/lib/haptics";
 import { categoryMatchIds, findCategoryNode } from "@/lib/categoryTree";
 import { nextWidenRadius } from "@/lib/widenRadius";
-import { clampRadiusForViewer } from "@/lib/guestMode";
+import { useViewerRadius } from "@/hooks/useViewerRadius";
+import { formatRadius } from "@/lib/viewerRadius";
 import {
   countActiveExploreFilters,
   filterBusinesses,
@@ -30,7 +31,6 @@ import {
 } from "@/lib/exploreFilter";
 import type { Business, Provider } from "@/types";
 
-const EXPLORE_MAX_RADIUS_KM = 50;
 
 function tabFromParam(v: string | null): Tab {
   return v === "business" || v === "provider" || v === "requests" ? v : "all";
@@ -167,23 +167,8 @@ export default function Explore() {
     }
   }, [tab, cat, sub, sort, openNow, deliveryOnly, verifiedOnly, searchParams, setSearchParams]);
 
-  const [radius, setRadius] = useState(() => {
-    const saved = localStorage.getItem("settings_radius");
-    const initial = saved ? parseFloat(saved) : (user.notificationRadiusKm || 5);
-    const bounded = Number.isFinite(initial) && initial > 0 ? Math.min(initial, EXPLORE_MAX_RADIUS_KM) : 5;
-    return clampRadiusForViewer(bounded) ?? bounded;
-  });
-
-  // Browse radius only — keep in localStorage so widening Explore does not
-  // silently mutate the user's notificationRadiusKm setting.
-  useEffect(() => {
-    if (!isGuest) {
-      localStorage.setItem("settings_radius", String(radius));
-    }
-  }, [radius, isGuest]);
-
-  const effectiveRadius = clampRadiusForViewer(radius) ?? radius;
-  const radiusLabel = effectiveRadius === 0.5 ? "500m" : `${effectiveRadius} km`;
+  const { radiusKm: effectiveRadius, setRadiusKm: setRadius } = useViewerRadius();
+  const radiusLabel = formatRadius(effectiveRadius, t("radius_world_label"));
 
   const [locQuery, setLocQuery] = useState("");
   // The address box is one tap away from the "Near …" line instead of always taking a row of the header.
@@ -352,8 +337,7 @@ export default function Explore() {
   const canLoadMoreProv = showProv && provHasMore;
   const loadingMore = loadingMoreBiz || loadingMoreProv;
   const activeFiltersCount = countActiveExploreFilters(cat, sub, quickFilters);
-  const rawWiden = !isGuest ? nextWidenRadius(effectiveRadius) : null;
-  const widenKm = rawWiden && rawWiden <= EXPLORE_MAX_RADIUS_KM ? rawWiden : null;
+  const widenKm = !isGuest ? nextWidenRadius(effectiveRadius) : null;
 
   function resetAllFilters() {
     haptics.selection();
@@ -460,9 +444,7 @@ export default function Explore() {
             </div>
           </div>
 
-          {/* Radius selector — shared across all four tabs. requestService.feed()
-              already reads the same settings_radius key this control writes, so
-              it governs the Requests tab's results too with no extra wiring. */}
+          {/* Radius selector — the app-wide radius (useViewerRadius), used by all four tabs. */}
           <div className="filter-section">
             <label className="filter-label">{t("explore_search_radius")}</label>
             <RadiusDropdown
@@ -471,7 +453,6 @@ export default function Explore() {
               accentColor="var(--brand-600)"
               label={t("explore_search_radius")}
               align="left"
-              maxKm={EXPLORE_MAX_RADIUS_KM}
               isGuest={isGuest}
               onSignIn={() => nav("/auth/phone")}
             />
@@ -577,7 +558,6 @@ export default function Explore() {
                     accentColor="var(--brand-600)"
                     label={t("explore_radius_label")}
                     align="left"
-                    maxKm={EXPLORE_MAX_RADIUS_KM}
                     isGuest={isGuest}
                     onSignIn={() => nav("/auth/phone")}
                   />

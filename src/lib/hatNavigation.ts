@@ -41,10 +41,16 @@ export function resetHatHistory(): void {
   beginHatHistory();
 }
 
-export function isStaleHatEntry(isPop: boolean): boolean {
+/**
+ * @param routerKey key of the location the router is rendering. A navigation reaches window.history before React
+ * renders it, so a render in between (a message shown by the same tap) would judge the new entry with the previous
+ * navigation type, and send the person home instead of where they tapped.
+ */
+export function isStaleHatEntry(isPop: boolean, routerKey?: string): boolean {
   const hat = currentHat();
   if (!isPop || !hat) return false;
   const state = entry();
+  if (routerKey !== undefined && (state.key ?? "default") !== routerKey) return false;
   if (isDirectDocumentEntry(state)) return false;
   return state.strytHatEpoch !== undefined
     ? state.strytHatEpoch !== hat.epoch

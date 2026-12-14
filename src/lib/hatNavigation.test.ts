@@ -19,6 +19,15 @@ function browserHistory(navigationType?: PerformanceNavigationTiming["type"]) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("hat history", () => {
+  it("does not judge a new entry while the router still renders the page before it", () => {
+    const history = browserHistory("navigate");
+    stampHatEntry("initial");
+    // A tap that shows a message and navigates: the push is in window.history, the message renders first.
+    history.state = { idx: 1, key: "sign-in" };
+    expect(isStaleHatEntry(true, "initial")).toBe(false);
+    expect(isStaleHatEntry(true, "sign-in")).toBe(true);
+  });
+
   it("rejects a previous hat on Back and an earlier visit to the same hat on Forward", () => {
     const history = browserHistory();
     stampHatEntry("initial");

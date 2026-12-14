@@ -63,9 +63,53 @@ export function isSamplePhone(input: string): boolean {
   return false;
 }
 
+export type ContactNumberProblem = "required" | "invalid" | "sample";
+
+/**
+ * Checks a number that customers will call or message about a listing: an Indian mobile, or a landline with its
+ * STD code (ten digits either way once the country code or trunk 0 is removed). Sign-in numbers stay mobile-only
+ * (isValidPhone). The server applies the same rule to listings — private.normalize_contact_number, migration
+ * 20261214100000 — so a change here needs a matching migration.
+ */
+export function contactNumberProblem(input: string): ContactNumberProblem | null {
+  if (!(input || "").trim()) return "required";
+  const e164 = normalizePhone(input);
+  if (!/^\+91[1-9]\d{9}$/.test(e164)) return "invalid";
+  return isSamplePhone(e164) ? "sample" : null;
+}
+
 /** "+919876543210" → "+91 98765 43210", for display only. Never store the formatted form. */
 export function formatPhone(input: string): string {
   const e164 = normalizePhone(input);
   const m = e164.match(/^\+91(\d{5})(\d{5})$/);
   return m ? `+91 ${m[1]} ${m[2]}` : e164;
+}
+
+function contactNumberMessage(problem: ContactNumberProblem): string {
+  if (problem === "required") return "Add a contact number.";
+  if (problem === "sample") return "Use your real number — that one is an example, not reachable.";
+  return "Enter a valid 10-digit mobile number or landline.";
+}
+
+/** Validates and normalizes a mandatory listing contact number (+91XXXXXXXXXX), or throws a user-readable Error. */
+export function requireContactNumber(input: unknown): string {
+  const value = typeof input === "string" ? input : "";
+  const problem = contactNumberProblem(value);
+  if (problem) throw new Error(contactNumberMessage(problem));
+  return normalizePhone(value);
+}
+
+/** Validates an optional listing WhatsApp number; empty input stores null. */
+export function storedContactNumber(input: unknown): string | null {
+  const value = typeof input === "string" ? input.trim() : "";
+  if (!value) return null;
+  return requireContactNumber(value);
+}
+
+/** Maps Postgres trg_validate_listing_contact errors (20261214100000) to actionable UI messages. */
+export function contactGuardMessage(error: { code?: string; message?: string } | null | undefined): string | null {
+  if (!error || error.code !== "P0001") return null;
+  if (/CONTACT_NUMBER_REQUIRED/i.test(error.message ?? "")) return contactNumberMessage("required");
+  if (/CONTACT_NUMBER_INVALID/i.test(error.message ?? "")) return contactNumberMessage("invalid");
+  return null;
 }

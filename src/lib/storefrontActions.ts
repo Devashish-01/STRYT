@@ -62,7 +62,10 @@ export function resolveStorefrontActions(
   const isCommerce = model === "RETAIL_COMMERCE" || model === "FOOD_DINING_TAKEAWAY" || model === "RETAIL_SHOWROOM";
 
   const canDeliver = canStartSellerWork(b, "delivery", b.deliveryEnabled === true || Boolean(b.fulfillmentCapabilities?.delivery));
-  const canPickup = canStartSellerWork(b, "catalog", b.fulfillmentCapabilities?.pickup !== false) && b.fulfillmentCapabilities?.pickup !== false;
+  // The database sets `pickup` for anything with a catalogue, and a PG's rooms or a salon's services are a catalogue too.
+  // Only a listing that sells goods or food has something to collect.
+  const canPickup = isCommerce && canStartSellerWork(b, "catalog", b.fulfillmentCapabilities?.pickup !== false)
+    && b.fulfillmentCapabilities?.pickup !== false;
   const canBookSlot = canStartSellerWork(b, "bookings", !isCommerce && (b.bookingsEnabled ?? pkg.bookingsDefault));
   const canJoinQueue = canStartSellerWork(b, "queue", b.fulfillmentCapabilities?.queue !== false);
 

@@ -106,3 +106,21 @@ describe("configured shop features", () => {
     });
   });
 });
+
+describe("pickup", () => {
+  const withCatalogue = (packageKey: string, operatingModel: string) => ({
+    id: "b1", packageKey, operatingModel, featuresConfigured: true, enabledFeatures: ["catalog", "bookings"],
+    fulfillmentCapabilities: { pickup: true },
+  }) as unknown as Business;
+
+  it.each([
+    ["stay", "SERVICE_APPOINTMENT"], ["learning", "BATCH_OR_SESSION"], ["salon", "SERVICE_APPOINTMENT"],
+  ])("is not offered by a %s listing even though the database marks it", (packageKey, model) => {
+    expect(resolveStorefrontActions(withCatalogue(packageKey, model), (key) => key).canPickup).toBe(false);
+  });
+
+  it("is offered by a listing that sells food or goods", () => {
+    expect(resolveStorefrontActions(withCatalogue("dining", "FOOD_DINING_TAKEAWAY"), (key) => key).canPickup).toBe(true);
+    expect(resolveStorefrontActions(withCatalogue("shop", "RETAIL_COMMERCE"), (key) => key).canPickup).toBe(true);
+  });
+});

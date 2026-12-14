@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useFlushOnHide } from "@/hooks/useFlushOnHide";
 
 /**
  * Autosave for a multi-step form, so leaving the app mid-way doesn't throw the
@@ -132,13 +133,15 @@ export function useFormDraft<T extends object>({
     };
   }, [key, snapshot, debounceMs, write]);
 
-  // Flush on unmount — the debounce window is exactly when a backgrounded tab
-  // gets killed, which is the case this hook exists for.
-  useEffect(() => () => {
+  // The debounce window is exactly when a backgrounded app gets killed, which is the case this hook exists
+  // for. Nothing unmounts then, so write when the page is hidden as well as on unmount.
+  const flush = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     const k = keyRef.current;
-    if (k) write(k, snapshotRef.current);
+    if (k && loadedKey.current === k) write(k, snapshotRef.current);
   }, [write]);
+  useEffect(() => flush, [flush]);
+  useFlushOnHide(flush);
 
   const acknowledge = useCallback(() => setRestored(false), []);
 

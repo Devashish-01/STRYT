@@ -1,5 +1,11 @@
 import { businessService, providerService } from "@/services";
+import { errorMessage } from "@/lib/errorMessage";
 import type { CommunityPost } from "@/types";
+
+/** The message for a failed recommendation; 20261214150000 limits how many one person can add to a post. */
+export function recommendFailureKey(error: unknown): "cpd_recommend_limit" | "cpd_recommend_failed" {
+  return errorMessage(error, "").includes("RECOMMENDATION_LIMIT") ? "cpd_recommend_limit" : "cpd_recommend_failed";
+}
 
 export interface ResolvedRecommendation {
   name: string;

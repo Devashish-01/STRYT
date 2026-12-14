@@ -3490,6 +3490,8 @@ button.set-row:active {
 
 .app-shell-container {
   width: 100%;
+  /* A flex child's minimum is its content, so a long tab row pushed the page sideways beside the sidebar. */
+  min-width: 0;
   min-height: 100vh;
   flex: 1;
   background: var(--bg);
@@ -5480,7 +5482,8 @@ button.set-row:active {
   }
 
   :root {
-    --map-panel-w: 380px;
+    /* Scales down on tablets so the map keeps most of the room left beside the sidebar. */
+    --map-panel-w: clamp(240px, 32vw, 380px);
     /* No bottom nav on desktop, and nothing docks at the bottom any more. */
     --map-over-nav: var(--safe-area-bottom);
     --map-fab-bottom: calc(var(--map-over-nav) + 20px);
@@ -8572,7 +8575,8 @@ button.set-row:active {
 
 /* ── Search: one field, one clear button ───────────────────────────────────────────────────────────────────────── */
 .search-field {
-  height: 46px; padding: 0 12px; border-radius: 14px; background: var(--ink-50); border: 1.5px solid var(--ink-200);
+  /* A flex child's minimum is its content, which pushed Cancel off narrow phones. */
+  min-width: 0; height: 46px; padding: 0 12px; border-radius: 14px; background: var(--ink-50); border: 1.5px solid var(--ink-200);
   transition: border-color .12s ease, box-shadow .12s ease;
 }
 .search-field:focus-within { border-color: var(--brand-500); background: var(--surface); box-shadow: 0 0 0 4px rgba(187, 71, 245, 0.14); }
@@ -10023,6 +10027,17 @@ button.set-row:active {
   flex-direction: column;
   gap: 18px;
   min-width: 0;
+}
+/* Beside the sidebar a tablet has no room for two columns, on profiles or on Home. */
+@media (min-width: 768px) and (max-width: 1023px) {
+  .pf-desktop-grid,
+  .home-dashboard-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pf-desktop-left,
+  .home-sidebar-col {
+    position: static;
+  }
 }
 .pf-desktop-showcase {
   padding: 0 0 12px;

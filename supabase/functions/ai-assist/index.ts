@@ -74,7 +74,8 @@ async function suggestPrice(categoryId?: string, _area?: string) {
     .filter((r) => r.request?.category_id === categoryId && typeof r.price === "number" && r.price > 0)
     .map((r) => r.price)
     .sort((a, b) => a - b);
-  if (prices.length === 0) {
+  // Quotes are private between a requester and a provider: with only a few, an "average" is someone's exact price.
+  if (prices.length < 5) {
     return { suggestion: null, avg: 0, low: 0, high: 0, count: 0, reason: "Not enough history yet." };
   }
   const sum = prices.reduce((a, b) => a + b, 0);
@@ -87,7 +88,7 @@ async function suggestPrice(categoryId?: string, _area?: string) {
     low,
     high,
     count: prices.length,
-    reason: `Based on ${prices.length} similar quotes nearby.`,
+    reason: `Based on ${prices.length} quotes in this category.`,
   };
 }
 

@@ -15,6 +15,7 @@ import { AdminVerificationQueue } from "./tabs/AdminVerificationQueue";
 import { AdminLocationChanges } from "./tabs/AdminLocationChanges";
 import { AdminReports } from "./tabs/AdminReports";
 import { AdminBugs } from "./tabs/AdminBugs";
+import { AdminSupport } from "./tabs/AdminSupport";
 import { AdminDisputes } from "./tabs/AdminDisputes";
 import { AdminAppeals } from "./tabs/AdminAppeals";
 import { AdminProfiles } from "./tabs/AdminProfiles";
@@ -30,6 +31,7 @@ const TABS: [Tab, string][] = [
   ["appeals", "Appeals"],
   ["reports", "Reports"],
   ["bugs", "Bugs"],
+  ["support", "Support"],
   ["profiles", "Profiles"],
   ["deliveries", "Deliveries"],
   ["account", "Account"],
@@ -170,6 +172,7 @@ export default function AdminPanel() {
         {tab === "appeals" && <AdminAppeals />}
         {tab === "reports" && <AdminReports />}
         {tab === "bugs" && <AdminBugs />}
+        {tab === "support" && <AdminSupport />}
         {tab === "profiles" && <AdminProfiles />}
         {tab === "deliveries" && <AdminDeliveries />}
         {tab === "account" && <AdminAccount />}

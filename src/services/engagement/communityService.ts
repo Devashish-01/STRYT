@@ -4,6 +4,8 @@ import { cursorToRange, throwIfError } from "@/lib/supabasePage";
 import { toCamel } from "@/lib/caseMap";
 import type { CommunityPost, Comment, BookmarkTarget } from "@/types";
 import { haversineKm } from "@/lib/geocode";
+import { clampRadiusForViewer } from "@/lib/guestMode";
+import { currentRadiusKm } from "@/lib/viewerRadius";
 import { aliasName } from "@/lib/publicName";
 import { MAX_POST_MEDIA } from "@/lib/communityTypes";
 import {
@@ -169,8 +171,8 @@ export const communityService = {
     const sb = getSupabase();
     const uid = await currentUserId();
 
-    const saved = localStorage.getItem("settings_radius");
-    const radiusLimit = opts.radiusKm ?? (saved ? parseFloat(saved) : 5);
+    const radius = opts.radiusKm ?? currentRadiusKm();
+    const radiusLimit = clampRadiusForViewer(radius) ?? radius;
     const { from, to, limit } = cursorToRange(opts.cursor, 20);
     const sort = normalizeFeedSort(opts.sort);
     const typeFilter = opts.type ?? undefined;

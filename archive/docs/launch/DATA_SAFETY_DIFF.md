@@ -1,5 +1,7 @@
 # Data safety: inventory vs the dossier vs the privacy policy
 
+> **13 Dec 2026 update** — Historical build findings below are superseded for release decisions by the [screen atlas](../product/PRODUCT_SCREEN_ATLAS.md) and [company tracker](./COMPANY_DOCS_MASTER_TRACKER.html). Check Google and phone OTP, delivery and location tracking, diagnostic SDKs and the deployed purge schedule against the actual build. Earlier submission notes record a deployment. Prove current operation with a staging purge before making public promises.
+
 **Built:** 2026-09-18 (P15 §15.A.2) · **Against:** [`DATA_INVENTORY.md`](DATA_INVENTORY.md),
 [`play-console/PLAY_CONSOLE_MASTER_DOSSIER.md`](play-console/PLAY_CONSOLE_MASTER_DOSSIER.md) §4,
 [`../../legal/privacy-policy.md`](../../../legal/privacy-policy.md)
@@ -20,7 +22,7 @@ Three documents describe what STRYT collects. They do not agree. This lists ever
 >    had them right. They *are* things the privacy policy must disclose, which is what §3 of this document is
 >    about, and that part stands.
 >
-> What does stand: finding 17 (deletion never completes), and the privacy-policy corrections in §3. Checking
+> Recheck finding 17 against current purge evidence. Checking
 > `DATA_SAFETY.md` itself turned up one genuine under-declaration this document missed — **in-app search
 > history** was answered "No", but saved searches store the query and coordinates. Now corrected there.
 
@@ -34,8 +36,8 @@ app definitely collects, two of which (government ID, payment references) are on
 
 | # | Dossier says | Reality | Verdict |
 |---|---|---|---|
-| 1 | Phone — Collected **Yes**, Optional | Correct. Google is the only sign-in offered (`PhoneEntry.tsx`), so phone is not required. | ✅ dossier right |
-| 2 | Email — Collected **Yes**, **Required** | Correct, and for the reason the dossier does not give: Google supplies it at sign-in. | ✅ dossier right |
+| 1 | Phone | Check OTP and other collection paths in the release. | Recheck optionality |
+| 2 | Email | Check Google and alternative paths. | Recheck optionality |
 | 3 | Name — Required | Arguable. `users.alias` is auto-generated (`src/lib/aliasSuggest.ts`) and the real name is optional. | ⚠️ over-declares |
 | 4 | Precise location — Shared **Yes** *(User-to-user only)* | **Wrong.** Coordinates also go to **Mapbox** (`mapboxReverse`, forward search) and Nominatim as fallback, and the viewport goes to tile hosts. | ~~❌ dossier wrong~~ **✅ correct — Mapbox is a service provider (see correction)** |
 | 5 | Approximate location — Shared **No** | ~~**Wrong**, same reason.~~ Correct, same reason as row 4. | **✅ correct (see correction)** |
@@ -65,24 +67,18 @@ The policy holds up well. Four things to fix:
 
 | # | Policy says | Reality | Fix |
 |---|---|---|---|
-| 14 | §3.1 "Authentication identifiers from **Google Sign-In (via Firebase Authentication)**" | Correct — and it is now the *only* offered method, which the policy does not say. | Say Google is the only sign-in method today. |
+| 14 | Authentication | Google and phone paths exist. | Verify both with current providers. |
 | 15 | §3.2 Mapbox primary, Nominatim fallback | **Correct** — verified in `src/lib/geocode.ts`. | None. Carry this wording into the dossier. |
 | 16 | §5.2 "your raw coordinates are not exposed to them" | True of *other users*. Not true of Mapbox, which receives the raw pair to reverse-geocode. | Scope the sentence to other users, and state the processor separately. |
-| 17 | §10 Retention | Describes deletion. **`purge-deleted-accounts` is not deployed**, so the 30-day purge does not run. | Deploy it (owner step 2), or the policy describes something that does not happen. |
+| 17 | Retention | Deployment subsequently recorded. | Prove purge behaviour on staging. |
 
-## 4. The one that is not a wording problem
+## 4. Deletion evidence
 
-Findings 4, 5, 8, 9, 10, 11, 12, 13 are all "write it down correctly". **Finding 17 is different**: the
-privacy policy and the store listing both promise that an account is deleted after 30 days, and the function
-that completes it has never been deployed. A user who requests deletion today enters the grace period and
-stays there.
-
-That is the single highest-priority item in this document, and it is an owner step
-(`docs/plan/NIGHT_RUN.md`, owner step 2).
+The historical deployment gap was subsequently addressed according to the [submission checklist](./PLAY_SUBMISSION_CHECKLIST.md). Verify current execution and promised exceptions.
 
 ## 5. Recommended order
 
-1. Deploy `purge-deleted-accounts`, then prove one purge on staging (finding 17).
+1. Verify current deployment and prove a staging purge (finding 17).
 2. ~~Rewrite the dossier §4 table~~ — superseded: dossier §4 now points at `play-console/DATA_SAFETY.md`, which was revised (see the correction at the top).
 3. Patch the privacy policy for findings 14 and 16 (task A3).
 4. ~~Re-check `verification-docs` bucket RLS~~ — done 18 Sept; locked down.

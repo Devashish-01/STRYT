@@ -201,9 +201,8 @@ handy for local dev without a backend. Real ids hit Supabase.
 
 32 files split into `core/` (account/platform), `marketplace/` (discovery + listings + commerce), and
 `engagement/` (social + ongoing usage) — see the barrel `src/services/index.ts`, which re-exports every
-service so existing `@/services` imports keep resolving unchanged. Two services
-(`appealService`, `leaderboardService`) aren't re-exported by the barrel and are imported by their full
-subfolder path instead (`@/services/core/appealService`, `@/services/marketplace/leaderboardService`).
+service so existing `@/services` imports keep resolving unchanged. `appealService` isn't re-exported by
+the barrel and is imported by its full subfolder path instead (`@/services/core/appealService`).
 
 **`core/`**
 
@@ -233,7 +232,6 @@ subfolder path instead (`@/services/core/appealService`, `@/services/marketplace
 | `bulkService` | Bulk/group-buy deals | `deals`, `dealsForBusiness`, `getDeal`, `createDeal`/`updateDeal`/`deleteDeal`, `quote` | bulk deal tables |
 | `businessAccessService` | Delegated business login (team members, scoped access) | `getConfig`, `setLogin`, `login`, `grantTeamMember`, `updateTeamMemberScopes` | `businesses`, access/session tables |
 | `pgService` | PG resident roster, consent-first stay invites, monthly rent ledger & tickets | `listResidents`, `listRentDues`, `listTickets`, `upsertResident`, `generateMonthlyRent`, `decideRentPayment`, `myStays`, `myPendingInvites`, `claimRentPayment`, `createTicket` | `pg_residents`, `pg_rent_dues`, `pg_tickets` |
-| `leaderboardService` | Points leaderboard (not in the barrel — import directly) | `addPoints(userId, points)` | points/leaderboard tables |
 
 **`engagement/`**
 
@@ -381,7 +379,11 @@ holds the files.
   `formatDate`), `notificationTone.ts`, `categoryTree.ts`, `deliveryStatus.ts`, `businessAccess.ts`
   (`useBusinessAccess`), `pinGateState.ts` (`resolveConsolePinGate` cold-reload PIN gate check), `openExternal.ts` (every external link; `tel:` is the one exception),
   `clipboard.ts`, `returnTo.ts`, `pushNotifications.ts`, `leafletIcon.ts`, `mock.ts`.
-- **`src/hooks/`** — `useApi.ts` (`useQuery`/`useMutation`/`useQueryWithRealtime`), `useGeolocation.ts`.
+  `phone.ts` (normalise, format and check numbers; `contactNumberProblem` is the rule for listing numbers) and
+  `listingSubmission.ts` (contact number for a new listing, submission id, likely-duplicate check used by both onboarding flows).
+  `viewerRadius.ts` (the app-wide discovery radius and its saved/unsaved state; read it through `hooks/useViewerRadius.ts`,
+  written to the account by `store/saveRadius.ts`) and `searchText.ts` (one spelling of a typed search).
+- **`src/hooks/`** — `useApi.ts` (`useQuery`/`useMutation`/`useQueryWithRealtime`), `useGeolocation.ts`, `useViewerRadius.ts`, `useDraft.ts` / `useFormDraft.ts` (debounced autosave for the composer and onboarding) with `useFlushOnHide.ts` (saves when the page is hidden or reloaded).
 - **`src/utils/`** — `availability.ts` (hours/slots), `constants.ts`.
 - **`src/features/`** — `ambient/` (time-of-day theme, `useAmbientTheme`), `neighborhood-today/`.
 

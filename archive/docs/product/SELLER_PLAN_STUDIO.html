@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STRYT · Seller plan studio</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#211e32;--sub:#666477;--line:#e6e4ef;--v:#6935cf;--light:#f1ebff;--green:#127658;--bar:70px}
+body{margin:0;color:var(--ink);background:#f8f8fc;font:14px/1.5 "Segoe UI",Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button,select,summary,input[type=checkbox]{cursor:pointer}
+button{border:0;background:none;padding:0;line-height:1.35}
+button:hover,summary:hover{color:var(--v)}
+:focus-visible{outline:3px solid #956fe9;outline-offset:2px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(26px,2.35vw,38px);line-height:1.15;letter-spacing:-.038em}
+h2{font-size:20px;line-height:1.3;letter-spacing:-.025em}
+h3{font-size:15px}
+small,.hint{color:var(--sub);font-size:13px;font-weight:400}
+.hint{display:block;line-height:1.45;margin-top:4px}
+svg.i{width:18px;height:18px;flex:none;vertical-align:middle}
+.row,.btn,.logo,.tab,.tag,.tool{display:flex;align-items:center;gap:8px}
+.wrap{flex-wrap:wrap}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.btn{background:white;border:1px solid #dcd9e7;justify-content:center;border-radius:9px;min-height:37px;padding:8px 13px;font-weight:600;font-size:13px;white-space:nowrap}
+.btn:hover{background:var(--light);border-color:#c3aafa}
+.btn.primary{color:white;background:var(--v);border-color:var(--v)}
+.btn.primary:hover{background:#5123b2}
+.danger{color:#a72844}
+header{height:var(--bar);position:sticky;top:0;z-index:5;background:white;border-bottom:1px solid var(--line)}
+.top{margin:auto;max-width:1640px;height:100%;padding:0 2.4%;gap:30px}
+.logo{font-size:22px;letter-spacing:-1px;font-weight:800}
+.logo svg{width:34px;height:34px}
+nav{align-self:stretch;gap:25px!important}
+.tab{font-size:14px;font-weight:600;color:var(--sub);height:100%;border-bottom:3px solid transparent;padding:3px 3px 0}
+.tab.on{color:var(--v);border-color:currentColor}
+#saved{margin-left:auto;color:var(--green);font-size:12px;display:flex;align-items:center;gap:6px}
+#saved:before,.dot{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+#saved.warn{color:#97520b}
+.shell{display:grid;max-width:1640px;margin:auto;grid-template-columns:clamp(265px,22vw,320px) minmax(0,1fr)}
+aside{background:white;border-right:1px solid var(--line);height:calc(100vh - var(--bar));position:sticky;top:var(--bar);display:flex;flex-direction:column}
+.sidehead{padding:25px 19px 10px}
+.switch{padding:4px;background:#f1f0f6;border-radius:10px;display:flex;margin:15px 0 12px}
+.switch button{flex:1;padding:8px 0;justify-content:center;display:flex;gap:5px;align-items:center;font-size:13px;color:var(--sub);font-weight:600}
+.switch .on{color:var(--v);background:white;border-radius:7px;box-shadow:0 1px 4px #24133d20}
+.search,.field,select{border:1px solid #dfdce8;background:white;border-radius:9px;padding:9px 11px}
+.search input{width:100%;min-width:0;background:transparent;border:0;outline:none}
+.search:focus-within{box-shadow:0 0 0 2px #af92f0}
+#types{overflow:auto;flex:1;padding:2px 14px 20px;scrollbar-width:thin}
+.group,.leaf{display:flex;align-items:center;text-align:left;width:100%;gap:9px;border-radius:8px;padding:11px 9px;font-weight:600;font-size:13.5px}
+.group svg{color:#777288}
+.turn{transform:rotate(-90deg)}
+.leaf{color:#575568;font-weight:400;padding:8px 12px}
+.leaves{margin:2px 0 8px 17px;padding-left:10px;border-left:1px solid var(--line)}
+.leaf.on{font-weight:600;background:var(--light);color:var(--v)}
+.dot{color:var(--v)}
+.sidefoot,.foot{border-top:1px solid var(--line);padding:15px 21px;font-size:12px;color:var(--sub)}
+#mobile{display:none}
+main{padding:26px clamp(20px,2.6vw,46px) 50px;min-width:0}
+main.full{grid-column:1/-1;max-width:1430px;width:100%;margin:auto}
+.panel,.hero{border:1px solid var(--line);border-radius:16px;background:white;box-shadow:0 2px 4px #271b4503;margin-bottom:20px}
+.hero{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(106deg,#f4f0ff,#f0ecff 62%,#e4ddfc);border-color:#e5dcfb;padding:24px 26px;color:#271c45}
+.art{position:absolute;right:1%;bottom:0;width:31%;max-height:96%;z-index:-1}
+.intro{width:71%}
+.kicker{color:var(--v);text-transform:uppercase;font-size:11px;font-weight:700;letter-spacing:1.25px}
+.hero h1{margin:7px 0}
+.hero p{color:#514a69;max-width:710px}
+.options{margin-top:15px;font-size:13px}
+.options select{font-weight:600;color:#5125b5;border-color:#d5c6f4;padding:6px 8px}
+.link{color:var(--v);font-weight:600;font-size:13px}
+.pad,.panelhead{padding:20px 23px;gap:14px}
+.tag{font-size:11px;letter-spacing:.15px;font-weight:600;border-radius:6px;padding:3px 7px;display:inline-flex;color:var(--v);background:var(--light)}
+.gold{color:#945012;background:#fff2dc}
+.green{color:var(--green);background:#e5f7f1}
+.scroll{overflow:auto;scrollbar-width:thin}
+#matrix{max-height:calc(100dvh - var(--bar) - 50px)}
+.matrix thead th{position:sticky;top:0;z-index:2;box-shadow:0 1px var(--line)}
+.matrix thead th:first-child{z-index:3}
+.picks{margin-top:10px;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.picks label.check{display:flex;align-items:center;gap:7px;font-size:12px;padding:7px;border:1px solid var(--line);border-radius:8px}
+.picks input{width:18px;height:18px;flex:none;border-radius:5px}
+.picks label:has(:checked){background:#f8f5ff;border-color:#d7c6f6}
+#plan .actions{position:sticky;bottom:-23px;background:white;padding:12px 0 18px;margin:10px 0 -18px;border-top:1px solid var(--line)}
+#toast{pointer-events:none}
+@media(max-width:460px){.picks{grid-template-columns:1fr}#plan .actions{gap:5px}#plan .btn{padding-inline:6px}}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13.5px}
+th,td{text-align:center;padding:13px 12px;border-top:1px solid var(--line);vertical-align:middle}
+th{background:#faf9fd;font-weight:600}
+th:first-child,td:first-child{text-align:left;padding-left:23px}
+.matrix th,.matrix td{width:135px;min-width:112px}
+.matrix th:first-child,.matrix td:first-child{width:auto;min-width:260px;position:sticky;left:0;background:white;z-index:1}
+.matrix th:first-child{background:#faf9fd}
+.matrix th:nth-child(2),.matrix td:nth-child(2){background:#f6faf9;border-inline:1px solid #ebf2f1;min-width:90px;width:112px}
+.matrix th:nth-child(2){color:var(--green)}
+th .hint{font-size:12px}
+tbody tr:hover td,.leaf:hover,.group:hover{background-color:#fbfaff}
+.tool{gap:12px;text-align:left;width:100%;font-weight:600}
+.tile{width:34px;height:34px;background:#f2edff;color:#6835ce;border-radius:10px;display:inline-grid;place-items:center;flex-shrink:0}
+.c1{color:#0d776b;background:#def7f0}.c2{color:#ac5915;background:#fff1dc}.c3{color:#4263c2;background:#e9efff}.c4{color:#b43971;background:#fceaf3}
+.tool .hint{margin-top:3px;font-size:12.5px}
+.tool>svg{color:#938eaa;width:15px}
+details[open] .tool>svg{transform:rotate(180deg)}
+.tool::-webkit-details-marker{display:none}
+.star{color:#b2600f;margin-left:5px}
+.check{display:inline-flex;padding:8px;cursor:pointer}
+.check input{appearance:none;width:23px;height:23px;border-radius:7px;border:1.5px solid #c9c6d7;margin:0;background:white;display:grid;place-content:center}
+.check input:hover{border-color:var(--v);box-shadow:0 0 0 4px var(--light)}
+.check input:checked{background:var(--v);border-color:var(--v)}
+.check input:checked:after{content:"";width:10px;height:5px;border:solid white;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+.yes{color:var(--green);font-size:12px;font-weight:600}
+.dash{color:#9792a6}
+.edit{font-weight:650;color:var(--v);overflow-wrap:anywhere;max-width:155px}
+.edit .i{width:14px;height:14px;margin-left:4px}
+.pad summary{font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:14px;margin-top:16px}
+.item{border:1px solid var(--line);border-radius:12px;background:white;padding:18px;break-inside:avoid}
+.item p,.copy{font-size:13px;line-height:1.6;color:#555168;margin:9px 0}
+.item h3,.item p,.item small,.note,.over td{overflow-wrap:anywhere;white-space:pre-line}
+.note{font-size:12px;margin:7px 0 0 46px;color:#5c526d}
+.over td,.over th{text-align:left;min-width:130px}
+.over td:last-child{min-width:230px}
+.over .tag{margin:3px}
+.pagehead{margin:6px 0 24px}.pagehead p{margin-top:9px;color:var(--sub)}
+dialog{width:min(530px,94vw);border:0;color:var(--ink);border-radius:17px;padding:23px;box-shadow:0 22px 80px #12072840;max-height:90dvh}
+dialog::backdrop{background:#1d163161;backdrop-filter:blur(3px)}
+dialog label:not(.check){font-size:13px;display:block;font-weight:600;margin:14px 0 4px}
+.field{width:100%;resize:vertical}
+.actions{margin-top:20px;justify-content:flex-end}
+.choice{display:flex;gap:13px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:11px;width:100%;align-items:center}
+.choice:hover{border-color:#b9a0ee}
+#targets{max-height:35vh;overflow:auto;margin-top:12px}
+#targets label{margin:0;padding:6px;font-weight:400}
+input{accent-color:var(--v)}
+#toast{z-index:10;position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:var(--ink);color:white;padding:12px 20px;border-radius:10px;max-width:92vw}
+#toast:empty,[hidden],#printout{display:none!important}
+@media(max-width:1120px){
+.top{gap:18px}nav{gap:13px!important}.panelhead{padding:18px}.matrix th,.matrix td{min-width:82px;width:93px;padding:10px 7px}.matrix th:first-child,.matrix td:first-child{min-width:220px;padding-left:14px}.tool{gap:8px}.hero{padding:20px}.art{width:29%}.intro{width:75%}
+}
+@media(max-width:940px){
+.shell{display:block}aside{display:none}#mobile{display:flex;margin-bottom:12px;flex-wrap:wrap}#mobile select{flex:1;min-width:145px;max-width:100%;width:100%}
+#saved{font-size:11px}.top{gap:12px}.tab{font-size:13px}
+}
+@media(max-width:730px){
+:root{--bar:103px}
+.top{flex-wrap:wrap;padding:9px 15px 0;gap:4px 10px}.logo{font-size:19px}.logo svg{width:29px;height:29px}
+nav{width:100%;order:3;justify-content:space-between;gap:2px!important}.tab{font-size:12.5px;gap:5px;padding:2px 0 0}.tab svg.i{width:15px}
+main{padding:14px 11px 36px}.hero,.panel{border-radius:13px;margin-bottom:13px}.hero{padding:18px}.intro{width:100%}.art{display:none}.hero p{font-size:13px}.options{gap:6px}.options strong{font-size:12px}
+.panelhead,.pad{padding:15px}.btn{font-size:12px;padding:8px 10px}.panelhead .row{gap:6px}
+.matrix th:first-child,.matrix td:first-child{min-width:133px;padding:10px;box-shadow:1px 0 var(--line)}
+.matrix th,.matrix td,.matrix th:nth-child(2),.matrix td:nth-child(2){width:68px;min-width:65px;font-size:12px;padding:10px 3px}.matrix .tile,.tool .hint{display:none}.tool{gap:1px;font-size:12px}.note{margin:6px 0 0}.matrix .hint{font-size:11px}.foot{padding:12px}.edit{max-width:80px}.check{padding:6px}.edit .i{margin-left:1px;width:12px}
+}
+@media(max-width:430px){.tab svg.i{display:none}.btn svg.i{width:15px}.top{gap:4px 8px}}
+@media print{
+@page{margin:13mm}
+body{background:white;font-size:11pt}body>*:not(#printout){display:none!important}#printout{display:block!important}
+#printout h2{margin:20px 0 8px}#printout h3{margin-top:12px}#printout article{break-inside:avoid;border-bottom:1px solid #bbb;padding:12px 0;overflow-wrap:anywhere}#printout p{white-space:pre-line}#printout h2,#printout h3{break-after:avoid}
+}
+</style>
+</head>
+<body>
+<header><div class="row top">
+<div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="strytBg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a575fb"/>
+      <stop offset="1" stop-color="#6b21cc"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#strytBg)"/>
+  <!-- location pin -->
+  <path d="M32 13 C23 13 16 20 16 28.8 C16 39.5 32 52 32 52 C32 52 48 39.5 48 28.8 C48 20 41 13 32 13 Z" fill="#ffffff"/>
+  <!-- winding street -->
+  <path d="M32 39 C25 34 39 24 32 19" stroke="#7c2fe8" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- street centre line / lamp lights -->
+  <path d="M32 39 C25 34 39 24 32 19" stroke="#ff8400" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-dasharray="0.5 3.6"/>
+</svg>STRYT</div>
+<nav class="row" aria-label="Studio views"></nav>
+<span id="saved"></span>
+<button id="export" class="btn primary"></button>
+</div></header>
+<div class="shell">
+<aside>
+<div class="sidehead">
+<div class="row between"><h2>Seller types</h2><span class="tag" id="total"></span></div>
+<div class="switch" id="role"></div>
+<label class="search row"><span id="searchIcon"></span><input type="search" id="search" aria-label="Search seller types" placeholder="Find a seller type…"></label>
+</div>
+<div id="types"></div>
+<div class="sidefoot" id="sidefoot"></div>
+</aside>
+<main></main>
+</div>
+<dialog id="modal" aria-labelledby="title"></dialog>
+<div id="toast" role="status"></div>
+<input hidden id="import" type="file" accept=".json,application/json">
+<div id="printout"></div>
+<noscript>Open this file in a browser with JavaScript enabled to edit and compare plans.</noscript>
+<script id="snapshot" type="application/json">null</script>
+<script>
+"use strict";
+const categories = [
+["beauty","Beauty & Personal Care","bp","","salon"],
+["edu","Education & Tutoring","bp","","learning"],
+["events","Events & Personal","p","","events"],
+["fit","Fitness & Wellness","bp","","fitness"],
+["food","Food & Beverage","b","","dining"],
+["home","Home & Repair","p","","homeservice"],
+["other","Other","bp","","generic"],
+["pets","Pets","bp","","generic"],
+["stay","PG & Hostels","b","","stay"],
+["pro","Professional Services","p","","professional"],
+["retail","Retail Shops","b","","shop"],
+["beauty-barber","Barber Shop","b","beauty","salon"],
+["beauty-makeup","Makeup Artist","p","beauty","salon"],
+["beauty-nail","Nail Studio","b","beauty","salon"],
+["beauty-spa","Spa & Massage","b","beauty","salon"],
+["beauty-salon","Unisex Salon","b","beauty","salon"],
+["edu-tuition","Coaching / Tuition","bp","edu","learning"],
+["edu-dance","Dance","bp","edu","learning"],
+["edu-music","Music","bp","edu","learning"],
+["edu-tutor","Private Tutor","p","edu","learning"],
+["events-cater","Caterer","p","events","events"],
+["events-decor","Decorator","p","events","events"],
+["events-plan","Event Planner","p","events","events"],
+["events-cook","Home Cook / Chef","p","events","events"],
+["events-mehndi","Mehndi Artist","p","events","events"],
+["fit-gym","Gym","b","fit","fitness"],
+["fit-trainer","Personal Trainer","p","fit","fitness"],
+["fit-yoga","Yoga Studio","bp","fit","fitness"],
+["food-cafe","Café & Bakery","b","food","dining"],
+["food-ice","Ice Cream","b","food","takeaway"],
+["food-juice","Juice Bar","b","food","takeaway"],
+["food-rest","Restaurant","b","food","dining"],
+["food-sweet","Sweet Shop","b","food","takeaway"],
+["food-tiffin","Tiffin / Home Kitchen","b","food","takeaway"],
+["home-ac","AC Repair","p","home","homeservice"],
+["home-carp","Carpenter","p","home","homeservice"],
+["home-clean","Cleaning Service","p","home","homeservice"],
+["home-elec","Electrician","p","home","homeservice"],
+["home-pest","Pest Control","p","home","homeservice"],
+["home-plumb","Plumber","p","home","homeservice"],
+["pets-groom","Pet Grooming","bp","pets","salon"],
+["pets-shop","Pet Shop","b","pets","shop"],
+["pro-ca","CA / Tax","p","pro","professional"],
+["pro-design","Designer / Developer","p","pro","professional"],
+["pro-law","Lawyer","p","pro","professional"],
+["pro-photo","Photographer","p","pro","events"],
+["retail-books","Books & Stationery","b","retail","shop"],
+["retail-cloth","Clothing","b","retail","shop"],
+["retail-foot","Footwear","b","retail","shop"],
+["retail-kirana","Kirana / Grocery","b","retail","shop"],
+["retail-mobile","Mobile & Electronics","b","retail","shop"],
+["stay-boys","Boys PG","b","stay","stay"],
+["stay-coliving","Co-living & Shared","b","stay","stay"],
+["stay-girls","Girls PG","b","stay","stay"],
+["stay-hostel","Student Hostel","b","stay","stay"]
+];
+const roles={b:"Business",p:"Provider"};
+// Each page has its own vocabulary and setup choices. All recommendations below are editorial.
+const pages={
+ dining:["Dining","Menu","Table reservations, party sizes and food orders.","Tables per slot","queue payments delivery team"],
+ takeaway:["Takeaway","Menu","Pickup and delivery orders. Bookings start off.","","inventory delivery payments bulk_deals"],
+ shop:["Shop","Products","Product cart and pickup orders. Bookings start off.","","inventory payments delivery bulk_deals"],
+ salon:["Salon","Services","Book appointments and organise walk-ins.","Chairs per slot","catalog payments portfolio queue"],
+ homeservice:["Home Service","Services","Schedule jobs at the customer’s address.","Jobs per slot","catalog leads payments portfolio"],
+ learning:["Learning","Courses","Book a seat for tuition or group classes.","Students per batch","catalog payments qna posts"],
+ fitness:["Fitness","Programs","Schedule classes and individual sessions.","Members per session","catalog payments portfolio posts"],
+ professional:["Professional","Consultations","Request meetings and discuss project quotes.","Clients per slot","catalog leads payments portfolio"],
+ events:["Events","Packages","Check dates and discuss event packages.","Events per slot","catalog leads portfolio payments"],
+ stay:["PG & Stay","Rooms & Sharing","Schedule property visits and organise room tiers.","Visits per slot","team leads"],
+ generic:["Generic","Catalogue","Use a plain page for a trade without a dedicated layout.","Bookings per slot","catalog payments leads"]
+};
+const features={
+ catalog:["Products and services","List items, prices and availability","grid","Add photos, descriptions, prices and sale prices. Manage visibility and edit or remove items. Retail and food businesses can take cart orders for pickup. Service pages show bookable items. Providers publish service options and starting prices."],
+ bookings:["Bookings and appointments","Calendar, time slots and walk-ins","calendar","Open time slots, set capacity where offered, block time, add walk-ins and manage requests. Accept, decline, reschedule, cancel or mark jobs complete or missed. Review today, upcoming work and history. Business orders can still appear through catalog or delivery when bookings are off."],
+ payments:["Digital payments","Direct UPI, cash records and dues","wallet","Set up UPI and QR payment details, timing and deposits where offered. Check payment claims, record cash, follow up on unpaid balances and review customer ledgers. Provider Money also shows earnings and analytics. The seller verifies payments directly. STRYT plan billing is separate."],
+ leads:["Customer requests and quotes","Reachouts, matching requests and proposals","chat","Review customer actions in the lead inbox and mark them handled. Find nearby requests, quote a price, negotiate and withdraw proposals. Providers can reuse quote templates. Accepted quotes can lead to agreements with milestones, work updates, tracking and disputes."],
+ portfolio:["Work portfolio","Captioned examples of previous work","photo","Add or remove photos and captions to show completed jobs. A business cover and shop or property gallery are separate from this switch."],
+ posts:["Posts and stories","Local updates under the seller identity","send","Publish community posts and stories, share offers and respond to neighbours. Business owners can adjust their broadcast radius. Reach depends on discovery and visibility settings."],
+ inventory:["Stock tracking","Finite quantities and low-stock alerts","box","Track counted items and spot low or sold-out stock. Requires the catalog. Businesses can adjust quantities directly. PG bed occupancy uses the residents tool and does not require retail stock tracking."],
+ queue:["Live walk-in queue","Remote tokens, wait estimates and call next","users","Open or pause the line, set average service time, add walk-ins, call the next token and record served customers or no-shows. Review history and follow up on payments. Customers can join remotely and receive turn updates."],
+ delivery:["Home delivery","Terms, rider dispatch and live tracking","truck","Set delivery terms and fees, assign deliveries individually or in batches and monitor progress. Riders manage their own runs. Customers can track orders. Requires catalog and a build with delivery enabled. Delivery is enabled by default in the web configuration."],
+ bulk_deals:["Group and bulk deals","Campaigns, pledges and pass checks","tag","Create group offers with targets, manage pledges and deposit claims, extend or close campaigns, fulfil orders, track refunds and validate passes by QR or code."],
+ qna:["Public questions and answers","Respond to questions on the listing","chat","Customers can post questions and read public replies. Businesses can answer from the console or dashboard and report inappropriate questions."],
+ team:["Staff and shop access","Scoped permissions and session controls","users","Set up shop login, owner approval and session expiry. Grant and revoke access for appointments, queue, catalog, leads, delivery, money or residents. Access sessions and owner restrictions still apply."],
+ residents:["PG residents & monthly rent","Beds, resident records and rent ledger","home","Designed for PG and hostel businesses. Set occupancy, amenities, meals, deposit, notice period and rules. Manage join codes, beds, move-ins, notices and move-outs. Generate rent, check claims, add extra charges, record cash or waivers and track maintenance issues. Add catalog for room tiers and payments for digital collection."]
+};
+const core=[
+ ["bp","Listing and discovery","Choose a category or propose one. Set a location and reach, manage profile visibility and preview the page. Customers can discover eligible listings in search, maps, categories and nearby feeds, save them, follow and share."],
+ ["b","Shop profile and opening hours","Edit business details, contacts, cover and gallery. Set weekly hours, override open status and manage multiple shops from one account. Business onboarding allows up to five owned businesses."],
+ ["p","Skill profile and availability","Set a profile photo, bio, skills, service area and weekly hours. Signal availability for the next 1–8 hours. Show a starting price with the catalog and receive customer vouches."],
+ ["bp","Home and daily dashboard","Use the setup checklist, status controls, shortcuts, today’s work and pending actions. Cards depend on enabled tools, permissions and activity."],
+ ["bp","Chats and alerts","Respond to customers with the seller identity, exchange photos and receive activity notifications. Contact and privacy settings control how people reach you."],
+ ["bp","Reviews and verification","Manage reviews, respond to feedback, report abuse and submit verification details for review. A verified badge depends on approval."],
+ ["bp","Account and console controls","Switch between personal and seller views. Manage listing settings, page type and feature selection. Use account security, privacy, help and reporting tools."]
+];
+const advice={
+ food:"Combine a photo menu with order management. Offer table slots for dine-in and delivery for customers ordering from home.",
+ "food-rest":"Start with a menu and table reservations. Add a walk-in queue for busy hours and delivery if the restaurant has riders.",
+ "food-cafe":"Show the daily menu, reserve tables and track limited bakery stock. Offer pickup for pre-orders.",
+ "food-tiffin":"List meal options and daily quantities. Pair delivery with group orders for offices and hostels.",
+ "food-ice":"Keep flavours and quantities current. Offer pickup and enable delivery within a practical radius.",
+ "food-juice":"Show sizes and prices on a menu. Use the queue for counter orders and group deals for office orders.",
+ "food-sweet":"Track daily batches and collect group pledges for festival boxes.",
+ retail:"Offer a product catalog and pickup. Add stock counts, home delivery or group offers as needed.",
+ "retail-kirana":"Use quantity alerts for essentials, pickup and delivery for repeat orders, and the customer ledger for dues.",
+ "retail-cloth":"List individual styles and sizes as items. Track stock and use stories to announce new collections.",
+ "retail-foot":"Count pairs by size and style. Share new arrivals and answer fit questions publicly.",
+ "retail-mobile":"List models and accessories. Track stock and use quotes for specific device requests.",
+ "retail-books":"Keep titles and stationery in stock. Use bulk campaigns for school supply lists.",
+ beauty:"List treatments, schedule appointments and show examples of finished work.",
+ "beauty-barber":"Combine chair bookings with a live walk-in queue so the barber can handle both kinds of visit.",
+ "beauty-salon":"Show service prices and results, reserve chair time and give staff access to appointments.",
+ "beauty-spa":"Publish treatment options and book available time slots. Use payment terms for advance collection.",
+ "beauty-nail":"Show nail designs in a portfolio, list treatment prices and reserve seats by slot.",
+ "beauty-makeup":"Show looks by occasion and quote for the date, location and size of the group.",
+ edu:"Publish courses and reserve seats by batch. Share schedule changes with students.",
+ "edu-tuition":"Cap the number of students per batch, show course fees and send class updates.",
+ "edu-music":"Book lesson times and showcase recitals or instruments in a portfolio.",
+ "edu-dance":"Offer class slots, publish rehearsal highlights and collect fees directly.",
+ "edu-tutor":"Quote for subject and schedule, then reserve lesson times with each student.",
+ fit:"List programmes and manage capacity for sessions. Use updates to announce new batches.",
+ "fit-gym":"Publish training options and capacity. Assign appointment work to staff and share session updates.",
+ "fit-yoga":"Set a class size, take bookings and share new batches with followers.",
+ "fit-trainer":"Show training specialities, quote personal sessions and block travel time between clients.",
+ home:"Set a service radius, quote nearby requests and reserve time for visits.",
+ "home-ac":"List routine service fees and quote repairs after inspection. Reserve time for the site visit.",
+ "home-carp":"Show past work, discuss dimensions and quote a project with milestones.",
+ "home-clean":"Publish cleaning packages and reserve times by home size. Share before and after photos with permission.",
+ "home-elec":"Quote the visit and parts separately in the proposal. Reserve a time at the customer’s address.",
+ "home-pest":"Describe treatment coverage, quote by area and schedule service visits.",
+ "home-plumb":"Set a visit price, respond to repair requests and record payment when the job is complete.",
+ events:"Show event packages and past projects. Check the date before sending a quote.",
+ "events-cater":"Quote for guest count, menu and date. Record the deposit and agree fulfilment milestones.",
+ "events-decor":"Show previous installations and quote by venue, date and theme.",
+ "events-plan":"Discuss scope and budget, reserve an event date and agree milestones.",
+ "events-cook":"Publish cooking options, quote for group size and confirm the date and location.",
+ "events-mehndi":"Show designs, list packages and schedule appointments for the wedding party.",
+ pro:"Offer consultations and respond to project requests with a scope and quote.",
+ "pro-law":"Reserve consultation slots and publish fees. Keep case details out of public posts.",
+ "pro-ca":"Publish consultation options and block busy dates. Confirm fees directly.",
+ "pro-design":"Show previous projects and quote deliverables with milestones and payment terms.",
+ "pro-photo":"Show albums, check shoot dates and quote coverage, deliverables and deposits.",
+ pets:"Choose a page that matches the work. Groomers need appointments and pet shops need stock counts.",
+ "pets-shop":"Track food, toys and accessories, then offer pickup or local delivery.",
+ "pets-groom":"List grooming options, book time and show previous results.",
+ stay:"Show rooms and sharing options, schedule visits and manage residents, rent and maintenance.",
+ "stay-boys":"Show sharing tiers and meal rules. Track beds, move-ins and monthly rent.",
+ "stay-girls":"Publish property photos and house rules. Schedule visits, then manage rent and resident issues.",
+ "stay-coliving":"Show sharing tiers, deposits and notice periods. Track occupancy and maintenance requests.",
+ "stay-hostel":"Manage student beds, meal details and move-outs. Generate monthly rent and verify claims.",
+ other:"Use a plain listing for a new trade or propose a category. Pick a page that matches how customers order or book."
+};
+const icons={
+ grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+ search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
+ calendar:"M4 5h16v16H4zM4 10h16M8 3v4m8-4v4m-8 8h3",
+ wallet:"M20 9V7H3v13h17v-4M3 7l14-4v4M22 11h-7v5h7z",
+ chat:"M4 4h16v13H9l-5 4zM8 9h8m-8 4h5",
+ photo:"M3 3h18v18H3zM3 17l6-6 5 5 3-3 4 4M16 7v1",
+ send:"M3 10l18-7-7 18-3-8zM11 13L21 3",
+ box:"M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M8 5l9 5",
+ users:"M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21c0-9 16-9 16 0M17 5q6 4 0 7m1 3q4 1 4 6",
+ truck:"M2 17V5h13v12H8m7-9h4l3 5v4h-2M8 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0m12 0a2 2 0 1 1-4 0 2 2 0 1 1 4 0",
+ tag:"M3 3h9l10 10-9 9L3 12zM8 8h.1",
+ home:"M2 11L12 3l10 8M5 9v12h14V9m-9 12v-7h4v7",
+ shop:"M3 10l2-7h14l2 7q-3 5-6 0-3 5-6 0-3 5-6 0M5 13v8h14v-8m-9 8v-6h4v6",
+ book:"M12 6q-4-4-10-2v15q6-2 10 2 4-4 10-2V4q-6-2-10 2v15",
+ plus:"M4 12h16M12 4v16",down:"M6 9l6 6 6-6",close:"M5 5l14 14M5 19L19 5",
+ edit:"M4 16L17 3l4 4L8 20l-5 1zM14 6l4 4",
+ copy:"M8 8h13v13H8zM4 16H3V3h13v1",download:"M4 16v5h16v-5M12 3v13M7 11l5 5 5-5",
+ list:"M8 6h13M8 12h13M8 18h13M3 6h.2M3 12h.2M3 18h.2",
+ food:"M3 3v6q4 5 8 0V3M7 3v18M20 3q-6 2-5 11h5m0-11v18",
+ star:"M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z",
+ heart:"M12 21C-8 8 6-2 12 7c6-9 20 1 0 14z"
+};
+const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)];
+const esc=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#39;");
+const icon=n=>`<svg class="i" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${icons[n]}"/></svg>`;
+const tile=(n,i=0)=>`<span class="tile c${i%5}">${icon(n)}</span>`;
+const keys=Object.keys(features), available=r=>r==="b"?keys:keys.slice(0,7);
+const types=[];
+for(const r of ["b","p"]){
+ for(const group of ["food","retail","beauty","home","edu","fit","pro","events","stay","pets","other"]){
+  const root=categories.find(c=>c[0]===group);
+  if(!root[2].includes(r))continue;
+  for(const [id,name,kind,parent,pkg] of [root,...categories.filter(c=>c[3]===group&&c[2].includes(r))]){
+   types.push({id,name,r,key:r+"-"+id,group,category:root[1],pkg,parent,kind,signup:group==="pets"&&r==="b"?pkg:root[4]});
+  }
+ }
+}
+const find=k=>types.find(t=>t.key===k);
+const defaults=(t,page)=>[
+ ...(!["shop","takeaway"].includes(page)?["bookings"]:[]),
+ ...(t.r==="p"||["shop","dining","takeaway","stay"].includes(page)?["catalog"]:[]),
+ ...(t.r==="b"&&page==="stay"?["residents","payments","qna","portfolio"]:[])
+];
+const suggested=(t,page)=>available(t.r).filter(f=>defaults(t,page).includes(f)||pages[page][4].split(" ").includes(f));
+const emptyPlan=(name,items=[])=>({name,price:"",period:"Monthly",notes:"",items:[...items]});
+function initial(t){
+ const page=t.pkg, first=defaults(t,page), next=suggested(t,page);
+ return {page,plans:[emptyPlan("Starter",first),emptyPlan("Growth",next)]};
+}
+const periods=["Monthly","Quarterly","6 months","Yearly","One-time","Per lead","Per booking","Per order","Per pack"];
+const money=p=>p.price===""?"Unpriced":"₹"+Number(p.price).toLocaleString("en-IN",{maximumFractionDigits:2})+" · "+p.period;
+const names=items=>items.map(f=>features[f][0]).join(", ")||"Core tools only";
+const base=t=>core.filter(c=>c[0].includes(t.r));
+const storageKey="stryt:studio:1:"+location.pathname;
+let data={},current=find("b-food-rest"),view=0,expanded=new Set(["food"]),timer;
+const config=t=>data[t.key]??initial(t);
+const notify=s=>{clearTimeout(timer);$("#toast").textContent=s;timer=setTimeout(()=>$("#toast").textContent="",3200)};
+function save(){
+ try{localStorage.setItem(storageKey,JSON.stringify(pack()));$("#saved").textContent="Saved locally";$("#saved").className=""}
+ catch{$("#saved").textContent="Export to save";$("#saved").className="warn"}
+}
+function setConfig(c){data[current.key]=c;save();side()}
+function validate(raw){
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))throw Error();
+ const result={};
+ for(const [k,c] of Object.entries(raw)){
+  const t=find(k);
+  if(!t||!Object.hasOwn(pages,c.page)||!Array.isArray(c.plans))throw Error();
+  const seen=new Set();
+  result[k]={page:c.page,plans:c.plans.map(p=>{
+   if(typeof p.name!=="string"||!p.name.trim()||p.name.length>42||seen.has(p.name.trim().toLowerCase())||
+     typeof p.price!=="string"||p.price!==""&&!/^\d{1,9}(\.\d{1,2})?$/.test(p.price)||!periods.includes(p.period)||
+     typeof p.notes!=="string"||p.notes.length>1800||!Array.isArray(p.items)||p.items.some(f=>!available(t.r).includes(f))||
+     (p.items.includes("inventory")||p.items.includes("delivery"))&&!p.items.includes("catalog"))throw Error();
+   seen.add(p.name.trim().toLowerCase());
+   return {name:p.name.trim(),price:p.price,period:p.period,notes:p.notes,items:[...new Set(p.items)]};
+  })};
+ }
+ return result;
+}
+const art=`<svg class="art" viewBox="0 0 330 200" aria-hidden="true">
+<circle cx="203" cy="109" r="93" fill="#ddd2fc"/><circle cx="256" cy="42" r="23" fill="#ffca78"/>
+<path fill="#cbbcf5" d="M26 196V97h35V76h17V55h33v140h135V95h31v-8h15v27h19v82"/>
+<path fill="#fff" d="M29 72q0-8 13-8 9-19 23-2 16-3 17 10M102 28q2-10 14-8 7-15 23 0 9-1 11 8"/>
+<g stroke="#4a3377" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5">
+<path fill="#c1a6fc" d="M88 191V54h151v137z"/><path fill="#fff9ee" d="M80 191V54h152v137z"/>
+<rect x="76" y="45" width="161" height="22" rx="5" fill="#7047cc"/>
+<text x="157" y="61" font-family="Segoe UI,Arial" font-size="15" letter-spacing="4" font-weight="800" text-anchor="middle" stroke="none" fill="white">STRYT</text>
+<path fill="#c5bbfa" d="M96 110h76v53H96zm87 0h35v81h-35z"/>
+<path stroke="white" stroke-width="4" d="M106 146l20-22m-8 27 22-24m53 17 14-17"/>
+<path d="M134 112v51m57-7v5"/><path fill="#a58bdf" d="M92 163h84v7H92z"/>
+<path fill="#fffaf0" d="M80 68h152l15 29q0 24-26 10-13 14-26 0-13 14-26 0-13 14-26 0-13 14-26 0-13 14-26 0-26 14-26-10z"/>
+<path fill="#a17aed" d="M80 68L65 97q0 24 26 10l11-39zm43 0-6 39q13 14 26 0l2-39zm44 0 2 39q13 14 26 0l-6-39zm43 0 11 39q26 14 26-10l-15-29z"/>
+<path d="M65 97h182M15 192h300M43 174v-36m230 53V96m-9 5h18l-2 15h-14zm-3 0 12-12 12 12z" fill="#ffd487"/>
+<path fill="#9bd8bb" d="M43 159q-30-1-13-32-3-18 13-23 13 1 13 23 17 30-13 32zm215 22q-20-22-5-25 8 1 10 15 12-32 21-12 12-4 9 5l-13 17"/>
+<path fill="#ffbd68" d="M28 169h30l-4 22H32zm223 9h37l-5 13h-27z"/>
+<path fill="#fff6da" d="M110 191l8-38h27l7 38m-34-38-1 38h-7"/>
+<path d="M124 163h14m-15 7h13m-14 7h10m-47 21h73m16 0h24"/>
+</g></svg>`;
+const groups={food:"food",retail:"shop",beauty:"star",edu:"book",stay:"home",fit:"heart",pets:"heart",home:"home",pro:"box",events:"calendar",other:"grid"};
+const modal=$("#modal");
+const option=(value,label,selected)=>`<option value="${esc(value)}" ${value===selected?"selected":""}>${esc(label)}</option>`;
+const btn=(action,label,symbol="",cls="btn")=>`<button type="button" class="${cls}" data-action="${action}">${symbol?icon(symbol):""}${esc(label)}</button>`;
+const planLabel=t=>roles[t.r]+" · "+t.name;
+function side(){
+ const r=current.r,term=$("#search").value.trim().toLowerCase(),list=types.filter(t=>t.r===r);
+ $("#total").textContent=list.length+" types";
+ $("#role").innerHTML=Object.keys(roles).map(k=>btn("role/"+k,roles[k],k==="b"?"shop":"users",r===k?"on":"")).join("");
+ const leaf=t=>`<button class="leaf ${current===t?"on":""}" data-action="type/${t.key}"><span class="grow">${t.parent?t.name:"General · "+t.name}</span>${data[t.key]?'<span class="dot" title="Edited"></span>':""}</button>`;
+ $("#types").innerHTML=list.filter(t=>!t.parent).map(root=>{
+  const items=list.filter(t=>t.group===root.id&&(t.name+" "+t.category+" "+pages[t.pkg][0]).toLowerCase().includes(term));
+  const open=term||expanded.has(root.id);
+  return items.length?`<button class="group" aria-expanded="${!!open}" data-action="group/${root.id}">${icon(groups[root.id])}<span class="grow">${root.name}</span><small>${items.length}</small><span class="${open?"":"turn"}">${icon("down")}</span></button>${open?'<div class="leaves">'+items.map(leaf).join("")+'</div>':""}`:"";
+ }).join("")||'<p class="pad">No matching types. Try another name or seller role.</p>';
+ $("#sidefoot").innerHTML=`<div class="row"><span class="dot"></span> ${list.filter(t=>data[t.key]).length} of ${list.length} types edited</div>Each type keeps its own plans.`;
+}
+function mobile(t){
+ return `<div id="mobile" class="row"><select aria-label="Seller role" id="mrole">${Object.entries(roles).map(([k,v])=>option(k,v,t.r)).join("")}</select><select aria-label="Seller type" id="mtype">${types.filter(x=>x.r===t.r).map(x=>option(x.key,x.name,t.key)).join("")}</select></div>`;
+}
+const cards=rows=>`<div class="grid">${rows.map(([kind,title,desc])=>`<div class="item"><h3>${title}</h3><p>${desc}</p><small>${roles[kind]||"Business and provider"}</small></div>`).join("")}</div>`;
+const featureHeading=(f,i)=>`${tile(features[f][2],i)}<span class="grow">${features[f][0]}</span>`;
+function builder(t){
+ const {page,plans}=config(t),[label,noun,desc,capacity]=pages[page],def=defaults(t,page),fit=suggested(t,page);
+ const pick=Object.entries(pages).map(([k,v])=>option(k,v[0],page)).join("");
+ const headers=plans.map((p,i)=>`<th scope="col"><button class="edit" data-action="edit/${i}" title="Edit plan, price and limits">${esc(p.name)}${icon("edit")}</button><span class="hint">${money(p)}</span><span class="hint" id="count${i}">${p.items.length} selected</span></th>`).join("");
+ const rows=available(t.r).map((f,i)=>{
+  const [name,short,symbol,detail]=features[f];
+  return `<tr><td><details><summary class="tool">${tile(symbol,i)}<span class="grow">${name}${fit.includes(f)?'<span class="star" title="Suggested for this page">★</span>':""}<span class="hint">${short}</span></span>${icon("down")}</summary><p class="note">${detail}</p></details></td>
+  <td>${def.includes(f)?'<span class="yes">✓ On</span>':'<span class="dash">Off</span>'}</td>${plans.map((p,j)=>`<td><label class="check"><input type="checkbox" data-feature="${f}" data-index="${j}" aria-label="${esc(p.name)} · ${name}" ${p.items.includes(f)?"checked":""}></label></td>`).join("")}</tr>`;
+ }).join("");
+ return mobile(t)+`<section class="hero">${art}<div class="intro">
+ <div class="kicker">${roles[t.r]} &nbsp; / &nbsp; ${t.category}</div>
+ <h1>${t.name}</h1><p>${advice[t.id]}</p>
+ <div class="options row wrap"><label for="page"><b>Page type</b></label><select id="page">${pick}</select><span>${noun}${capacity?" · "+capacity:""}</span></div>
+ ${page!==t.signup?`<small class="hint">Signup suggests ${pages[t.signup][0]}. Showing defaults after choosing ${label}. ${btn("original","Use signup page","","link")}</small>`:""}
+ </div></section>
+ <section class="panel">
+ <div class="panelhead row wrap between"><div><div class="row"><h2>Plan builder</h2><span class="tag gold">Draft</span></div>
+ <small class="hint">${data[t.key]?"Changes apply only to this "+roles[t.r].toLowerCase()+" type.":"Starter and Growth are editable examples."} Select a plan name to set its price.</small></div>
+ <div class="row wrap">${plans.length?btn("copy","Copy to types","copy"):""}${btn("add","New plan","plus","btn primary")}</div></div>
+ <div class="scroll" id="matrix"><table class="matrix" aria-label="Feature assignments for ${t.name}"><thead><tr><th scope="col">Features <span class="tag">${available(t.r).length}</span><span class="hint">Open a row for details</span></th><th scope="col">At signup<span class="hint">${def.length} enabled</span></th>${headers}</tr></thead><tbody>${rows}</tbody></table></div>
+ <div class="foot row between wrap"><span><span class="star">★</span> Suggested for ${label} &nbsp; · &nbsp; Stock and delivery require catalog.</span>${btn("reset","Restore examples","","link")}</div></section>
+ <section class="panel pad"><h2>What each plan includes</h2><small class="hint">All plans include core tools. Prices and limits here are proposals only.</small><div id="summary" class="grid"></div></section>
+ <details class="panel pad"><summary>Core tools included with every ${roles[t.r].toLowerCase()} plan</summary>${cards(base(t))}</details>
+ <details class="panel pad"><summary>How this type maps to STRYT</summary><p class="copy">${t.category} is the signup category. ${t.r==="p"?"Providers choose a top-level service category and describe their skills. Subcategories here let you plan for each speciality separately.":"Businesses choose a category and can add multiple subcategories. This planner separates trades according to their catalog labels."} ${t.parent?"The catalog maps "+t.name+" to "+pages[t.pkg][0]+".":""} The initial signup suggestion is ${pages[t.signup][0]}. Sellers can change the page and choose their own features.</p>
+ <p class="copy">${label} · ${desc} ${t.r==="p"?"Provider pages use provider jobs and service tools. Changing the page never unlocks business-only features.":""} Changing this selector updates the signup reference and suggestions. It preserves the plans in your matrix.</p></details>
+ <small>Planning only · No live prices, subscriptions or seller settings change. Use Export to save a portable copy.</small>`;
+}
+function summary(){
+ const {plans}=config(current);
+ $("#summary").innerHTML=plans.map((p,i)=>`<div class="item"><div class="row between"><h3>${esc(p.name)}</h3>${btn("edit/"+i,"Edit","","link")}</div><span class="tag">${money(p)}</span><p>${names(p.items)}</p>${p.notes?`<small>${esc(p.notes)}</small>`:""}${p.items.includes("residents")&&(!p.items.includes("catalog")||!p.items.includes("payments"))?'<p>Consider catalog for room tiers and payments for digital rent.</p>':""}</div>`).join("")||"<p>Create a plan to select its features.</p>";
+}
+function toggle(previous,f,el,report){
+ const items=new Set(previous);
+ if(el.checked){
+  if(["inventory","delivery"].includes(f)&&!items.has("catalog")){items.add("catalog");report("Catalog added for "+features[f][0].toLowerCase()+".")}
+  items.add(f);
+ }else{
+  items.delete(f);
+  if(f==="catalog"&&(items.has("inventory")||items.has("delivery"))){
+   items.delete("inventory");items.delete("delivery");report("Dependent features removed with catalog.");
+  }
+ }
+ return keys.filter(k=>items.has(k));
+}
+function changeFeature(el){
+ const c=config(current),i=Number(el.dataset.index),p=c.plans[i],f=el.dataset.feature;
+ p.items=toggle(p.items,f,el,notify);
+ setConfig(c);
+ $$('input[data-index="'+i+'"]').forEach(box=>box.checked=p.items.includes(box.dataset.feature));
+ $("#count"+i).textContent=p.items.length+" selected";summary();
+}
+const references={
+ b:[["Basic","499","Quarterly","25 catalog items, priority support and basic analytics."],["Pro","999","6 months","Unlimited catalog, priority leads, advanced analytics and banner placement."],["Premium","1999","Yearly","Pro benefits, dedicated account manager, custom promotions and API access."]],
+ p:[["10 Lead Credits","199","Per pack","10 lead credits."],["50 Lead Credits","799","Per pack","50 lead credits."]]
+};
+function library(){
+ return `<div class="pagehead"><h1>Feature library</h1><p>7 shared switches and 6 additional business tools. Page types shape the wording and setup defaults.</p></div>
+ <section class="panel pad"><div class="row between wrap"><h2>Configurable features</h2><select id="featureScope" aria-label="Filter features"><option value="">All 13 features</option><option value="shared">Shared with providers</option><option value="only">Business only</option></select></div>
+ <div class="grid">${keys.map((f,i)=>`<div class="item" data-scope="${i<7?"shared":"only"}"><h3 class="row">${featureHeading(f,i)}</h3><p>${features[f][3]}</p><span class="tag ${i<7?"green":""}">${i<7?"Business and provider":"Business only"}</span></div>`).join("")}</div></section>
+ <section class="panel pad"><h2>Core tools</h2>${cards(core)}</section>
+ <section class="panel pad"><h2>11 page types</h2><p class="copy">Both roles can choose these layouts. Only businesses get shop order fulfilment, team access and resident management. The last two columns show the switches selected before manual changes.</p><div class="scroll"><table class="over"><thead><tr><th>Page</th><th>Typical use</th><th>Business defaults</th><th>Provider defaults</th></tr></thead><tbody>${Object.entries(pages).map(([k,[name,noun,use,cap]])=>`<tr><td><b>${name}</b><small class="hint">${noun}</small></td><td>${use}<small class="hint">${cap}</small></td><td>${names(defaults({r:"b"},k))}</td><td>${names(defaults({r:"p"},k))}</td></tr>`).join("")}</tbody></table></div></section>
+ <section class="panel pad"><h2>Pricing references <span class="tag gold">Unreleased</span></h2><p class="copy">These examples come from STRYT’s pricing code. Purchase and automatic entitlement enforcement are unavailable. Benefits such as API access are proposals. New plan can copy these terms into a draft. Choose the actual switches separately.</p>
+ ${cards(Object.entries(references).flatMap(([k,rows])=>rows.map(([name,price,period,notes])=>[k,name+" · "+money({price,period}),notes])))}</section>
+ <section class="panel pad"><h2>Sources and scope</h2>
+ <p class="copy">13 December 2026 · The production categories table contains 11 active top-level groups and 44 active subcategories. Five groups and five subcategories serve both roles. This gives 34 business and 31 provider planning entries. Shared entries store separate plans. General rows are independent of their subcategories.</p>
+ <p class="copy">The web onboarding screens use the parent category first. Some trades map to a different page, such as Takeaway for a tiffin kitchen. This planner opens the trade’s layout and flags differences. Existing sellers can have custom selections or older defaults. Feature availability also depends on setup, seller permissions, build flags and moderation. Finish active work before switching features off in the app.</p>
+ <p class="copy">Sources in the repository include src/lib/sellerFeatures.ts, businessPackages.ts, tradeCopy.ts, storefrontActions.ts, businessTools.ts and features.ts, both onboarding screens, src/services/marketplace/catalogService.ts, src/services/core/proService.ts and PRODUCT_SCREEN_ATLAS.md (groups F and G). Suggested features, Starter and Growth are planning examples. This file does not connect to the app or collect payments.</p></section>`;
+}
+function compare(){
+ return `<div class="pagehead"><h1>Compare plans</h1><p>Review all 65 role and type combinations. Select any name to edit its plans.</p></div>
+ <div class="panel"><div class="panelhead row wrap">
+ <label class="row search grow">${icon("search")}<input id="query" type="search" aria-label="Search types, plans or features" placeholder="Search types, plans or features"></label>
+ <select aria-label="Role" id="filterRole"><option value="">Both roles</option><option value="b">Business</option><option value="p">Provider</option></select>
+ <select aria-label="Plan status" id="status"><option value="">All types</option><option value="edited">Edited types</option><option value="examples">Untouched examples</option><option value="priced">Priced plans</option></select>
+ <span class="tag" id="matches"></span></div>
+ <div class="scroll"><table class="over"><thead><tr><th>Seller type</th><th>Page</th><th>Plan</th><th>Price</th><th>Selected features</th></tr></thead><tbody id="overview"></tbody></table></div></div>`;
+}
+function refreshCompare(){
+ const term=$("#query").value.toLowerCase().trim(),r=$("#filterRole").value,s=$("#status").value;
+ let n=0;
+ $("#overview").innerHTML=types.map(t=>{
+  const edited=!!data[t.key];
+  if(r&&r!==t.r||s==="edited"&&!edited||s==="examples"&&edited)return "";
+  const {page,plans}=config(t);
+  const rows=(plans.length?plans:[emptyPlan("No plans")]).filter(p=>(s!=="priced"||p.price!=="")&&
+   [t.name,roles[t.r],t.category,p.name,p.notes,money(p),pages[page][0],names(p.items)].join(" ").toLowerCase().includes(term));
+  if(!rows.length)return "";
+  n++;
+  return rows.map((p,i)=>`<tr>${i?"":`<td rowspan="${rows.length}">${btn("type/"+t.key,t.name,"","link")}<small class="hint">${roles[t.r]} · ${edited?"Edited":"Example"}</small></td><td rowspan="${rows.length}">${pages[page][0]}</td>`}<td><b>${esc(p.name)}</b><small class="hint">${esc(p.notes)}</small></td><td>${plans.length?money(p):"—"}</td><td>${plans.length?p.items.map(f=>`<span class="tag">${features[f][0]}</span>`).join("")||"Core tools only":"—"}</td></tr>`).join("");
+ }).join("")||'<tr><td colspan="5">No matching plans. Change the search or filters.</td></tr>';
+ $("#matches").textContent=n+" types";
+}
+function render(){
+ $("nav").innerHTML=["Plan builder","Compare plans","Feature library"].map((label,i)=>btn("view/"+i,label,["grid","list","book"][i],"tab"+(view===i?" on":""))).join("");
+ $("aside").hidden=!!view;
+ $("main").className=view?"full":"";
+ $("main").innerHTML=view===0?builder(current):view===1?compare():library();
+ if(view===0){side();summary()}
+ if(view===1)refreshCompare();
+}
+function go(t){
+ current=t;view=0;expanded.add(t.group);$("#search").value="";render();window.scrollTo(0,0);
+ const leaf=$(".leaf.on"),list=$("#types");
+ if(leaf&&list.clientHeight&&(leaf.getBoundingClientRect().bottom>list.getBoundingClientRect().bottom||leaf.getBoundingClientRect().top<list.getBoundingClientRect().top))
+  list.scrollTop+=leaf.getBoundingClientRect().top-list.getBoundingClientRect().top-60;
+}
+function switchRole(r){
+ if(r===current.r)return;
+ expanded.clear();go(find(r+"-"+current.id)||find(r==="b"?"b-food-rest":"p-home-plumb"));
+}
+function setPage(page){
+ const c=config(current);c.page=page;setConfig(c);render();notify("Page defaults updated. Your plan selections are unchanged.");
+}
+function popup(title,content){
+ modal.innerHTML=`<div class="row between"><h2 id="title">${title}</h2><button data-action="close" aria-label="Close">${icon("close")}</button></div>${content}`;
+ if(!modal.open)modal.showModal();
+}
+function edit(i){
+ const c=config(current),isNew=i===undefined,p=isNew?emptyPlan(""):c.plans[i],refs=references[current.r];
+ popup(isNew?"Create plan":"Edit plan",`<p class="copy">${planLabel(current)} · ${pages[c.page][0]}</p>
+ <form id="plan">
+ ${isNew?`<label for="template">Pricing template</label><select id="template" class="field"><option value="">Custom pricing</option>${refs.map(([name,price,period],j)=>option(j,name+" · "+money({price,period})+" (unreleased)")).join("")}</select>`:""}
+ <label for="name">Plan name</label><input class="field" id="name" required maxlength="42" placeholder="e.g. Local Pro" value="${esc(p.name)}">
+ <div class="row"><div class="grow"><label for="price">Price in ₹</label><input id="price" inputmode="decimal" class="field" placeholder="Unpriced" value="${p.price}" maxlength="12"></div>
+ <div class="grow"><label for="period">Billing period</label><select class="field" id="period">${periods.map(s=>option(s,s,p.period)).join("")}</select></div></div>
+ <small class="hint">Enter 0 for a free plan or leave blank to decide later.</small>
+ <label for="notes">Limits and notes</label><textarea class="field" id="notes" rows="3" maxlength="1800" placeholder="Item limits, staff seats, lead credits or other terms">${esc(p.notes)}</textarea>
+ <label for="seed">Feature selection</label><select class="field" id="seed">
+ <option value="custom" disabled>Custom selection</option>
+ ${isNew?"":'<option value="keep">Keep current features</option>'}
+ <option value="defaults">At signup for this page</option><option value="fit">Suggested for this page</option><option value="empty">Core tools only</option><option value="all">All available switches</option>
+ ${c.plans.map((other,j)=>i===j?"":option(j,"Copy from "+other.name)).join("")}</select>
+ <small class="hint" id="pickHint" role="status">Stock tracking and delivery require catalog.</small>
+ <div class="picks">${available(current.r).map(f=>`<label class="check"><input type="checkbox" data-pick="${f}">${features[f][0]}</label>`).join("")}</div>
+ <div role="alert" class="danger" id="error"></div>
+ <div class="row actions wrap">${isNew?"":btn("remove/"+i,"Delete plan","","btn danger")+'<span class="grow"></span>'}${btn("close","Cancel")}<button class="btn primary" type="submit">${isNew?"Create plan":"Save changes"}</button></div></form>`);
+ let items=[];
+ const sync=()=>$$("[data-pick]").forEach(box=>box.checked=items.includes(box.dataset.pick));
+ const seedItems=()=>{
+  const seed=$("#seed").value;
+  items=({keep:p.items,defaults:defaults(current,c.page),fit:suggested(current,c.page),empty:[],all:available(current.r)})[seed]??c.plans[Number(seed)].items;
+  $("#pickHint").textContent="Stock tracking and delivery require catalog.";
+  sync();
+ };
+ $("#seed").onchange=seedItems;
+ seedItems();
+ $(".picks").onchange=({target})=>{
+  $("#pickHint").textContent="Custom selection · "+current.name;
+  items=toggle(items,target.dataset.pick,target,message=>$("#pickHint").textContent=message);
+  $("#seed").value="custom";
+  sync();
+ };
+ if(isNew)$("#template").onchange=e=>{
+  const [name,price,period,notes]=refs[e.target.value]||["","","Monthly",""];
+  $("#name").value=name;$("#price").value=price;$("#period").value=period;$("#notes").value=notes?"Proposed terms · "+notes:"";
+  $("#seed").value=notes&&current.r==="p"?"fit":"defaults";
+  seedItems();
+ };
+ $("#plan").onsubmit=e=>{
+  e.preventDefault();
+  const name=$("#name").value.trim(),price=$("#price").value.trim();
+  if(!name||c.plans.some((x,j)=>j!==i&&x.name.toLowerCase()===name.toLowerCase()))return $("#error").textContent="Use a unique plan name for this type.";
+  if(price&&!/^\d{1,9}(\.\d{1,2})?$/.test(price))return $("#error").textContent="Use a non-negative amount with up to nine digits and two decimal places.";
+  const plan={name,price,period:$("#period").value,notes:$("#notes").value.trim(),items:[...items]};
+  if(isNew)c.plans.push(plan);else c.plans[i]=plan;
+  const offset=$("#matrix").scrollLeft,vertical=$("#matrix").scrollTop;
+  setConfig(c);modal.close();render();
+  $("#matrix").scrollLeft=isNew?$("#matrix").scrollWidth:offset;
+  if(!isNew)$("#matrix").scrollTop=vertical;
+  notify((isNew?"Plan created for ":"Plan saved for ")+current.name+".");
+ };
+}
+function copyPlans(){
+ const {plans}=config(current);
+ popup("Copy plans to other types",`<p class="copy">From ${planLabel(current)}. Copies stay independent. Existing plans and page choices are preserved. Duplicate names receive a number.</p>
+ <label for="which">Plans to copy</label><select id="which" class="field"><option value="all">All plans</option>${plans.map((p,i)=>option(i,p.name)).join("")}</select>
+ <div class="row between" style="margin-top:12px"><b>Other ${current.r==="b"?"business":"provider"} types</b>${btn("selectAll","Select all","","link")}</div>
+ <div id="targets">${types.filter(t=>t.r===current.r&&t!==current).map(t=>`<label><input type="checkbox" value="${t.key}"> ${t.name} ${t.parent?"":"(general)"}</label>`).join("")}</div>
+ <div class="row actions">${btn("close","Cancel")}${btn("applyCopy","Copy selected","","btn primary")}</div>`);
+}
+function applyCopy(){
+ const targets=$$("#targets input:checked"),sel=$("#which").value;
+ if(!targets.length){$("#targets input").focus();return}
+ for(const el of targets){
+  const t=find(el.value),c=config(t);
+  config(current).plans.forEach((p,i)=>{
+   if(sel!=="all"&&Number(sel)!==i)return;
+   let name=p.name,n=2;
+   while(c.plans.some(other=>other.name.toLowerCase()===name.toLowerCase())){
+    const suffix=" ("+(n++)+")";name=p.name.slice(0,42-suffix.length)+suffix;
+   }
+   c.plans.push({...p,name,items:[...p.items]});
+  });
+  data[t.key]=c;
+ }
+ save();side();modal.close();notify("Copied to "+targets.length+" seller types.");
+}
+function exportMenu(){
+ popup("Export and restore",`<p class="copy">Changes are stored in this browser when available. Save a portable HTML copy to keep your work when moving the file or switching devices.</p>${[
+ ["html","Save interactive HTML","All types, prices and selections in a new standalone file."],
+ ["csv","Export spreadsheet (CSV)","All plans, prices, notes, signup defaults and feature columns."],
+ ["backup","Back up plans (JSON)","Keep a restorable copy of the full workspace."],
+ ["restore","Import plans","Restore a JSON backup after confirmation."],
+ ["print","Print "+current.name,"Selected seller type, pricing and feature details."],
+ ["printAll","Print edited types","All customised plans, ready to save as a PDF."]
+ ].map(([id,title,desc],i)=>`<button class="choice" data-action="${id}">${tile(["grid","list","download","copy","book","book"][i],i)}<span><b>${esc(title)}</b><span class="hint">${desc}</span></span></button>`).join("")}`);
+}
+function download(content,ext,type){
+ const link=document.createElement("a");link.download="STRYT-seller-plans-"+Date.now()+"."+ext;
+ link.href=URL.createObjectURL(new Blob([content],{type}));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+}
+const pack=()=>({version:1,current:current.key,data});
+function portable(){
+ const root=document.documentElement.cloneNode(true);
+ for(const q of ["main","nav","#role","#types","#sidefoot","#total","#saved","#toast","#printout","#modal"])root.querySelector(q).replaceChildren();
+ root.querySelector("#modal").removeAttribute("open");
+ root.querySelector("#snapshot").textContent=JSON.stringify(pack()).replaceAll("<","\\u003c");
+ download("<!doctype html>\n"+root.outerHTML,"html","text/html;charset=utf-8");
+}
+function csv(){
+ const rows=[["Role","Category","Type","Type ID","Page","Signup suggestion","Defaults for chosen page","Status","Plan","INR","Period","Notes","Core tools",...keys.map(k=>features[k][0])]];
+ for(const t of types){
+  const {page,plans}=config(t);
+  for(const p of plans.length?plans:[null])rows.push([roles[t.r],t.category,t.name,t.key,pages[page][0],pages[t.signup][0],names(defaults(t,page)),data[t.key]?"Edited":"Example",p?.name??"No plans",p?.price??"",p?.period??"",p?.notes??"",base(t).map(c=>c[1]).join(", "),...keys.map(k=>!available(t.r).includes(k)?"N/A":p?.items.includes(k)?"Yes":"No")]);
+ }
+ const cell=s=>'"'+(/^[\s]*[=+\-@]/.test(s)?"'":"")+s.replaceAll('"','""')+'"';
+ download("\ufeff"+rows.map(row=>row.map(cell).join(",")).join("\r\n"),"csv","text/csv;charset=utf-8");
+}
+function printPlans(all=false,preview=false){
+ const list=all?types.filter(t=>data[t.key]):[current];
+ if(!list.length)return notify("No edited types yet. Edit a plan or print the current type.");
+ $("#printout").innerHTML=`<h1>STRYT · Seller plans</h1><p>Planning draft · No live billing or feature changes</p>`+list.map(t=>{
+  const {page,plans}=config(t);
+  return `<h2>${planLabel(t)} · ${pages[page][0]}</h2><p>${advice[t.id]}</p>
+  <p><b>At signup for this page</b> · ${names(defaults(t,page))}</p><p><b>Core tools</b> · ${base(t).map(c=>c[1]).join(", ")}</p>${plans.map(p=>`<article><h3>${esc(p.name)} · ${money(p)}</h3><p>${names(p.items)}</p><p>${esc(p.notes)}</p></article>`).join("")||"No plans"}`;
+ }).join("")+"<h2>Feature details</h2>"+keys.filter(f=>list.some(t=>available(t.r).includes(f))).map(f=>`<article><b>${features[f][0]}</b><p>${features[f][3]}</p></article>`).join("");
+ if(!preview)window.print();
+}
+$("#import").onchange=async e=>{
+ const file=e.target.files[0];e.target.value="";if(!file)return;
+ try{
+  const backup=JSON.parse(await file.text());
+  if(backup.version!==1||!find(backup.current))throw Error();
+  const d=validate(backup.data);
+  if(confirm("Replace all current plans with this backup containing "+Object.keys(d).length+" edited types?")){
+   data=d;go(find(backup.current));save();notify("Backup restored.");
+  }
+ }catch{notify("Invalid STRYT backup. Existing plans were kept.")}
+};
+document.addEventListener("click",e=>{
+ const control=e.target.closest("[data-action]");if(!control)return;
+ const [a,arg]=control.dataset.action.split("/");
+ switch(a){
+  case "view":view=Number(arg);render();window.scrollTo(0,0);break;
+  case "type":go(find(arg));break;
+  case "group":if($("#search").value){$("#search").value="";expanded.add(arg)}else if(expanded.has(arg))expanded.delete(arg);else expanded.add(arg);side();break;
+  case "role":switchRole(arg);break;
+  case "original":setPage(current.signup);break;
+  case "add":edit();break;
+  case "edit":edit(Number(arg));break;
+  case "remove":{
+   const c=config(current);
+   if(confirm("Delete "+c.plans[arg].name+" from "+planLabel(current)+"?")){
+    c.plans.splice(Number(arg),1);setConfig(c);modal.close();render();
+   }
+   break;
+  }
+  case "reset":if(confirm("Replace all plans and pricing for "+planLabel(current)+" with the original unpriced examples?")){
+    delete data[current.key];save();render();
+   }break;
+  case "copy":copyPlans();break;
+  case "selectAll":{
+   const boxes=$$("#targets input"),value=boxes.some(el=>!el.checked);
+   boxes.forEach(el=>el.checked=value);control.textContent=value?"Clear all":"Select all";break;
+  }
+  case "applyCopy":applyCopy();break;
+  case "close":modal.close();break;
+  case "html":modal.close();portable();break;
+  case "csv":modal.close();csv();break;
+  case "backup":modal.close();download(JSON.stringify(pack(),null,2),"json","application/json");break;
+  case "restore":modal.close();$("#import").click();break;
+  case "print":case "printAll":modal.close();printPlans(a==="printAll");break;
+ }
+});
+document.addEventListener("change",e=>{
+ const el=e.target;
+ if(el.dataset.feature)changeFeature(el);
+ if(el.id==="mtype")go(find(el.value));
+ if(el.id==="mrole")switchRole(el.value);
+ if(el.id==="page")setPage(el.value);
+ if(el.id==="featureScope")$$("[data-scope]").forEach(card=>card.hidden=!!el.value&&card.dataset.scope!==el.value);
+ if(["filterRole","status"].includes(el.id))refreshCompare();
+});
+document.addEventListener("input",e=>{if(e.target.id==="query")refreshCompare()});
+$("#search").oninput=side;
+$("#searchIcon").innerHTML=icon("search");
+$("#export").innerHTML=icon("download")+"Export";
+$("#export").onclick=exportMenu;
+window.addEventListener("beforeprint",()=>{
+ if($("#printout").textContent)return;
+ if(!view)printPlans(false,true);
+ else $("#printout").innerHTML=$("main").innerHTML;
+});
+window.addEventListener("afterprint",()=>$("#printout").replaceChildren());
+const snapshot=JSON.parse($("#snapshot").textContent);
+if(snapshot){data=validate(snapshot.data);current=find(snapshot.current)||current;expanded=new Set([current.group])}
+try{
+ const cached=localStorage.getItem(storageKey);
+ if(cached){
+  const local=JSON.parse(cached);
+  data=validate(local.version===1?local.data:local);
+  current=find(local.current)||current;
+  expanded=new Set([current.group]);
+ }
+ $("#saved").textContent=cached?"Saved locally":"Local draft";
+}catch{$("#saved").className="warn";$("#saved").textContent="Export to save"}
+render();
+</script>
+</body>
+</html>

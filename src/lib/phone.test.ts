@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSamplePhone, isValidPhone, normalizePhone } from "./phone";
+import { contactNumberProblem, isSamplePhone, isValidPhone, normalizePhone } from "./phone";
 import en from "./i18n/en";
 
 describe("isSamplePhone / isValidPhone", () => {
@@ -28,5 +28,22 @@ describe("isSamplePhone / isValidPhone", () => {
     const strings = en as unknown as Record<string, string>;
     expect(strings.mobile_phone_placeholder).not.toMatch(/\d{6,}/);
     expect(strings.pg_field_phone_ph).not.toMatch(/\d{6,}/);
+  });
+});
+
+describe("contactNumberProblem", () => {
+  it("accepts a mobile or a landline with its STD code", () => {
+    for (const v of ["9822012345", "+91 98220 12345", "09822012345", "0731 401 2345", "020-2612-3456"]) {
+      expect(contactNumberProblem(v)).toBeNull();
+    }
+  });
+
+  it("says what is wrong otherwise", () => {
+    expect(contactNumberProblem("")).toBe("required");
+    expect(contactNumberProblem("   ")).toBe("required");
+    expect(contactNumberProblem("982201234")).toBe("invalid");
+    expect(contactNumberProblem("98220123456")).toBe("invalid");
+    expect(contactNumberProblem("+44 7911 123456")).toBe("invalid");
+    expect(contactNumberProblem("9876543210")).toBe("sample");
   });
 });

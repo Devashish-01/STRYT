@@ -74,7 +74,7 @@ begin
   -- ── providers ───────────────────────────────────────────────
   execute 'set local role authenticated';
   perform pg_temp.as_user(v_cust);
-  insert into public.providers (id, user_id, display_name, status) values (v_prov, v_cust, 'Listing test', 'ACTIVE');
+  insert into public.providers (id, user_id, display_name, status, phone) values (v_prov, v_cust, 'Listing test', 'ACTIVE', '9876501234');
   perform pg_temp.chk((select status::text from public.providers where id = v_prov) = 'ACTIVE', 'a new provider still goes live at once');
   execute 'reset role';
 

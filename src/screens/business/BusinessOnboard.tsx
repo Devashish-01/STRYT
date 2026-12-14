@@ -10,7 +10,7 @@ import { useApp } from "@/store";
 import LocationPicker from "@/components/LocationPicker";
 import RadiusSelector from "@/components/RadiusSelector";
 import WeeklyHoursEditor from "@/components/WeeklyHoursEditor";
-import { DEFAULT_ONBOARD_DAYS_PATTERN, DEFAULT_START_TIME, DEFAULT_ONBOARD_END_TIME, expandPatternToWeekly, serializeHoursValue, evaluateProviderAvailability } from "@/utils/availability";
+import { DEFAULT_ONBOARD_DAYS_PATTERN, DEFAULT_START_TIME, DEFAULT_ONBOARD_END_TIME, expandPatternToWeekly, serializeHoursValue, evaluateProviderAvailability, findScheduleProblem } from "@/utils/availability";
 
 import { reverseGeocodeFull } from "@/lib/geocode";
 import { getBusinessTheme, BUSINESS_PACKAGES, type BusinessPackageKey } from "@/lib/businessPackages";
@@ -21,7 +21,17 @@ import { PackageConfirmCard } from "@/components/PackageConfirmCard";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { useI18n } from "@/lib/i18n";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { findLikelyDuplicate, newSubmissionId } from "@/lib/listingSubmission";
+import { contactNumberProblem, normalizePhone, type ContactNumberProblem } from "@/lib/phone";
+import type { Business } from "@/types";
+import { formatRadius } from "@/lib/viewerRadius";
+import { WORLD_RADIUS_KM } from "@/utils/constants";
 
+const CONTACT_PROBLEM_KEYS: Record<ContactNumberProblem, string> = {
+  required: "contact_number_required",
+  invalid: "contact_number_invalid",
+  sample: "ob_phone_sample",
+};
 /** Keys, resolved in the header so the step name reads in the viewer's language. */
 const stepKeys = ["bon_step_basics", "bon_step_features", "bon_step_location", "bon_step_photos", "bon_step_contact"];
 
@@ -95,10 +105,12 @@ export default function BusinessOnboard() {
   const sessionUploadedUrlsRef = useRef<Set<string>>(new Set());
   const createdIdRef = useRef<string | null>(null);
   const [phone, setPhone] = useState("");
+  const [phoneTouched, setPhoneTouched] = useState(false);
   // #13 — WhatsApp is how most local commerce here actually gets done, and both
   // columns already existed on the table. Defaulted to the contact number,
   // which is the true answer for nearly every shop.
   const [whatsapp, setWhatsapp] = useState("");
+  const [whatsappTouched, setWhatsappTouched] = useState(false);
   const [whatsappSame, setWhatsappSame] = useState(true);
   const [email, setEmail] = useState("");
   const [openDate, setOpenDate] = useState("");
@@ -113,6 +125,14 @@ export default function BusinessOnboard() {
   const pincodeTouched = useRef(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
   createdIdRef.current = createdId;
+  // One id per registration attempt, kept with the draft, so a retry can't create a second listing (ISSUE-006).
+  const [submissionId, setSubmissionId] = useState(newSubmissionId);
+  // State updates are async, so a second tap can arrive before the button disables; the ref closes that window.
+  const submitLock = useRef(false);
+  // A retried submit must not propose the same new category again.
+  const proposedCategory = useRef<{ name: string; id?: string; label: string } | null>(null);
+  const [duplicateOf, setDuplicateOf] = useState<Business | null>(null);
+  const [accountState, setAccountState] = useState<"syncing" | "ready" | "failed">("syncing");
 
   // #1 — a signed-out visitor could fill in all four steps and only discover
   // it at submit, as a 401 with no route back. Bounced at the door, carrying a
@@ -249,7 +269,7 @@ export default function BusinessOnboard() {
   const draftSnapshot = {
     step, name, cat, newCat, sub, description, broadcastRadius, address, city, pincode,
     hoursRaw, phone, whatsapp, whatsappSame, email, openDate, offer, lat, lng,
-    packageOverride, featureSelection, uploadedPhotoUrls,
+    packageOverride, featureSelection, uploadedPhotoUrls, submissionId,
   };
   const { restored, acknowledge, discard: discardDraft, clear: clearDraft } = useFormDraft({
     // Namespaced per user for the same reason `ob_beat` had to be: a shared
@@ -266,6 +286,7 @@ export default function BusinessOnboard() {
     onRestore: (v) => {
       const legacyDraft = !Object.prototype.hasOwnProperty.call(v, "featureSelection");
       setStep(typeof v.step === "number" ? Math.min(Math.max(legacyDraft && v.step > 0 ? 1 : v.step, 0), 4) : 0);
+      if (typeof v.submissionId === "string" && v.submissionId) setSubmissionId(v.submissionId);
       setName(v.name ?? "");
       setCat(v.cat ?? null);
       setNewCat(v.newCat ?? "");
@@ -304,7 +325,10 @@ export default function BusinessOnboard() {
   });
 
 
-  const phoneDigits = phone.replace(/\D/g, "");
+  const phoneProblem = contactNumberProblem(phone);
+  // WhatsApp is optional, but a number typed there has to be reachable.
+  const whatsappProblem = !whatsappSame && whatsapp.trim() ? contactNumberProblem(whatsapp) : null;
+  const scheduleProblem = findScheduleProblem(hoursRaw);
   const canNext = [
     name.trim().length > 1 && (!!cat || newCat.trim().length > 2),
     true,
@@ -313,7 +337,7 @@ export default function BusinessOnboard() {
     // than an extra field to fill.
     address.trim().length > 4 && city.trim().length > 1 && lat !== null && lng !== null,
     true,
-    phoneDigits.length === 10,
+    !phoneProblem && !whatsappProblem && !scheduleProblem,
   ][step];
 
   // #8 — the button used to just go grey. A disabled control with no stated
@@ -328,103 +352,143 @@ export default function BusinessOnboard() {
         ? "Add your street address"
         : "Add your city",
     null,
-    phoneDigits.length === 0 ? "Add a contact number" : "That number needs 10 digits",
+    phoneProblem
+      ? t(CONTACT_PROBLEM_KEYS[phoneProblem])
+      : whatsappProblem
+        ? t("whatsapp_number_invalid")
+        : t("whe_schedule_invalid"),
   ][step];
 
-  async function submit() {
-    if (photosRef.current.some((p) => p.status === "uploading")) {
-      showToast(t("bon_photo_wait_submit"));
-      return;
-    }
-    setSubmitting(true);
+  /** Grants the owner role and reloads ownership. The listing already exists, so a failure here never hides that. */
+  async function finishAccountSetup() {
+    setAccountState("syncing");
     try {
-      const finalPhotoUrls = photosRef.current
-        .filter((p) => p.status === "done" && Boolean(p.url))
-        .map((p) => p.url as string);
-      const subNames = sub.map(id => selectedCat?.children?.find(ch => ch.id === id)?.name || id);
-
-      // #15 — the proposed row's own id and name are used when the insert
-      // succeeded. The service falls back to a synthetic "prop_" id if RLS
-      // refuses; that is deliberately never written as a foreign key, but the
-      // typed name still goes in as categoryName so the shop is findable by
-      // what it says it is rather than by nothing. (Same handling as the
-      // provider flow, whose version of this wrote NULL for both.)
-      let categoryId: string | undefined = cat ?? undefined;
-      let categoryName: string | undefined = selectedCat?.name || undefined;
-      if (!cat && newCat.trim()) {
-        const proposed = await catalogService.proposeCategory(newCat.trim(), null, "BUSINESS") as any;
-        if (proposed?.id && String(proposed.id).startsWith("cat_")) categoryId = proposed.id;
-        categoryName = proposed?.name || newCat.trim();
-      }
-
-      // #11 — hours used to be dropped entirely when bookings were off, so a
-      // retail shop or cafe that didn't take reservations was filed with NULL
-      // hours and its listing showed none. When you're open is public
-      // information regardless; only `bookingsEnabled` decides whether those
-      // hours can be reserved against.
-      const hoursValue = hoursRaw || undefined;
-      // #20 — this was a flat `isOpenNow: true`, so a shop submitted at
-      // midnight was published as open. Derived from the hours just entered,
-      // which is the same function the badge itself reads.
-      const openNow = evaluateProviderAvailability(hoursValue).isOpenNow;
-
-      let bizId = createdId;
-      if (!bizId) {
-        const biz = await businessService.create({
-          name,
-          categoryId,
-          subCategory: subNames.join(", ") || undefined,
-          categoryName,
-          description: description.trim() || undefined,
-          addressLine1: address,
-          city,
-          pincode,
-          phone: phoneDigits,
-          whatsapp: (whatsappSame ? phoneDigits : whatsapp.replace(/\D/g, "")) || undefined,
-          email: email.trim() || undefined,
-          openingDate: openDate || undefined,
-          offerText: offer || undefined,
-          bookingsEnabled: wantsBookings,
-          enabledFeatures,
-          featuresConfigured: true,
-          operatingModel: configuredOperatingModel(effectivePackageKey, enabledFeatures.includes("catalog")),
-          hours: hoursValue,
-          isOpenNow: openNow,
-          coverImage: finalPhotoUrls[0] || undefined,
-          gallery: finalPhotoUrls.length > 0 ? finalPhotoUrls : undefined,
-          broadcastRadius,
-          lat: lat!,
-          lng: lng!,
-          // The owner's confirmed/overridden package (PackageConfirmCard,
-          // shown below step 3) — resolvePackage() reads this first from here
-          // on, ahead of re-deriving from category.
-          packageKey: effectivePackageKey,
-        });
-        bizId = biz?.id ?? null;
-        setCreatedId(bizId);
-        sessionUploadedUrlsRef.current.clear();
-      }
-
-      // #22 — the submitForReview() call that used to live here was redundant
-      // AND non-atomic: businessService.create already inserts with
-      // status 'PENDING', so this second round trip re-set the same value, and
-      // when it failed the business existed anyway while the owner saw an error
-      // and (reasonably) retried, creating a duplicate listing.
-
       // #19 — awaited. addRole used to fire its database write without waiting,
       // so the refreshUser() below read roles back before the write landed and
       // reset them to ['customer'], stripping the owner role the user had just
       // earned.
       await addRole("business_owner");
-      await refreshUser();
+      await refreshUser({ throwOnError: true });
+      setAccountState("ready");
+    } catch {
+      setAccountState("failed");
+    }
+  }
+
+  async function createListing(): Promise<string> {
+    const finalPhotoUrls = photosRef.current
+      .filter((p) => p.status === "done" && Boolean(p.url))
+      .map((p) => p.url as string);
+    const subNames = sub.map(id => selectedCat?.children?.find(ch => ch.id === id)?.name || id);
+
+    // #15 — the proposed row's own id and name are used when the insert
+    // succeeded. The service falls back to a synthetic "prop_" id if RLS
+    // refuses; that is deliberately never written as a foreign key, but the
+    // typed name still goes in as categoryName so the shop is findable by
+    // what it says it is rather than by nothing. (Same handling as the
+    // provider flow, whose version of this wrote NULL for both.)
+    let categoryId: string | undefined = cat ?? undefined;
+    let categoryName: string | undefined = selectedCat?.name || undefined;
+    if (!cat && newCat.trim()) {
+      if (proposedCategory.current?.name !== newCat.trim()) {
+        const proposed = await catalogService.proposeCategory(newCat.trim(), null, "BUSINESS") as any;
+        proposedCategory.current = {
+          name: newCat.trim(),
+          id: proposed?.id && String(proposed.id).startsWith("cat_") ? proposed.id : undefined,
+          label: proposed?.name || newCat.trim(),
+        };
+      }
+      categoryId = proposedCategory.current.id;
+      categoryName = proposedCategory.current.label;
+    }
+
+    // #11 — hours used to be dropped entirely when bookings were off, so a
+    // retail shop or cafe that didn't take reservations was filed with NULL
+    // hours and its listing showed none. When you're open is public
+    // information regardless; only `bookingsEnabled` decides whether those
+    // hours can be reserved against.
+    const hoursValue = hoursRaw || undefined;
+    // #20 — this was a flat `isOpenNow: true`, so a shop submitted at
+    // midnight was published as open. Derived from the hours just entered,
+    // which is the same function the badge itself reads.
+    const openNow = evaluateProviderAvailability(hoursValue).isOpenNow;
+    const contactNumber = normalizePhone(phone);
+
+    const biz = await businessService.create({
+      name,
+      categoryId,
+      subCategory: subNames.join(", ") || undefined,
+      categoryName,
+      description: description.trim() || undefined,
+      addressLine1: address,
+      city,
+      pincode,
+      phone: contactNumber,
+      whatsapp: whatsappSame ? contactNumber : whatsapp.trim() ? normalizePhone(whatsapp) : undefined,
+      email: email.trim() || undefined,
+      openingDate: openDate || undefined,
+      offerText: offer || undefined,
+      bookingsEnabled: wantsBookings,
+      enabledFeatures,
+      featuresConfigured: true,
+      operatingModel: configuredOperatingModel(effectivePackageKey, enabledFeatures.includes("catalog")),
+      hours: hoursValue,
+      isOpenNow: openNow,
+      coverImage: finalPhotoUrls[0] || undefined,
+      gallery: finalPhotoUrls.length > 0 ? finalPhotoUrls : undefined,
+      broadcastRadius,
+      lat: lat!,
+      lng: lng!,
+      // The owner's confirmed/overridden package (PackageConfirmCard,
+      // shown below step 3) — resolvePackage() reads this first from here
+      // on, ahead of re-deriving from category.
+      packageKey: effectivePackageKey,
+    }, { submissionId });
+    // #22 — the submitForReview() call that used to live here was redundant
+    // AND non-atomic: businessService.create already inserts with
+    // status 'PENDING', so this second round trip re-set the same value, and
+    // when it failed the business existed anyway while the owner saw an error
+    // and (reasonably) retried, creating a duplicate listing.
+    if (!biz?.id) throw new Error(t("listing_unconfirmed"));
+    return biz.id;
+  }
+
+  async function submit(options: { allowDuplicate?: boolean } = {}) {
+    if (submitLock.current) return;
+    if (photosRef.current.some((p) => p.status === "uploading")) {
+      showToast(t("bon_photo_wait_submit"));
+      return;
+    }
+    submitLock.current = true;
+    setSubmitting(true);
+    try {
+      let bizId = createdId;
+      if (!bizId) {
+        const mine = await businessService.mine();
+        // An earlier attempt whose response never arrived has already created this listing.
+        bizId = mine.find((b) => b.clientSubmissionId === submissionId)?.id ?? null;
+        if (!bizId && !options.allowDuplicate) {
+          const duplicate = findLikelyDuplicate(mine, { name, addressLine1: address, city, lat, lng });
+          if (duplicate) {
+            setDuplicateOf(duplicate);
+            return;
+          }
+        }
+        bizId ??= await createListing();
+      }
+      setCreatedId(bizId);
+      sessionUploadedUrlsRef.current.clear();
       clearDraft(); // the draft has become a listing; keeping it would re-offer it
+      // Confirm before the follow-up writes: the listing exists whether or not they succeed (ISSUE-006).
       setDone(true);
+      void finishAccountSetup();
     } catch (e) {
       // Keep already-uploaded photos in state + draft so tapping Retry never
       // discards the owner's uploaded photos on a transient failure.
       const msg = e instanceof Error && e.message ? e.message : "Couldn't submit. Try again.";
       showToast(msg);
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }
@@ -464,15 +528,24 @@ export default function BusinessOnboard() {
               no users at all. A promise the app can't keep is worse than no
               number, and there's no cheap honest count to put here. */}
           <p className="muted" style={{ marginTop: 8, lineHeight: 1.5, maxWidth: 290 }}>
-            We'll verify your business within ~24 hours. Once approved, neighbours within <span className="semi" style={{ color: "var(--ink-900)" }}>{broadcastRadius} km</span> will see you in search and the feed.
+            {broadcastRadius >= WORLD_RADIUS_KM
+              ? t("bon_success_desc_world")
+              : tf("bon_success_desc", { radius: formatRadius(broadcastRadius, t("radius_world_label")) })}
           </p>
           <div className="card" style={{ marginTop: 24, width: "100%", textAlign: "left" }}>
             <div className="row gap-10"><Store size={20} color="var(--orange-500)" /><div><div className="semi small">{name || "Your business"}</div><div className="tiny muted">{selectedCat?.name} • Under review</div></div></div>
           </div>
         </div>
         <div className="page-pad col gap-10">
+          {accountState === "failed" && (
+            <div className="card col gap-8" role="alert" style={{ padding: 12 }}>
+              <span className="tiny muted">{t("listing_setup_failed")}</span>
+              <button className="btn btn-outline btn-sm" style={{ width: "fit-content" }} onClick={() => void finishAccountSetup()}>{t("retry")}</button>
+            </div>
+          )}
           <button
             className="btn btn-primary btn-block"
+            disabled={accountState === "syncing"}
             onClick={() => {
               // Switch hat only on leaving the confirmation screen; doing it in
               // submit() invalidates this entry while navigationType is still POP
@@ -481,9 +554,9 @@ export default function BusinessOnboard() {
               nav(createdId ? `/business/${createdId}/manage` : "/manage");
             }}
           >
-            Go to dashboard
+            {accountState === "syncing" ? t("listing_setting_up") : "Go to dashboard"}
           </button>
-          {planApiEnabled && createdId && <button className="btn btn-outline btn-block" onClick={() => {
+          {planApiEnabled && createdId && accountState === "ready" && <button className="btn btn-outline btn-block" onClick={() => {
             setContext({ type: "business", id: createdId, name });
             nav(`/business/${createdId}/manage/features#plans`);
           }}>{t("plan_compare")}</button>}
@@ -548,6 +621,7 @@ export default function BusinessOnboard() {
             setAddress(""); setCity(""); setPincode(""); setPhone(""); setWhatsapp(""); setEmail("");
             setOpenDate(""); setOffer(""); setLat(null); setLng(null);
             setPackageOverride(null); setFeatureSelection(null);
+            setSubmissionId(newSubmissionId()); proposedCategory.current = null;
             cityTouched.current = false; pincodeTouched.current = false;
           }}
           title="Discard saved draft?"
@@ -555,6 +629,15 @@ export default function BusinessOnboard() {
           confirmLabel="Discard and start over"
           cancelLabel="Keep draft"
           destructive
+        />
+        <ConfirmDialog
+          isOpen={Boolean(duplicateOf)}
+          onClose={() => setDuplicateOf(null)}
+          onConfirm={() => { setDuplicateOf(null); void submit({ allowDuplicate: true }); }}
+          title={t("listing_duplicate_title")}
+          description={tf("listing_duplicate_desc", { name: duplicateOf?.name ?? "" })}
+          confirmLabel={t("listing_duplicate_confirm")}
+          cancelLabel={t("cancel")}
         />
         {step === 0 && (
           <>
@@ -697,8 +780,8 @@ export default function BusinessOnboard() {
               <textarea id="businessonboard-address" className="input" placeholder={t("bon_address_placeholder")} value={address} onChange={(e) => setAddress(e.target.value)} style={{ minHeight: 70 }} />
             </div>
             <div className="row gap-10">
-              <div className="field grow"><label>{t("bon_city")}</label><input className="input" placeholder={t("bon_city_placeholder")} value={city} onChange={(e) => { cityTouched.current = true; setCity(e.target.value); }} /></div>
-              <div className="field grow"><label>{t("bon_pincode")}</label><input className="input" placeholder="411001" inputMode="numeric" value={pincode} onChange={(e) => { pincodeTouched.current = true; setPincode(e.target.value.replace(/\D/g, "")); }} /></div>
+              <div className="field grow"><label htmlFor="businessonboard-city">{t("bon_city")}</label><input id="businessonboard-city" className="input" placeholder={t("bon_city_placeholder")} value={city} onChange={(e) => { cityTouched.current = true; setCity(e.target.value); }} /></div>
+              <div className="field grow"><label htmlFor="businessonboard-pincode">{t("bon_pincode")}</label><input id="businessonboard-pincode" className="input" placeholder="411001" inputMode="numeric" value={pincode} onChange={(e) => { pincodeTouched.current = true; setPincode(e.target.value.replace(/\D/g, "")); }} /></div>
             </div>
           </>
         )}
@@ -820,17 +903,29 @@ export default function BusinessOnboard() {
         {step === 4 && (
           <>
             <div className="field">
-              <label>{t("bon_contact_number")}</label>
-              <div className="row" style={{ border: "1.5px solid var(--ink-200)", borderRadius: 10, padding: "0 12px", background: "#fff" }}>
+              <label htmlFor="businessonboard-contact-number">{t("bon_contact_number")}</label>
+              <div className="row" style={{ border: `1.5px solid ${(phoneTouched || phone.trim().length > 0) && phoneProblem ? "var(--red-500)" : "var(--ink-200)"}`, borderRadius: 10, padding: "0 12px", background: "#fff" }}>
                 <Phone size={16} color="var(--ink-400)" />
-                {/* #10 — maxLength={10} counted the RAW keystrokes, so typing
-                    "+91 98765 43210" was clipped to "+91 98765 " before the
-                    strip ran, leaving 7 digits and a Continue button that would
-                    never enable. The cap now applies to digits, and keeping the
-                    LAST ten drops a country code or leading zero instead of the
-                    real number. */}
-                <input className="input" style={{ border: "none" }} inputMode="numeric" placeholder="98765 43210" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(-10))} />
+                {/* Keep what is typed: cutting to the last ten digits turned a mistyped number into a different one
+                    without saying so. normalizePhone drops a country code or trunk 0 when it is saved. */}
+                <input
+                  id="businessonboard-contact-number"
+                  className="input"
+                  style={{ border: "none" }}
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={18}
+                  aria-invalid={Boolean((phoneTouched || phone.trim().length > 0) && phoneProblem)}
+                  placeholder={t("contact_number_placeholder")}
+                  value={phone}
+                  onBlur={() => setPhoneTouched(true)}
+                  onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s()-]/g, ""))}
+                />
               </div>
+              {(phoneTouched || phone.trim().length > 0) && phoneProblem && (
+                <span className="tiny semi" role="alert" style={{ color: "var(--red-600)" }}>{t(CONTACT_PROBLEM_KEYS[phoneProblem])}</span>
+              )}
             </div>
             <div className="field">
               <label>WhatsApp</label>
@@ -852,17 +947,27 @@ export default function BusinessOnboard() {
                 <span className="small">{t("bon_same_as_contact")}</span>
               </button>
               {!whatsappSame && (
-                <div className="row" style={{ border: "1.5px solid var(--ink-200)", borderRadius: 10, padding: "0 12px", background: "#fff" }}>
-                  <Phone size={16} color="var(--ink-400)" />
-                  <input
-                    className="input"
-                    style={{ border: "none" }}
-                    inputMode="numeric"
-                    placeholder={t("bon_whatsapp_placeholder")}
-                    value={whatsapp}
-                    onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, "").slice(-10))}
-                  />
-                </div>
+                <>
+                  <div className="row" style={{ border: `1.5px solid ${(whatsappTouched || whatsapp.trim().length > 0) && whatsappProblem ? "var(--red-500)" : "var(--ink-200)"}`, borderRadius: 10, padding: "0 12px", background: "#fff" }}>
+                    <Phone size={16} color="var(--ink-400)" />
+                    <input
+                      className="input"
+                      style={{ border: "none" }}
+                      type="tel"
+                      inputMode="tel"
+                      maxLength={18}
+                      aria-label={t("bon_whatsapp_placeholder")}
+                      aria-invalid={Boolean(whatsappProblem)}
+                      placeholder={t("bon_whatsapp_placeholder")}
+                      value={whatsapp}
+                      onBlur={() => setWhatsappTouched(true)}
+                      onChange={(e) => setWhatsapp(e.target.value.replace(/[^\d+\s()-]/g, ""))}
+                    />
+                  </div>
+                  {(whatsappTouched || whatsapp.trim().length > 0) && whatsappProblem && (
+                    <span className="tiny semi" role="alert" style={{ color: "var(--red-600)" }}>{t("whatsapp_number_invalid")}</span>
+                  )}
+                </>
               )}
             </div>
             <div className="field">
@@ -882,7 +987,7 @@ export default function BusinessOnboard() {
               <span className="tiny muted">{t("bon_email_hint")}</span>
             </div>
             <div className="field">
-              <label>{t("bon_opening_date")}</label>
+              <label htmlFor="businessonboard-opening-date">{t("bon_opening_date")}</label>
               {/* A real date input, not free text. This used to be a plain
                   text field with placeholder "e.g. 30 May 2026" writing into
                   businesses.opening_date, which is a genuine `date` column —
@@ -892,6 +997,7 @@ export default function BusinessOnboard() {
               <div className="row" style={{ border: "1.5px solid var(--ink-200)", borderRadius: 10, padding: "0 12px", background: "#fff" }}>
                 <Calendar size={16} color="var(--ink-400)" />
                 <input
+                  id="businessonboard-opening-date"
                   type="date"
                   className="input"
                   style={{ border: "none" }}
@@ -934,9 +1040,9 @@ export default function BusinessOnboard() {
         <button
           className="btn btn-primary btn-block"
           disabled={!canNext || submitting || (step === 3 && hasUploadingPhotos)}
-          onClick={() => (step < 4 ? setStep(step + 1) : submit())}
+          onClick={() => (step < 4 ? setStep(step + 1) : void submit())}
         >
-          {step < 4 ? (step === 3 && hasUploadingPhotos ? t("bon_photo_uploading") : "Continue") : submitting ? "Submitting…" : createdId ? "Retry" : "Submit for review"}
+          {step < 4 ? (step === 3 && hasUploadingPhotos ? t("bon_photo_uploading") : "Continue") : submitting ? "Submitting…" : "Submit for review"}
         </button>
       </div>
     </div>

@@ -68,7 +68,7 @@ serve(async (req) => {
     const uid = user.id;
     const { targetType, targetId, enabled } = await req.json();
 
-    if (enabled === undefined) {
+    if (typeof enabled !== "boolean") {
       return new Response(JSON.stringify({ ok: false, message: "Missing enabled value" }), { status: 400, headers: CORS });
     }
 

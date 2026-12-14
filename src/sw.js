@@ -103,8 +103,11 @@ self.addEventListener("push", function (event) {
         // PNG, not SVG — several browsers silently drop SVG notification icons.
         icon: "/icon-192.png",
         badge: "/icon-192.png",
-        // Group by type so a burst of the same kind coalesces into one banner.
-        tag: data.type || "STRYT",
+        // Group bursts by type, except distinct follow requests (/followers) so one
+        // requester's notification never overwrites another's in the browser tray.
+        tag: data.type && deepLink === "/followers" && data.id
+          ? `${data.type}:${data.id}`
+          : data.type || "STRYT",
         renotify: true, // still alerts (sound/vibrate) when a tagged banner updates
         vibrate: [200, 100, 200],
         requireInteraction: false,

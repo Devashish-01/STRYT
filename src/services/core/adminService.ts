@@ -1,4 +1,5 @@
 import { getSupabase, currentUserId } from "@/lib/supabaseClient";
+import { ApiError } from "@/lib/apiClient";
 import { throwIfError } from "@/lib/supabasePage";
 import { notificationService } from "@/services/engagement/notificationService";
 import { functionUrl } from "@/config";
@@ -91,6 +92,17 @@ export interface AdminBugReport {
   reporterRole: "CUSTOMER" | "BUSINESS" | "PROVIDER";
   reporterName: string;
   status: "OPEN" | "REVIEWING" | "RESOLVED" | "DISMISSED";
+  time: string;
+}
+
+export interface AdminSupportTicket {
+  id: string;
+  category: string;
+  email: string;
+  subject: string;
+  message: string;
+  userName: string;
+  status: AdminBugReport["status"];
   time: string;
 }
 
@@ -502,6 +514,33 @@ export const adminService = {
       status: (r.status ?? "OPEN") as AdminBugReport["status"],
       time: relDate(r.created_at),
     }));
+  },
+
+  /** The support email is best-effort, so the team reads tickets here as well. */
+  async supportTickets(): Promise<AdminSupportTicket[]> {
+    const sb = getSupabase();
+    const { data, error } = await sb
+      .from("support_tickets")
+      .select("*, reporter:users!user_id(name)")
+      .order("created_at", { ascending: false });
+    throwIfError(error);
+    return (data ?? []).map((t) => ({
+      id: t.id,
+      category: t.category ?? "",
+      email: t.email ?? "",
+      subject: t.subject ?? "",
+      message: t.message ?? "",
+      userName: t.reporter?.name || "Anonymous",
+      status: (t.status ?? "OPEN") as AdminSupportTicket["status"],
+      time: relDate(t.created_at),
+    }));
+  },
+
+  async resolveSupportTicket(id: string, status: AdminSupportTicket["status"]) {
+    const sb = getSupabase();
+    const { data, error } = await sb.from("support_tickets").update({ status }).eq("id", id).select("id").maybeSingle();
+    throwIfError(error);
+    if (!data) throw new ApiError(403, { code: "FORBIDDEN", message: "Could not update this ticket." });
   },
 
   async resolveBugReport(id: string, status: AdminBugReport["status"]) {

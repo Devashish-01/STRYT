@@ -97,7 +97,7 @@ Manages user accounts, customer onboarding states, authentication rate-limiting,
 | `notif_offers` | `boolean` | No | Field storing `notif offers` |
 | `notif_quiet_hours` | `boolean` | No | Field storing `notif quiet hours` |
 | `notif_silent` | `boolean` | No | Field storing `notif silent` |
-| `notification_radius_km` | `number` | Yes | Field storing `notification radius km` |
+| `notification_radius_km` | `numeric(7,1)` | Yes | The user's app-wide discovery radius in km (20000 = World), synced between devices. It does not decide which alerts are sent. Whole numbers only until `20261214110000`, not yet applied |
 | `onboarding_completed_at` | `string` | Yes | Field storing `onboarding completed at` |
 | `phone` | `string` | Yes | E.164 normalized phone number used for primary authentication |
 | `provider_password_hash` | `string` | Yes | Field storing `provider password hash` |
@@ -153,12 +153,12 @@ Manages user accounts, customer onboarding states, authentication rate-limiting,
 
 #### `auth_bridge_attempts`
 
-**Purpose**: Security rate-limiting ledger recording IP and phone authentication bridge attempts using SHA-256 hashed keys.
+**Purpose**: Security rate-limiting ledger recording IP and phone authentication bridge attempts using SHA-256 hashed keys. From `20261214170000` (not yet applied) it also counts support emails (`support` bucket, key = user id, 5 an hour).
 
 | Column | Data Type | Nullable | Details / Business Description |
 | :--- | :--- | :---: | :--- |
 | `at` | `string` | No | Timestamp of the authentication attempt |
-| `bucket` | `'ip' | 'phone'` | No | Rate limit bucket: 'ip' or 'phone' |
+| `bucket` | `'ip' | 'phone' | 'support'` | No | Rate limit bucket (`support` from `20261214170000`) |
 | `id` | `number (identity)` | No | Identity primary key |
 | `key_hash` | `string` | No | SHA-256 hash prefix of the IP address or phone number (never raw PII) |
 
@@ -352,12 +352,13 @@ Powers merchant storefronts, operating models (retail, food, salon, service shop
 | `bookings_enabled` | `boolean` | Yes | Field storing `bookings enabled` |
 | `boost_reminder_sent` | `boolean` | No | Field storing `boost reminder sent` |
 | `boosted_until` | `string` | Yes | Field storing `boosted until` |
-| `broadcast_radius` | `number` | No | Field storing `broadcast radius` |
+| `broadcast_radius` | `numeric(7,1)` | No | The listing's reach in km (20000 = World): bookings, lead matching, post reach, and typed search from that far away. Whole numbers only until `20261214110000`, not yet applied |
 | `broadcast_radius_km` | `number` | Yes | Field storing `broadcast radius km` |
 | `call_count` | `number` | Yes | Field storing `call count` |
 | `category_id` | `string` | Yes | Entity relation ID references `categorys` |
 | `category_name` | `string` | Yes | Field storing `category name` |
 | `city` | `string` | Yes | Field storing `city` |
+| `client_submission_id` | `uuid` | Yes | Registration attempt that created the row; unique per owner while not deleted (`idx_businesses_owner_submission`, `20261214100000`, not yet applied) |
 | `cover_image` | `string` | Yes | Field storing `cover image` |
 | `created_at` | `string` | Yes | Record creation timestamptz (default now()) |
 | `default_slot_capacity` | `number` | No | Field storing `default slot capacity` |
@@ -404,7 +405,7 @@ Powers merchant storefronts, operating models (retail, food, salon, service shop
 | `pending_lat` | `number` | Yes | Field storing `pending lat` |
 | `pending_lng` | `number` | Yes | Field storing `pending lng` |
 | `pending_location_requested_at` | `string` | Yes | Field storing `pending location requested at` |
-| `phone` | `string` | Yes | Field storing `phone` |
+| `phone` | `string` | Yes | Listing contact number. Signed-in writes are checked and stored as `+91XXXXXXXXXX` by `trg_validate_listing_contact` (`20261214100000`, not yet applied) |
 | `pincode` | `string` | Yes | Field storing `pincode` |
 | `price_for_two` | `number` | Yes | Field storing `price for two` |
 | `pro_until` | `string` | Yes | Field storing `pro until` |
@@ -427,7 +428,11 @@ Powers merchant storefronts, operating models (retail, food, salon, service shop
 | `verification_reviewed_by` | `string` | Yes | Field storing `verification reviewed by` |
 | `verification_status` | `string` | Yes | Field storing `verification status` |
 | `view_count` | `number` | Yes | Field storing `view count` |
-| `whatsapp` | `string` | Yes | Field storing `whatsapp` |
+| `whatsapp` | `string` | Yes | Optional WhatsApp number, same rule as `phone` |
+
+**Listing contact guard** ([`20261214100000`](../../../supabase/migrations/20261214100000_listing_idempotency_and_contact_guard.sql), written 2026-12-14, not yet applied): `public.guard_listing_contact()` runs before insert or update of `phone` / `whatsapp` on `businesses` and of `phone` on `providers`. For signed-in writers it requires a reachable Indian mobile or landline (`private.normalize_contact_number`), stores `+91XXXXXXXXXX` and raises `CONTACT_NUMBER_REQUIRED` / `CONTACT_NUMBER_INVALID`. Only changed values are checked; service-role and SQL writes are left alone.
+
+**Discovery radius** ([`20261214110000`](../../../supabase/migrations/20261214110000_discovery_reach_and_radius.sql), written 2026-12-14, not yet applied): `businesses_nearby`, `providers_nearby`, `search_businesses_nearby`, `search_providers_nearby`, `category_counts_nearby`, `community_posts_nearby` and `stories_nearby` are `SECURITY INVOKER`. Guests are clamped to 1 km; signed-in callers to 20000 km (World) after this migration, 50 km before it. After it, the two search functions also return a listing whose own reach covers the viewer when the query has at least two characters; browsing feeds use the viewer's radius alone. The radius columns of `users`, `businesses`, `providers` and `requests` become `numeric(7,1)` so 500 m can be stored.
 
 ---
 
@@ -704,12 +709,12 @@ Manages individual service professionals, verified tradespeople, certifications,
 | `owner_enabled` | `boolean` | No | Field storing `owner enabled` |
 | `package_key` | `string` | Yes | Field storing `package key` |
 | `payment_timing` | `string` | No | Field storing `payment timing` |
-| `phone` | `string` | Yes | Field storing `phone` |
+| `phone` | `string` | Yes | Listing contact number, same guard as `businesses.phone` (`20261214100000`, not yet applied) |
 | `rating_avg` | `number` | Yes | Field storing `rating avg` |
 | `rating_count` | `number` | Yes | Field storing `rating count` |
 | `rejection_reason` | `string` | Yes | Field storing `rejection reason` |
 | `response_time` | `string` | Yes | Field storing `response time` |
-| `service_radius_km` | `number` | Yes | Operational service coverage radius |
+| `service_radius_km` | `numeric(7,1)` | Yes | Operational service coverage radius, also the reach a typed search honours. Whole numbers only until `20261214110000`, not yet applied |
 | `show_email_publicly` | `boolean` | Yes | Field storing `show email publicly` |
 | `show_phone_publicly` | `boolean` | Yes | Field storing `show phone publicly` |
 | `skills` | `string[]` | Yes | Field storing `skills` |
@@ -1387,6 +1392,8 @@ Community request board ("I need..."), neighborhood me-too aggregations, vendor 
 
 **Purpose**: Public broadcast requests posted by customers seeking goods, services, or specialized repairs.
 
+**Posting limit** (`20261214170000`, not yet applied): 5 an hour and 15 a day per person, enforced by `trg_limit_request_posting` (error `REQUEST_LIMIT_REACHED`); admins and server jobs are exempt.
+
 **Foreign Key Relationships**:
 - `category_id` -> `categories(id)` *(requests_category_id_fkey)*
 - `requester_user_id` -> `users(id)` *(requests_requester_user_id_fkey)*
@@ -1700,6 +1707,8 @@ Neighborhood social feed, 24-hour ephemeral stories, comments, reactions, follow
 | `post_id` | `string` | No | References community_posts(id) |
 | `shared_phone` | `string` | Yes | Field storing `shared phone` |
 
+**Writes** (from `20261214150000`, written 2026-12-14, not yet applied): inserts follow the post's comment setting and the rate limit (the `FOR ALL` owner policy that skipped them is dropped), a blocked pair cannot comment on or reply to each other (`20261214140000`), and the trigger `private.stamp_authorship()` sets the author name, avatar and dates for `community_posts`, `post_comments` and `stories`. Authors edit comments only through the edit RPCs; community posts are edited through RPCs and deleted by their author.
+
 ---
 
 #### `comment_reactions`
@@ -1764,7 +1773,9 @@ Neighborhood social feed, 24-hour ephemeral stories, comments, reactions, follow
 | `follower_user_id` | `string` | No | User account foreign key references public.users(id) |
 | `id` | `string` | No | Unique primary key identifier |
 | `target_id` | `string` | No | Target entity followed |
-| `target_type` | `string` | No | 'BUSINESS' or 'PROVIDER' |
+| `target_type` | `string` | No | 'BUSINESS', 'PROVIDER' or 'USER' |
+
+**Person follows** go through approval (`20261204031000`, `20261204032200`): `set_personal_follow` adds a row to `follow_requests` (requester, target) and one `SYSTEM` notification for the target, and `respond_to_follow_request` turns it into a `follows` row. From `20261214120000` (written 2026-12-14, not yet applied) the notification names the requester through `private.person_label` (real name only with `show_name_publicly`, else alias, else first name).
 
 ---
 
@@ -2222,6 +2233,8 @@ Enforces platform safety through multi-criteria ratings, peer endorsements, comm
 | `status` | `string` | No | Field storing `status` |
 | `updated_at` | `string` | Yes | Last update timestamptz (auto-updated by trigger) |
 
+From `20261214140000` (written 2026-12-14, not yet applied) requests are made only through `request_location_share` (no direct insert), and a block ends access both ways: grants, pending request notices and live-share recipients are removed, and `get_shared_location` / `get_live_share` refuse a blocked viewer. Repeat requests within an hour reach the inbox without a push (`private.notice_cooldowns`; the notice carries `metadata.suppressPush`, which `push_on_notification_insert` honours).
+
 ---
 
 #### `sos_alerts`
@@ -2362,6 +2375,8 @@ Product telemetry, event tracking, frontend error monitoring, customer support t
 
 **Purpose**: User-submitted bug tickets with screenshots and reproduction steps.
 
+**Access**: admins read and update; a signed-in user can insert only as themselves or anonymously (`20261214170000`, not yet applied).
+
 **Foreign Key Relationships**:
 - `user_id` -> `users(id)` *(bug_reports_user_id_fkey)*
 
@@ -2379,6 +2394,8 @@ Product telemetry, event tracking, frontend error monitoring, customer support t
 #### `support_tickets`
 
 **Purpose**: Customer and merchant helpdesk support cases.
+
+**Access**: admins read and update (the admin panel's **Support** tab; status changes are written to `admin_actions` from `20261214170000`); a signed-in user can insert only as themselves or anonymously (`20261214170000`, not yet applied). The `send-support-email` copy to the team inbox is best-effort.
 
 **Foreign Key Relationships**:
 - `user_id` -> `users(id)` *(support_tickets_user_id_fkey)*
@@ -2629,9 +2646,9 @@ STRYT implements strict transactional integrity via PostgreSQL `SECURITY DEFINER
 | `get_tracking(p_token)` | SECURITY DEFINER | Tokenized public endpoint allowing recipient order tracking via tracking URL token without requiring customer login. |
 | `bulk_deal_pledge_join(p_deal_id, p_quantity, ...)` | SECURITY DEFINER | Atomic join to group buying deal. Verifies deal is `ACTIVE`, checks quota headroom, prevents pledge modifications once deposit is paid, and increments `pledged_quantity`. |
 | `catalog_item_adjust_quantity(p_item_id, p_delta)` | SECURITY DEFINER | Under row lock (`FOR UPDATE`), safely applies inventory delta adjustments, recalculates `stock_status`, and guards against race conditions between multiple cashiers. |
-| `_verify_entity_password(p_kind, p_entity_id, p_password)` | SECURITY DEFINER | Verifies SHA-256 salted password hashes for business and provider console accounts. Implements exponential backoff lockouts (capped at 24h) in `entity_password_attempts`. |
+| `_verify_entity_password(p_kind, p_entity_id, p_password)` | SECURITY DEFINER (internal) | Verifies SHA-256 salted password hashes for business and provider console accounts. Implements exponential backoff lockouts (capped at 24h) in `entity_password_attempts`. From `20261214130000` (not yet applied) only server code can call it, as with the unused `broadcast_new_listing`, `broadcast_offer_to_nearby` and `notify_agreement_confirm`. |
 | `try_lease_phone_login(p_user_id, p_seconds)` | SECURITY DEFINER | Acquires an exclusive 15-second distributed lease in `phone_login_lease` during OTP verification to prevent concurrent sign-in race conditions. |
-| `bridge_rate_check(p_bucket, p_key_hash, p_limit, p_window)` | SECURITY DEFINER | Evaluates rate limit counters in `auth_bridge_attempts` for IP and phone buckets without rolling back on rejection. |
+| `bridge_rate_check(p_bucket, p_key_hash, p_limit, p_window)` | SECURITY DEFINER | Evaluates rate limit counters in `auth_bridge_attempts` for IP, phone and support-email buckets without rolling back on rejection. |
 | `my_day_no_at(p_target_id)` | SECURITY DEFINER | Signed-in customer's number at a business/provider for today, assigning it if needed (`UNAUTHENTICATED`, `TARGET_NOT_FOUND`). Used for the UPI note on pay-first screens before the order row exists; the order then gets the same number. Granted to `authenticated` only. |
 | `assign_daily_customer_number(p_target_id, p_business_date, p_customer_user_id)` / `new_order_code()` | SECURITY DEFINER (internal) | Number allocator and `ST-XXXXXX` generator behind triggers `zz_assign_day_number` (BEFORE INSERT on `appointments` and `queue_tokens`; named `zz_` so they run after the existing insert validators). Revoked from every app role. `trg_guard_day_number_columns` (BEFORE UPDATE) raises `ORDER_NUMBER_IMMUTABLE` if a client changes `business_date`, `day_no`, `day_seq` or `order_code`. |
 | `my_engagement_summary()` | SECURITY DEFINER, STABLE | (`20261209020000`, live on staging + production 2026-12-09, APPLY_LOG row 89) Caller-only flags `has_stay` (any LINKED `pg_residents` row), `has_stay_invite` (reuses `pg_my_pending_invites()`), `has_queues`, `has_agreements` (as requester or responder; all four probes use existing indexes). Drives opt-in menu rows and lets Home/Profile skip the PG RPCs for non-residents. Granted to `authenticated` only; the client shows every row if it fails. |
@@ -2652,7 +2669,13 @@ Every public table in STRYT enforces Row Level Security (`ALTER TABLE ... ENABLE
 - **Customer Self-Access**: Users can read and write only their own records (`auth.uid() = user_id`).
 - **Merchant & Team Scopes**: Store team members access business data using `has_business_scope(business_id, auth.uid(), scope)` which validates active staff credentials and role permissions.
 - **Dormant Feature Lockdown**: Legacy and dormant feature tables (`subscriptions`, `subscription_logs`, `pro_payments`) have all client write permissions revoked (`REVOKE ALL ... FROM authenticated, anon`) to prevent unauthorized state manipulation.
+- **Client write guards** (`20261214160000`, not yet applied): orders are created only through `appointment_create` / walk-in RPCs (`appt_insert` is dropped) and clients cannot change an order's money, parties or target; queue joins are forced to `WAITING` / `UNPAID` with the server's time; `private.guard_rating_write()` blocks self-reviews, moving a review and replies by anyone but the listing's side, requires a completed agreement to review a person, computes `is_verified_booking`, and a unique index allows one plain review per listing; `private.keep_server_owned_columns()` keeps rating averages, counters, promotion and pro fields on `businesses`, `providers`, `users` and `requests`; direct writes to `boosts`, `user_stamps` (use `increment_stamp`), `societies`, `society_members` and `gate_passes` are closed; no one can vouch for or endorse their own provider profile.
+- **Abuse and upload limits** (`20261214170000`, not yet applied): the `uploads` bucket accepts images only and `verification-docs` images or PDF, both up to 10 MB; support emails are limited to 5 an hour per user; a person can post 5 requests an hour and 15 a day (each notifies up to 600 people nearby; counted in `private.request_post_log`); saved-search alerts fire once when a listing goes live, never for blocked people, and treat `%`/`_` literally; tickets and bug reports can only be filed as yourself.
+- **Verified identifiers** (`20261214180000`, not yet applied): adding staff or an emergency contact by phone or email matches only verified sign-in identifiers (`auth.users`), never the profile's typed `phone`/`email`; usernames are unique.
+- **Queue idle close** (`20261214190000`, not yet applied): `close_stale_queue_tokens()` switches an idle queue off only when a waiting customer's place is older than 90 minutes, so joining a quiet queue no longer closes it.
+- **Release `ISSUE-001`–`011` gap closure** (`20261214200000`, not yet applied): `private.notify_listing_submitted()` records one persistent `SYSTEM` registration confirmation per signed-in listing insert; `search_businesses_nearby` and `search_providers_nearby` collapse whitespace, escape LIKE wildcards, match punctuation-stripped names and rank exact/prefix hits ahead of distant catalog matches; `appointment_create` and `appointment_create_walk_in_payment` enforce commerce and delivery capabilities server-side (`private.business_supports_commerce`).
 - **Audit Retention Isolation**: Compliance table `private.deleted_account_registrations` resides outside the `public` schema and is completely inaccessible to PostgREST clients.
+- **PostGIS reference table**: `public.spatial_ref_sys` cannot have row security (owned by `supabase_admin`); from `20261214130000` (not yet applied) a trigger refuses writes by `anon` and `authenticated` (`GAPS_LOG` #31).
 
 ## 8. Indexing & Query Optimization Strategies
 

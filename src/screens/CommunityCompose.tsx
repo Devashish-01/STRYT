@@ -57,15 +57,6 @@ function readSellerContext(state: unknown): SellerContext | null {
   return null;
 }
 
-/** The radius the post will actually reach, mirroring communityService.feed()'s
- *  own source of truth so the composer can't promise a reach the feed won't
- *  honour. */
-function reachRadiusKm(): number {
-  const saved = typeof localStorage !== "undefined" ? localStorage.getItem("settings_radius") : null;
-  const parsed = saved ? parseFloat(saved) : NaN;
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 5;
-}
-
 export default function CommunityCompose() {
   const nav = useNavigate();
   const loc = useLocation();
@@ -260,7 +251,6 @@ export default function CommunityCompose() {
     ? sellerBiz?.id === sellerCtx.id && canStartSellerWork(sellerBiz, "posts")
     : sellerProv?.id === sellerCtx.id && canStartSellerWork(sellerProv, "posts"));
   const canPost = (isBulkBuying ? showBulkBuying && campaignValidation.ok : canPublish && validation.ok) && !posting && !uploading && !sellerCtxLoading;
-  const reachKm = reachRadiusKm();
   const photoForward = !!draft.type && PHOTO_FORWARD_TYPES.includes(draft.type);
   const policyMeta = COMMENT_POLICY_META[draft.commentPolicy];
 
@@ -439,7 +429,7 @@ export default function CommunityCompose() {
               onClick={() => setPlacePickerOpen(true)}
               aria-label={t("ccp_change_about")}
             >
-              <MapPin size={11} /> {postPlace?.area || area || "your street"} · {reachKm} km
+              <MapPin size={11} /> {postPlace?.area || area || t("ccp_your_street")} · {t("ccp_seen_nearby")}
               <span className="semi" style={{ color: "var(--brand-700)", marginLeft: 5 }}>{t("ccp_change")}</span>
             </button>
           </div>

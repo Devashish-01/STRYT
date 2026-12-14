@@ -41,7 +41,7 @@ test("account deletion: schedule, storefront hidden, cancel restores it", async 
     await expect(owner).toHaveURL(/\/auth\/deletion-pending$/);
 
     // The salon is hidden from everyone else while deletion is pending.
-    await expectAfterReload(guest, () => guest.getByRole("heading", { name: "Shop not found" }));
+    await expectAfterReload(guest, () => guest.getByRole("heading", { name: "Business not found" }));
     await expect(guest.getByRole("heading", { name: "Test Salon One" })).toHaveCount(0);
   } finally {
     await keepAccountIfPending(owner);

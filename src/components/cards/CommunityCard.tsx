@@ -5,11 +5,11 @@ import type { Business, Provider, CommunityPost, BookmarkTarget } from "@/types"
 import { SafeImg } from "../common";
 import { useApp } from "@/store";
 import { useI18n } from "@/lib/i18n";
-import { displayName as safeName } from "@/lib/publicName";
+import { aliasName } from "@/lib/publicName";
 import { openProfile } from "@/lib/profileSheet";
 import { communityService } from "@/services";
 import { useQuery } from "@/hooks/useApi";
-import { resolveRecommendations, type ResolvedRecommendation } from "@/lib/communityRecommendations";
+import { recommendFailureKey, resolveRecommendations, type ResolvedRecommendation } from "@/lib/communityRecommendations";
 import { haptics } from "@/lib/haptics";
 import { COMMUNITY_TYPE_META } from "@/lib/communityTypes";
 import { SEVERITY_TONE, isPollClosed, postMedia, severityMeta, timeLeftLabel } from "@/lib/communityPost";
@@ -185,16 +185,17 @@ export function CommunityCard({ post, onRefetch, onHide, onMute }: {
   async function handleRecommend(listingType: BookmarkTarget, listingId: string) {
     setRecommendOpen(false);
     haptics.medium();
-    const byName = safeName(user.name, "A neighbor");
+    // The same public name the server records: an alias unless the person chose to show their name.
+    const byName = aliasName(user);
     const type = listingType as "BUSINESS" | "PROVIDER";
     setRecsOverride([...(post.recommendations ?? []), { listingType: type, listingId, byName }]); // optimistic
     try {
       await communityService.recommendListing(post.id, type, listingId, byName);
       haptics.success();
       onRefetch?.();
-    } catch {
+    } catch (error) {
       setRecsOverride(null); // revert so the UI never lies
-      showToast("Couldn't add recommendation — try again");
+      showToast(t(recommendFailureKey(error)));
     }
   }
 

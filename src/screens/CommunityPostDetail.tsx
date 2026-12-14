@@ -15,7 +15,8 @@ import PhotoViewer, { type PhotoViewerItem } from "@/components/PhotoViewer";
 import ListingPickerSheet, { type PickedListing } from "@/components/ListingPickerSheet";
 import type { CommunityPost, Comment, CommentPolicy, PostTag } from "@/types";
 import { openProfile } from "@/lib/profileSheet";
-import { resolveRecommendations, type ResolvedRecommendation } from "@/lib/communityRecommendations";
+import { recommendFailureKey, resolveRecommendations, type ResolvedRecommendation } from "@/lib/communityRecommendations";
+import { aliasName } from "@/lib/publicName";
 import { haptics } from "@/lib/haptics";
 import { COMMUNITY_TYPE_META, MAX_POST_MEDIA, MIN_TITLE_LEN } from "@/lib/communityTypes";
 import {
@@ -126,10 +127,10 @@ export default function CommunityPostDetail() {
   async function handleRecommend(listingType: "BUSINESS" | "PROVIDER", listingId: string) {
     setRecommendOpen(false);
     try {
-      await communityService.recommendListing(id, listingType, listingId, user.name || "A neighbor");
+      await communityService.recommendListing(id, listingType, listingId, aliasName(user));
       showToast(t("cpd_recommendation_added"));
     } catch (e) {
-      showToast(errorMessage(e, "Couldn't add recommendation — try again"));
+      showToast(t(recommendFailureKey(e)));
     }
   }
   const [commentSort, setCommentSort] = useState<CommentSort>("top");

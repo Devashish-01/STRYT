@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Plus, X, Copy, Check, Clock } from "@/components/Icons";
 import {
-  DAY_CODES,
+  DAY_CODES, WEEKDAY_CODES, MON_SAT_CODES, weekLayoutOf, shapeWeek, findDayRangeProblem,
   parseHoursValue, serializeHoursValue, parseTimeToMinutes, formatWeeklyHoursForDisplay,
 } from "@/utils/availability";
-import type { DayCode, DaySchedule, WeeklyHours } from "@/utils/availability";
+import type { DayCode, DaySchedule, WeeklyHours, WeekLayout } from "@/utils/availability";
+import { useI18n } from "@/lib/i18n";
 
 // TimeRange values are always 24hr "HH:MM" (what <input type="time"> requires) — these are
 // the editor's own UI-side defaults, distinct from the 12hr DEFAULT_START_TIME/DEFAULT_END_TIME
@@ -25,13 +26,6 @@ function cloneSchedule(ds: DaySchedule): DaySchedule {
   return { open: ds.open, ranges: ds.ranges.map((r) => ({ ...r })) };
 }
 
-function isUniformWeek(w: WeeklyHours): boolean {
-  if (!DAY_CODES.every((d) => w.days[d].open)) return false;
-  const key = (d: DayCode) => w.days[d].ranges.map((r) => `${r.from}-${r.to}`).join(",");
-  const first = key("Mon");
-  return DAY_CODES.every((d) => key(d) === first);
-}
-
 function Toggle({ on, onClick, size = "md" }: { on: boolean; onClick: () => void; size?: "md" | "sm" }) {
   const w = size === "sm" ? 40 : 44;
   const h = size === "sm" ? 24 : 26;
@@ -49,9 +43,12 @@ function Toggle({ on, onClick, size = "md" }: { on: boolean; onClick: () => void
 }
 
 export default function WeeklyHoursEditor({ initialRaw, onChange }: Props) {
+  const { t, tf } = useI18n();
   const [w, setW] = useState<WeeklyHours>(() => parseHoursValue(initialRaw));
   const [savedWeeklyDays, setSavedWeeklyDays] = useState<Record<DayCode, DaySchedule> | null>(null);
-  const [perDayMode, setPerDayMode] = useState<boolean>(() => !isUniformWeek(parseHoursValue(initialRaw)));
+  const [layout, setLayout] = useState<WeekLayout>(() => weekLayoutOf(parseHoursValue(initialRaw)));
+  // The hours as they were before a simpler layout flattened them, until the owner changes something there.
+  const keptDays = useRef<Record<DayCode, DaySchedule> | null>(null);
   const [copyMenuDay, setCopyMenuDay] = useState<DayCode | null>(null);
   const [copyTargets, setCopyTargets] = useState<Set<DayCode>>(new Set());
 
@@ -71,25 +68,29 @@ export default function WeeklyHoursEditor({ initialRaw, onChange }: Props) {
     }
   }
 
-  function setDaySchedule(d: DayCode, ds: DaySchedule) {
-    commit({ ...w, days: { ...w.days, [d]: ds } });
-  }
-
-  function setAllDays(ds: DaySchedule) {
-    const days = {} as Record<DayCode, DaySchedule>;
-    for (const d of DAY_CODES) days[d] = cloneSchedule(ds);
+  function editDays(days: Record<DayCode, DaySchedule>) {
+    keptDays.current = null;
     commit({ ...w, days });
   }
 
-  function switchToPerDay() {
-    setPerDayMode(true);
+  function setDaySchedule(d: DayCode, ds: DaySchedule) {
+    editDays({ ...w.days, [d]: ds });
   }
 
-  function switchToSameEveryDay() {
-    const sourceDay = DAY_CODES.find((d) => w.days[d].open) ?? "Mon";
-    const source = w.days[sourceDay].open ? w.days[sourceDay] : { open: true, ranges: [{ from: UI_DEFAULT_FROM, to: UI_DEFAULT_TO }] };
-    setAllDays(source);
-    setPerDayMode(false);
+  /** One set of hours edited for the whole week, Monday to Saturday, or Monday to Friday. */
+  function setSharedDays(ds: DaySchedule) {
+    const days = { ...w.days };
+    const targets = layout === "same" ? DAY_CODES : layout === "mon_sat" ? MON_SAT_CODES : WEEKDAY_CODES;
+    for (const d of targets) days[d] = cloneSchedule(ds);
+    editDays(days);
+  }
+
+  function switchLayout(target: WeekLayout) {
+    if (target === layout) return;
+    const base = keptDays.current ?? w.days;
+    keptDays.current = base;
+    commit({ ...w, days: shapeWeek(base, target, { from: UI_DEFAULT_FROM, to: UI_DEFAULT_TO }) });
+    setLayout(target);
   }
 
   function addRange(d: DayCode) {
@@ -110,29 +111,6 @@ export default function WeeklyHoursEditor({ initialRaw, onChange }: Props) {
     setDaySchedule(d, { ...ds, ranges });
   }
 
-  /** What's wrong with a day's shifts, in the owner's words. Overnight (to < from) is legitimate — a kitchen open
-   *  till 2am — so only an equal pair or a genuine overlap is flagged. */
-  function dayProblem(ranges: { from: string; to: string }[]): string | null {
-    for (const r of ranges) {
-      if (!r.from || !r.to) return "Set both a start and an end time.";
-      if (r.from === r.to) return "Start and end can't be the same time.";
-    }
-    if (ranges.length === 2) {
-      const [a, b] = ranges;
-      const span = (r: { from: string; to: string }) => {
-        const [fh, fm] = r.from.split(":").map(Number);
-        const [th, tm] = r.to.split(":").map(Number);
-        const start = fh * 60 + fm;
-        const end = th * 60 + tm;
-        return { start, end: end > start ? end : end + 1440 };
-      };
-      const x = span(a);
-      const y = span(b);
-      if (x.start < y.end && y.start < x.end) return "The two shifts overlap — give them separate times.";
-    }
-    return null;
-  }
-
   function toggleDayOpen(d: DayCode) {
     const ds = w.days[d];
     setDaySchedule(d, ds.open
@@ -150,7 +128,7 @@ export default function WeeklyHoursEditor({ initialRaw, onChange }: Props) {
     const source = cloneSchedule(w.days[copyMenuDay]);
     const days = { ...w.days };
     for (const d of copyTargets) days[d] = cloneSchedule(source);
-    commit({ ...w, days });
+    editDays(days);
     setCopyMenuDay(null);
   }
 
@@ -174,43 +152,54 @@ export default function WeeklyHoursEditor({ initialRaw, onChange }: Props) {
         style={{ padding: "10px 12px", borderRadius: 12, background: "var(--surface)", width: "100%", border: w.mode === "24x7" ? "2px solid var(--brand-500)" : "1px solid var(--line)" }}
         onClick={toggle24x7}
       >
-        <span className="semi small">Open 24×7</span>
+        <span className="semi small">{t("whe_open_24x7")}</span>
         <Toggle on={w.mode === "24x7"} onClick={toggle24x7} />
       </button>
 
       {w.mode !== "24x7" && (
         <>
-          {/* Same every day ⇄ Different per day */}
-          <div className="row gap-8">
-            <button type="button" className={`chip ${!perDayMode ? "active" : ""}`} style={{ flex: 1 }} onClick={switchToSameEveryDay}>
-              Same every day
-            </button>
-            <button type="button" className={`chip ${perDayMode ? "active" : ""}`} style={{ flex: 1 }} onClick={switchToPerDay}>
-              Different per day
-            </button>
+          <div className="row gap-8 wrap">
+            {([["same", "whe_same_every_day"], ["weekdays", "whe_weekdays"], ["mon_sat", "whe_mon_sat"], ["custom", "whe_custom"]] as const).map(([key, label]) => (
+              <button key={key} type="button" aria-pressed={layout === key} className={`chip ${layout === key ? "active" : ""}`}
+                style={{ flex: "1 1 42%" }} onClick={() => switchLayout(key)}>
+                {t(label)}
+              </button>
+            ))}
           </div>
 
-          {!perDayMode ? (
-            <div className="card" style={{ padding: 12 }}>
+          {layout !== "custom" && (
+            <div className="card col gap-8" style={{ padding: 12 }}>
+              {layout === "weekdays" && <div className="semi small">{t("whe_weekdays_label")}</div>}
+              {layout === "mon_sat" && <div className="semi small">{t("whe_mon_sat_label")}</div>}
               <RangesEditor
                 ranges={w.days.Mon.ranges}
+                addLabel={t("whe_add_shift")}
                 onRemove={(i) => {
                   const next = w.days.Mon.ranges.filter((_, idx) => idx !== i);
-                  setAllDays({ open: true, ranges: next.length ? next : [{ from: UI_DEFAULT_FROM, to: UI_DEFAULT_TO }] });
+                  setSharedDays({ open: true, ranges: next.length ? next : [{ from: UI_DEFAULT_FROM, to: UI_DEFAULT_TO }] });
                 }}
                 onUpdate={(i, patch) => {
                   const next = w.days.Mon.ranges.map((r, idx) => (idx === i ? { ...r, ...patch } : r));
-                  setAllDays({ open: true, ranges: next });
+                  setSharedDays({ open: true, ranges: next });
                 }}
-                onAdd={(next) => setAllDays({ open: true, ranges: next })}
+                onAdd={(next) => setSharedDays({ open: true, ranges: next })}
               />
+              {findDayRangeProblem(w.days.Mon.ranges) && (
+                <span className="tiny semi" role="alert" style={{ color: "var(--red-600)" }}>{findDayRangeProblem(w.days.Mon.ranges)}</span>
+              )}
             </div>
-          ) : (
+          )}
+
+          {layout !== "same" && (
             <div className="card" style={{ overflow: "hidden" }}>
-              {DAY_CODES.map((d, i) => {
+              {(layout === "weekdays"
+                ? DAY_CODES.filter((d) => !WEEKDAY_CODES.includes(d))
+                : layout === "mon_sat"
+                  ? DAY_CODES.filter((d) => !MON_SAT_CODES.includes(d))
+                  : DAY_CODES).map((d, i, shown) => {
                 const ds = w.days[d];
                 return (
-                  <div key={d} style={{ borderBottom: i < DAY_CODES.length - 1 ? "1px solid var(--line)" : "none" }}>
+                  <div key={d} style={{ borderBottom: i < shown.length - 1 ? "1px solid var(--line)" : "none" }}>
                     <div className="row gap-10" style={{ padding: "12px 14px", alignItems: "flex-start" }}>
                       <span className="semi small" style={{ width: 36, paddingTop: 4 }}>{d}</span>
                       <Toggle size="sm" on={ds.open} onClick={() => toggleDayOpen(d)} />
@@ -230,24 +219,26 @@ export default function WeeklyHoursEditor({ initialRaw, onChange }: Props) {
                           ))}
                           {ds.ranges.length < 2 && (
                             <button type="button" className="tiny semi" style={{ color: "var(--brand-600)", textAlign: "left" }} onClick={() => addRange(d)}>
-                              <Plus size={11} style={{ marginRight: 2, verticalAlign: -1 }} /> Add second shift
+                              <Plus size={11} style={{ marginRight: 2, verticalAlign: -1 }} /> {t("whe_add_shift")}
                             </button>
                           )}
-                          {dayProblem(ds.ranges) && (
-                            <span className="tiny semi" style={{ color: "var(--red-600)" }}>{dayProblem(ds.ranges)}</span>
+                          {findDayRangeProblem(ds.ranges) && (
+                            <span className="tiny semi" role="alert" style={{ color: "var(--red-600)" }}>{findDayRangeProblem(ds.ranges)}</span>
                           )}
                         </div>
                       ) : (
-                        <span className="grow tiny muted" style={{ textAlign: "right", paddingTop: 5 }}>Closed</span>
+                        <span className="grow tiny muted" style={{ textAlign: "right", paddingTop: 5 }}>{t("whe_closed")}</span>
                       )}
-                      <button type="button" className="icon-btn" style={{ width: 26, height: 26, flexShrink: 0 }} onClick={() => openCopyMenu(d)} title={`Copy ${d}'s hours to other days`}>
-                        <Copy size={13} />
-                      </button>
+                      {layout === "custom" && (
+                        <button type="button" className="icon-btn" style={{ width: 26, height: 26, flexShrink: 0 }} onClick={() => openCopyMenu(d)} title={`Copy ${d}'s hours to other days`}>
+                          <Copy size={13} />
+                        </button>
+                      )}
                     </div>
 
-                    {copyMenuDay === d && (
+                    {layout === "custom" && copyMenuDay === d && (
                       <div className="col gap-8" style={{ padding: "0 14px 14px 60px" }}>
-                        <div className="tiny muted">Copy {d}'s hours to:</div>
+                        <div className="tiny muted">{tf("whe_copy_to", { day: d })}</div>
                         <div className="row wrap gap-6">
                           {DAY_CODES.filter((o) => o !== d).map((o) => {
                             const checked = copyTargets.has(o);
@@ -270,8 +261,8 @@ export default function WeeklyHoursEditor({ initialRaw, onChange }: Props) {
                           })}
                         </div>
                         <div className="row gap-8">
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCopyMenuDay(null)}>Cancel</button>
-                          <button type="button" className="btn btn-primary btn-sm" disabled={copyTargets.size === 0} onClick={applyCopy}>Apply</button>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCopyMenuDay(null)}>{t("cancel")}</button>
+                          <button type="button" className="btn btn-primary btn-sm" disabled={copyTargets.size === 0} onClick={applyCopy}>{t("apply")}</button>
                         </div>
                       </div>
                     )}
@@ -287,7 +278,7 @@ export default function WeeklyHoursEditor({ initialRaw, onChange }: Props) {
       {/* flex-end: one label wraps to two lines and the other doesn't, which used to leave the two controls at different heights. */}
       <div className="row gap-12" style={{ alignItems: "flex-end" }}>
         <div className="field grow">
-          <label htmlFor="weeklyhourseditor-appointment-slot-duration" className="tiny semi muted">Appointment Slot Duration</label>
+          <label htmlFor="weeklyhourseditor-appointment-slot-duration" className="tiny semi muted">{t("whe_slot_duration")}</label>
           <select id="weeklyhourseditor-appointment-slot-duration"
             className="input"
             value={w.slotDurationMin}
@@ -303,7 +294,7 @@ export default function WeeklyHoursEditor({ initialRaw, onChange }: Props) {
           </select>
         </div>
         <div className="field grow">
-          <label className="tiny semi muted">Max Appointments / Day</label>
+          <label className="tiny semi muted">{t("whe_max_per_day")}</label>
           <div className="input" style={{ fontSize: 13.5, padding: "10px 12px", background: "var(--ink-50)", fontWeight: 700, display: "flex", alignItems: "center", height: 42 }}>
             {maxSlotsLabel}
           </div>
@@ -312,7 +303,7 @@ export default function WeeklyHoursEditor({ initialRaw, onChange }: Props) {
 
       {/* Public profile display preview */}
       <div className="card card-condensed" style={{ background: "var(--brand-50)", border: "1px solid var(--brand-100)" }}>
-        <div className="tiny semi muted">Public Profile Display Preview:</div>
+        <div className="tiny semi muted">{t("whe_preview_label")}</div>
         <div className="bold small" style={{ color: "var(--brand-800)", marginTop: 2 }}>
           <Clock size={12} style={{ marginRight: 4, verticalAlign: -1 }} />{previewText}
         </div>
@@ -321,11 +312,12 @@ export default function WeeklyHoursEditor({ initialRaw, onChange }: Props) {
   );
 }
 
-/** Shared range-list editor used by "Same every day" mode (edits Monday's ranges, mirrored to all days). */
+/** Range list for one set of hours (Monday's ranges, mirrored to the days the layout shares them with). */
 function RangesEditor({
-  ranges, onUpdate, onRemove, onAdd,
+  ranges, addLabel, onUpdate, onRemove, onAdd,
 }: {
   ranges: { from: string; to: string }[];
+  addLabel: string;
   onUpdate: (i: number, patch: Partial<{ from: string; to: string }>) => void;
   onRemove: (i: number) => void;
   onAdd: (next: { from: string; to: string }[]) => void;
@@ -354,7 +346,7 @@ function RangesEditor({
             onAdd([...ranges, { from: lastTo, to: "19:00" }]);
           }}
         >
-          <Plus size={12} style={{ marginRight: 3, verticalAlign: -1 }} /> Add second shift
+          <Plus size={12} style={{ marginRight: 3, verticalAlign: -1 }} /> {addLabel}
         </button>
       )}
     </div>

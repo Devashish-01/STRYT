@@ -1,9 +1,11 @@
 {
   "mcpServers": {
-    "supabase": {
-      "command": "node",
+    "firebase": {
+      "command": "cmd",
       "args": [
-        "scripts/supabase_mcp_wrapper.js"
+        "/c",
+        "firebase",
+        "mcp"
       ]
     }
   }

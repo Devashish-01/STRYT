@@ -194,7 +194,7 @@ export default function DiscoveryNotificationCard({
                   }}
                 >
                   <Store size={14} />
-                  <span>{t("notif_disc_view_business", "View Shop")}</span>
+                  <span>{t("notif_disc_view_business", "View Business")}</span>
                 </button>
               );
             }

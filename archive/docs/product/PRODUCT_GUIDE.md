@@ -242,6 +242,7 @@ Built for mobile-first engagement across Web and Android native environments.
 *   **Description:** Standalone Android binary distribution.
 *   **Detailed Function:**
     *   Provides a persistent "Download Android App" action pill on mobile web browsers, giving users immediate access to the native build.
+    *   The release workflow uploads the APK to the public `app-updates` bucket (service key only); `/stryt.apk` redirects there.
 
 ---
 

@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STRYT seller features and plan builder</title>
+<meta name="claude:search" content="An interactive plan builder listing every feature STRYT gives businesses and independent providers, grouped by business type such as dining, salon, shop and PG stay. You pick a seller type, then place each feature in a Free, Basic, Pro or Premium plan, an add-on or off, and copy the result as Markdown or JSON. Purple brand header, segmented plan buttons per feature, plan cards, stacked bars comparing types and a full feature catalogue. Also known as a pricing tier matrix or feature entitlement sheet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d1c);--ink:light-dark(#16121f,#f1ecfa);--mut:light-dark(#5d566b,#aba1bf);--line:light-dark(#e7e2ef,#2d2442);--soft:light-dark(#f6f2ff,#1b1430);--br:light-dark(#7c2fe8,#b48cff);--band:light-dark(#5b21b6,#24124a);--acc:#ff9500;--accInk:light-dark(#9a4d00,#ffba2b);
+--t0:light-dark(#eceef2,#2a2338);--t0i:light-dark(#16121f,#f1ecfa);--t1:light-dark(#e4dcff,#3b2b66);--t1i:light-dark(#3b1a80,#e9e0ff);--t2:light-dark(#8b47f5,#8b5cf6);--t2i:#ffffff;--t3:light-dark(#3b1578,#d9c8ff);--t3i:light-dark(#ffffff,#1d0f3d);--t4:light-dark(#fff1dc,#3a2810);--t4i:light-dark(#8a4500,#ffc66b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Outfit,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere;font-size:14px}html{scroll-padding-top:72px}
+h1,h2,h3{line-height:1.1;margin:0}
+h2{font-size:clamp(26px,3.4vw,36px);font-weight:600;margin-bottom:8px}
+h3{font-size:19px;font-weight:600}
+p{margin:0 0 12px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header{background:var(--band);color:#fff;padding:36px 0 28px}
+header h1{font-size:clamp(32px,5.2vw,52px);line-height:1.05;font-weight:600;max-width:20ch}
+header .lead{font-size:18px;max-width:68ch;margin:14px 0 22px;color:#efe7ff}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.fig{border-top:1px solid rgba(255,255,255,.35);padding-top:10px}
+.fig b{display:block;font-size:clamp(30px,4vw,44px);font-weight:600;line-height:1}
+.fig b.hot{color:var(--acc)}
+.fig span{font-size:14px;color:#e3d6ff}
+nav{border-bottom:1px solid var(--line);background:var(--bg)}
+nav .scroll{display:flex;gap:4px;padding:6px 0}
+nav a{color:var(--ink);text-decoration:none;padding:10px 12px;border-radius:8px;font-size:15px;white-space:nowrap}
+nav a:hover{background:var(--soft)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:5}}
+section{padding:34px 0;border-bottom:1px solid var(--line)}
+.sub{color:var(--mut);max-width:72ch}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px;background:var(--soft)}
+.seg button{border:0;background:transparent;min-height:44px;padding:0 18px;border-radius:8px;font-weight:500}
+.seg button[aria-pressed=true]{background:var(--br);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.chips button{border:1px solid var(--line);background:var(--bg);min-height:44px;padding:0 14px;border-radius:999px}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips button small{color:var(--mut);margin-left:4px}
+.chips button[aria-pressed=true] small{color:inherit;opacity:.75}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0 4px}
+.btn{border:1px solid var(--line);background:var(--bg);min-height:44px;padding:0 14px;border-radius:10px;font-weight:500}
+.btn:hover{background:var(--soft)}
+.btn.pri{background:var(--br);border-color:var(--br);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+input[type=search],select,.fld{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:0 12px;font-size:16px}
+input[type=search]{flex:1 1 220px}
+.prof{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px 22px;background:var(--soft);border-radius:14px;padding:18px;margin:14px 0 6px}
+.prof h3{grid-column:1/-1;font-size:24px}
+.prof .bl{grid-column:1/-1;color:var(--mut);margin:-6px 0 0}
+.prof dt{font-size:13px;color:var(--mut);margin-bottom:2px}
+.prof dd{margin:0}
+.prof ol,.prof ul{margin:0;padding-left:20px}
+.tag{display:inline-block;font-size:13px;border:1px solid var(--line);border-radius:999px;padding:1px 9px;margin:2px 4px 2px 0;background:var(--bg)}
+.bld{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:28px;margin-top:18px}
+@media(max-width:980px){.bld{grid-template-columns:minmax(0,1fr)}}
+.grp{font-size:13px;color:var(--mut);font-weight:600;margin:22px 0 2px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;padding:12px 0;border-bottom:1px solid var(--line);align-items:center}
+@media(max-width:820px){.row{grid-template-columns:minmax(0,1fr)}}
+.fn{font-weight:600}
+.fd{color:var(--mut);font-size:15px}
+.fw{font-size:13px;color:var(--mut)}
+.bd{display:inline-block;font-size:13px;font-weight:500;border-radius:6px;padding:0 7px;margin-left:6px;vertical-align:1px}
+.bd.sale{background:var(--t4);color:var(--t4i)}
+.bd.idea{border:1px dashed var(--mut);color:var(--mut)}
+.bd.fit{background:var(--t1);color:var(--t1i)}
+.lv{display:flex;flex-wrap:wrap;gap:4px}
+.lv button{min-height:44px;min-width:58px;padding:0 9px;border:1px solid var(--line);background:var(--bg);border-radius:8px;font-size:14px;color:var(--mut)}
+.lv button[aria-checked=true].l0,.c0{background:var(--t0);color:var(--t0i);border-color:transparent}
+.lv button[aria-checked=true].l1,.c1{background:var(--t1);color:var(--t1i);border-color:transparent}
+.lv button[aria-checked=true].l2,.c2{background:var(--t2);color:var(--t2i);border-color:transparent}
+.lv button[aria-checked=true].l3,.c3{background:var(--t3);color:var(--t3i);border-color:transparent}
+.lv button[aria-checked=true].l4,.c4{background:var(--t4);color:var(--t4i);border-color:transparent}
+.lv button[aria-checked=true].loff,.coff{background:transparent;color:var(--mut);border:1px dashed var(--mut)}
+.lv button[aria-checked=true]{font-weight:600}
+@media(max-width:820px){.lv button{flex:1 1 0;min-width:0}}
+.na{font-size:15px;color:var(--mut);margin-top:12px}
+.na button{border:0;background:none;color:var(--br);text-decoration:underline;min-height:44px;padding:0}
+aside .stick{position:sticky;top:76px}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;background:var(--bg)}
+.card .hd{display:flex;gap:8px;align-items:center}
+.card .sw{flex:none;width:14px;height:14px;border-radius:4px}
+.card .tn{flex:1;font-weight:600;font-size:18px;border:1px solid transparent;border-radius:8px;padding:4px 6px;background:transparent;min-height:40px}
+.card .tn:hover,.card .tn:focus{border-color:var(--line)}
+.card .pr{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0;color:var(--mut);font-size:15px}
+.card .pr input{width:96px;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 8px;background:var(--bg);font-size:16px}
+.card .pr input.per{width:120px}
+.card .cnt{margin:4px 0 6px;font-size:15px}
+.card .cnt b{font-size:22px}
+.card ul{margin:0;padding-left:18px;font-size:15px}
+.card ul li{margin:1px 0}
+.card .none{color:var(--mut);font-size:14px}
+.bars{display:grid;gap:8px;margin-top:14px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr) 48px;gap:10px;align-items:center}
+@media(max-width:600px){.bar{grid-template-columns:minmax(0,1fr) 40px}.bar .bt{grid-column:1/-1}}
+.bar .bt{border:0;background:none;text-align:left;padding:0;min-height:36px;font-weight:500;color:var(--ink)}
+.bar .bt small{color:var(--mut);font-weight:400}
+.bar .tr{display:flex;height:30px;border-radius:7px;overflow:hidden;background:var(--soft)}
+.bar .tr span{display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;overflow:hidden;white-space:nowrap}
+.bar .n{font-size:14px;color:var(--mut);text-align:right}
+.key{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.key span{font-size:13px;border-radius:6px;padding:2px 8px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line);font-size:15px}
+th{font-size:13px;color:var(--mut);font-weight:600}
+.mx th,.mx td{padding:4px;text-align:center;vertical-align:middle}
+.mx td:first-child,.mx th:first-child{text-align:left;padding-left:0;min-width:210px}
+.mx th button{border:0;background:none;color:var(--ink);font-weight:600;font-size:13px;min-height:44px;padding:0 4px}
+.mx th button[aria-pressed=true]{color:var(--br);text-decoration:underline}
+.mx td button{width:100%;min-width:66px;min-height:40px;border-radius:7px;border:1px solid transparent;font-size:13px;font-weight:500;padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mx td button.coff{border:1px dashed var(--mut)}
+.mx td.x{color:var(--mut);font-size:13px}
+.mx tr.gh td{font-size:13px;color:var(--mut);font-weight:600;text-align:left;padding-top:16px}
+.st{font-size:13px;white-space:nowrap}
+.st.live{color:var(--ink)}.st.sale{color:var(--accInk)}.st.idea{color:var(--mut)}
+dialog{border:0;border-radius:16px;padding:0;width:min(720px,94vw);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(20,10,40,.5)}
+dialog form{padding:20px;display:grid;gap:12px}
+dialog textarea{width:100%;min-height:300px;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--soft);font:14px/1.45 ui-monospace,Consolas,monospace}
+dialog .cks{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:4px}
+dialog .cks label{display:flex;gap:8px;align-items:center;min-height:40px}
+dialog .cks input{width:20px;height:20px}
+.dr{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+.sc{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:12px 0}
+.sc div{background:var(--soft);border-radius:10px;padding:10px 12px}
+.sc b{display:block}
+.sc span{font-size:14px;color:var(--mut)}
+.notes li{margin:6px 0}
+footer{padding:22px 0 40px;color:var(--mut);font-size:14px}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Every STRYT seller feature, ready to put into plans</h1>
+    <p class="lead">Businesses get the full toolkit; providers get a lighter, solo version with no queue, delivery, group deals, public Q&amp;A, review replies or staff access, but with Available now and vouches. Pick a seller type below and place each feature in a plan. Today every live feature is free to every seller.</p>
+    <div class="figs">
+      <div class="fig"><b class="hot" id="fLive">42</b><span>features live in the app</span></div>
+      <div class="fig"><b id="fSw">13 / 7</b><span>on/off switches for businesses / providers</span></div>
+      <div class="fig"><b id="fTypes">11 / 10</b><span>business / provider types</span></div>
+      <div class="fig"><b id="fCats">53</b><span>categories mapped to a type</span></div>
+    </div>
+  </div>
+</header>
+<nav><div class="wrap scroll"><a href="#builder">Plan builder</a><a href="#compare">Types compared</a><a href="#matrix">Full matrix</a><a href="#features">Feature list</a><a href="#types">Types &amp; categories</a><a href="#notes">Notes</a></div></nav>
+
+<main>
+<section id="builder">
+  <div class="wrap">
+    <h2>Plan builder</h2>
+    <p class="sub">Choose business or provider, then a type. Each feature row has one plan button: the plan it first appears in. Higher plans include everything below them. Your choices are kept in this browser; use Export to save or share them.</p>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Seller kind">
+        <button type="button" data-act="kind" data-k="b" id="kB">Business</button>
+        <button type="button" data-act="kind" data-k="p" id="kP">Provider</button>
+      </div>
+    </div>
+    <div class="chips" id="typeChips" role="group" aria-label="Type"></div>
+    <div class="tools">
+      <input type="search" id="q" placeholder="Search features" aria-label="Search features">
+      <select id="sf" aria-label="Status">
+        <option value="all">All statuses</option>
+        <option value="live">Live only</option>
+        <option value="sale">Built, not on sale</option>
+        <option value="idea">Plan ideas, not built</option>
+      </select>
+      <button type="button" class="btn" id="undo" data-act="undo" disabled>Undo</button>
+    </div>
+    <div class="tools">
+      <select id="preset" aria-label="Preset">
+        <option value="proposal">Preset: starting proposal</option>
+        <option value="today">Preset: today (all live on first plan)</option>
+      </select>
+      <button type="button" class="btn" data-act="presetOne">Apply to this type</button>
+      <button type="button" class="btn" data-act="presetAll">Apply to all types</button>
+      <button type="button" class="btn" data-act="copyTo">Copy this plan to…</button>
+      <button type="button" class="btn pri" data-act="export">Export</button>
+      <button type="button" class="btn" data-act="import">Import</button>
+    </div>
+    <div id="profile"></div>
+    <div class="bld">
+      <div id="rows"></div>
+      <aside><div class="stick" id="cards"></div></aside>
+    </div>
+  </div>
+</section>
+
+<section id="compare">
+  <div class="wrap">
+    <h2>Types compared</h2>
+    <p class="sub">How many features each type gets in each plan, as set above. Tap a type to edit it.</p>
+    <div class="key" id="key"></div>
+    <div class="bars" id="bars"></div>
+  </div>
+</section>
+
+<section id="matrix">
+  <div class="wrap">
+    <h2>Full matrix</h2>
+    <p class="sub">Every feature against every type of the chosen kind. Tap a cell to step it through the plans; “n/a” means the feature does not exist for that type.</p>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Matrix kind">
+        <button type="button" data-act="kind" data-k="b" class="mkB">Business</button>
+        <button type="button" data-act="kind" data-k="p" class="mkP">Provider</button>
+      </div>
+    </div>
+    <div class="scroll"><table class="mx" id="mx"></table></div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Feature list</h2>
+    <p class="sub">What each feature does, where the seller finds it, who gets it and whether it is live. The search box in the builder filters this list too.</p>
+    <div class="scroll"><table class="stack" id="ft"></table></div>
+  </div>
+</section>
+
+<section id="types">
+  <div class="wrap">
+    <h2>Types &amp; categories</h2>
+    <p class="sub">A seller’s category picks its type, and the type sets the words customers see, which switches start on, the day-one checklist and the dashboard tiles. Owners can change the type in Settings.</p>
+    <div class="scroll"><table class="stack" id="tt"></table></div>
+    <h3 style="margin-top:26px">Staff access scopes</h3>
+    <p class="sub">A business owner chooses which of these each staff member gets.</p>
+    <div class="sc" id="scopes"></div>
+  </div>
+</section>
+
+<section id="notes">
+  <div class="wrap">
+    <h2>Notes</h2>
+    <ul class="notes">
+      <li>Feature status reflects the code on 13 December 2026. Delivery is live behind a build flag that is on for the public release.</li>
+      <li>Plans are not on sale. The code holds Basic (₹499 for 3 months), Pro (₹999 for 6 months) and Premium (₹1,999 for 12 months) plus lead packs, but the upgrade screen is not routed and there is no payment gateway; STRYT payments are direct UPI or cash between people.</li>
+      <li>The starting proposal is a suggestion, not a decision. “Today” puts every live feature on the first plan and turns off what is not built.</li>
+      <li>The medical vertical (clinic, pharmacy, diagnostics, vet) was removed and is not a type.</li>
+      <li>Sources: <code>src/lib/sellerFeatures.ts</code>, <code>src/lib/businessFeatures.ts</code>, <code>src/lib/businessPackages.ts</code>, <code>src/lib/tradeCopy.ts</code>, <code>src/lib/businessTools.ts</code>, <code>src/services/core/proService.ts</code>, <code>src/services/marketplace/businessAccessService.ts</code>, <code>archive/docs/product/STRYT-FEATURES.md</code>.</li>
+    </ul>
+  </div>
+</section>
+</main>
+<footer><div class="wrap">STRYT internal planning page. Choices save in this browser only.</div></footer>
+
+<dialog id="dlg"><form id="dlgf"></form></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const SW = { catalog: "Products and services", inventory: "Stock tracking", bookings: "Bookings and appointments", queue: "Live walk-in queue", delivery: "Home delivery", bulk_deals: "Group and bulk deals", leads: "Customer requests and quotes", qna: "Public questions and answers", payments: "Digital payments", portfolio: "Work portfolio", posts: "Posts and stories", team: "Staff and shop access", residents: "PG residents & monthly rent" };
+const STATUS = { live: "Live", sale: "Built, not on sale", idea: "Plan idea, not built" };
+const GROUPS = [["store", "Storefront & trust"], ["cat", "Catalogue"], ["book", "Bookings & walk-ins"], ["deliv", "Orders & delivery"], ["leads", "Leads & customer contact"], ["money", "Money"], ["mkt", "Marketing & reputation"], ["run", "Running the business"], ["extra", "Paid extras in code (not on sale)"]];
+const SCOPES = [["Appointments", "Bookings and orders"], ["Queue", "Run the walk-in line"], ["Catalogue", "Items, stock, hours, deals, portfolio"], ["Leads", "Requests, reachouts, chat, Q&A"], ["Delivery", "Deliver assigned orders"], ["Money", "Delivery totals and unpaid orders"], ["Residents", "PG rooms, residents and rent"]];
+
+const TYPES = [
+  { k: "dining", n: "Dining", cta: "Reserve a Table", cat: "Menu", noun: "reservation", bd: true, blurb: "Photo menu with cart, table reservations instead of appointments.", c: ["Food & Beverage", "Restaurant", "Café & Bakery"], setup: ["Add your first 3 dishes", "Add a food photo", "Set opening hours", "Turn on table reservations"], tiles: ["Menu", "Reservations", "Waitlist", "Delivery"] },
+  { k: "takeaway", n: "Takeaway", cta: "Order Now", cat: "Menu", noun: "order", bd: false, blurb: "Photo menu with cart and no bookings by default; customers order for pickup or delivery.", c: ["Tiffin / Home Kitchen", "Sweet Shop", "Juice Bar", "Ice Cream"], setup: ["Add your first 3 dishes", "Add a food photo", "Set opening hours", "Set up delivery"], tiles: ["Menu", "Delivery", "Pickup queue", "Payments"] },
+  { k: "salon", n: "Salon", cta: "Book Appointment", cat: "Services", noun: "appointment", bd: true, blurb: "Appointment booking and no cart; clients book a chair.", c: ["Beauty & Personal Care", "Barber Shop", "Unisex Salon", "Spa & Massage", "Nail Studio", "Makeup Artist", "Pet Grooming"], setup: ["Add your first 3 services", "Add a salon photo", "Set your hours", "Upload verification"], tiles: ["Services", "Appointments", "Walk-in queue", "Payments"] },
+  { k: "shop", n: "Shop", cta: "Order Products", cat: "Products", noun: "order", bd: false, blurb: "Cart and checkout, no bookings by default. Wording adapts to grocery, fashion, electronics or a general shop.", c: ["Retail Shops", "Kirana / Grocery", "Clothing", "Mobile & Electronics", "Footwear", "Books & Stationery", "Pet Shop"], setup: ["Add your first 3 products", "Add a storefront photo", "Set store hours", "Upload verification"], tiles: ["Products", "Store hours", "Delivery", "Payments"] },
+  { k: "homeservice", n: "Home service", cta: "Request a Visit", cat: "Services", noun: "visit", bd: true, blurb: "Visit requests and no cart; customers ask for a technician at their address.", c: ["Home & Repair", "Plumber", "Electrician", "Carpenter", "AC Repair", "Cleaning Service", "Pest Control"], setup: ["Add your first 3 services", "Add a work photo", "Set working hours", "Upload verification"], tiles: ["Services", "Visit requests", "Working hours", "Payments"] },
+  { k: "learning", n: "Learning", cta: "Book a Class", cat: "Courses", noun: "class", bd: true, blurb: "Class booking and no cart; students book a seat in a batch or a session.", c: ["Education & Tutoring", "Coaching / Tuition", "Music", "Dance", "Private Tutor"], setup: ["Add your first 3 courses", "Add a classroom photo", "Set class hours", "Upload verification"], tiles: ["Courses", "Classes", "Class hours", "Payments"] },
+  { k: "fitness", n: "Fitness", cta: "Book a Session", cat: "Programs", noun: "session", bd: true, blurb: "Session booking and no cart; members book a class or a slot.", c: ["Fitness & Wellness", "Gym", "Yoga Studio", "Personal Trainer"], setup: ["Add your first 3 programs", "Add a facility photo", "Set your hours", "Upload verification"], tiles: ["Programs", "Sessions", "Hours", "Payments"] },
+  { k: "professional", n: "Professional", cta: "Request a Consultation", cat: "Consultations", noun: "consultation", bd: true, blurb: "Consultation requests and no cart; clients request a meeting.", c: ["Professional Services", "Lawyer", "CA / Tax", "Designer / Developer"], setup: ["Add your first 3 services", "Add an office photo", "Set office hours", "Upload verification"], tiles: ["Consultations", "Schedule", "Waiting room", "Payments"] },
+  { k: "events", n: "Events", cta: "Check Availability", cat: "Packages", noun: "booking", bd: true, blurb: "Availability checks and no cart; clients check a date before booking.", c: ["Events & Personal", "Event Planner", "Decorator", "Caterer", "Home Cook / Chef", "Mehndi Artist", "Photographer"], setup: ["Add your first 3 packages", "Add an event photo", "Set your hours", "Upload verification"], tiles: ["Packages", "Bookings", "Hours", "Payments"] },
+  { k: "stay", n: "PG & Stay", cta: "Schedule a Visit", cat: "Rooms & Sharing", noun: "visit", bd: true, blurb: "Room and sharing tiers with visit scheduling, plus resident and monthly rent management. Businesses only.", c: ["PG & Hostels", "Boys PG", "Girls PG", "Co-living & Shared", "Student Hostel"], setup: ["Add your current residents", "List room & sharing options", "Add room & property photos", "Upload verification"], tiles: ["Residents & Rent", "Rooms", "Visit requests", "Payments"] },
+  { k: "generic", n: "Other", cta: "Book appointment", cat: "Catalogue", noun: "appointment", bd: true, blurb: "The default page for any category without its own type, including categories owners propose.", c: [], setup: ["Add a catalog item", "Set your hours", "Upload verification", "Post your first update"], tiles: ["Catalogue", "Bookings", "Hours", "Payments"] },
+];
+
+const NOT_CAP = ["dining", "salon", "homeservice", "learning", "fitness", "professional", "events", "stay", "generic"];
+const F = [
+  { id: "listing", g: "store", n: "Public storefront page", d: "Photos, live open or closed status, reviews with a rating breakdown, and one-tap call, directions, message, follow and share.", w: "Public page", k: "bp", s: "live", def: 0 },
+  { id: "themed", g: "store", n: "Category-themed page", d: "Buttons, booking words and accent colour follow the type: Reserve a Table, Request a Visit, Book a Class.", w: "Set at sign-up · Settings", k: "bp", s: "live", def: 0 },
+  { id: "photos", g: "store", n: "Photos & gallery", d: "Cover and gallery photos for a business; up to 5 work photos and a face photo for a provider.", w: "Edit profile", k: "bp", s: "live", def: 0 },
+  { id: "hours", g: "store", n: "Hours, holidays & open-now switch", d: "Weekly hours or 24×7, special days, an instant open or closed override and the length of each booking slot.", w: "Store → Hours · Schedule", k: "bp", s: "live", def: 0 },
+  { id: "reach", g: "store", n: "Service area", d: "Choose how far the page reaches, from your own street to everywhere; providers set a service radius.", w: "Broadcast radius · Profile", k: "bp", s: "live", def: 0 },
+  { id: "verify", g: "store", n: "STRYT Verified badge", d: "Upload documents; a STRYT reviewer checks them and grants the badge, or rejects it with a reason.", w: "Verification", k: "bp", s: "live", def: 0 },
+  { id: "qr", g: "store", n: "Share link & QR code", d: "Share the page as a link, or as a QR code customers scan at the counter.", w: "Today → quick actions", k: "bp", s: "live", def: 0 },
+  { id: "availableNow", g: "store", n: "Available now", d: "One tap shows you to nearby customers as free for immediate work, for 3 hours by default.", w: "Today · Availability", k: "p", s: "live", def: 0 },
+  { id: "vouches", g: "store", n: "Vouches & skill endorsements", d: "Neighbours vouch for you, or endorse one of your listed skills.", w: "Public page", k: "p", s: "live", def: 0 },
+  { id: "catalog", g: "cat", n: "Catalogue or menu", d: "Products, dishes, services, courses or room types with photos, price and an optional sale price.", w: "Store → Catalogue", k: "bp", s: "live", sw: "catalog", def: 0 },
+  { id: "cart", g: "cat", n: "Cart & checkout", d: "Customers add items with a quantity and place an order for pickup or delivery.", w: "Public page", k: "bp", s: "live", only: ["dining", "takeaway", "shop", "generic"], def: 0 },
+  { id: "inventory", g: "cat", n: "Stock tracking & low-stock alerts", d: "Limited-stock items sell out and restock on their own; an alert list shows what is running low. Needs the catalogue.", w: "Store → Inventory", k: "bp", s: "live", sw: "inventory", def: 1 },
+  { id: "portfolio", g: "cat", n: "Work portfolio", d: "A captioned gallery of finished work, kept apart from what is for sale.", w: "Store → Portfolio", k: "bp", s: "live", sw: "portfolio", def: 0 },
+  { id: "bookings", g: "book", n: "Appointments & bookings", d: "Customers pick a time. Accept, decline, reschedule or cancel with a reason, mark no-shows, block slots or whole days, add a walk-in and share a day summary.", w: "Bookings · Jobs", k: "bp", s: "live", sw: "bookings", best: ["salon", "homeservice", "learning", "fitness", "professional", "events", "dining"], def: 0 },
+  { id: "capacity", g: "book", n: "Customers per slot", d: "How many people one slot takes: chairs, tables, students or clients at the same time.", w: "Store → Hours", k: "bp", s: "live", only: NOT_CAP, def: 0 },
+  { id: "queue", g: "book", n: "Live walk-in queue", d: "Customers join from their phone and see their turn. Set the average time per person, call next, mark arrived or served, remove no-shows.", w: "Queue", k: "b", s: "live", sw: "queue", best: ["dining", "takeaway", "salon", "shop"], def: 0 },
+  { id: "dayNo", g: "book", n: "Daily customer numbers", d: "Each customer gets a number for the day (#1, #2 …) across orders and queue tokens, plus a permanent order code.", w: "Orders · Queue", k: "b", s: "live", def: 0 },
+  { id: "delivery", g: "deliv", n: "Home delivery", d: "Offer delivery as well as pickup, with a radius, fee and minimum order. Needs the catalogue.", w: "Settings → Delivery", k: "b", s: "live", sw: "delivery", best: ["shop", "takeaway", "dining"], def: 1 },
+  { id: "dispatch", g: "deliv", n: "Delivery dispatch", d: "Assign each order to a staff rider and follow it from unassigned to delivered.", w: "Deliveries", k: "b", s: "live", def: 2 },
+  { id: "rider", g: "deliv", n: "Rider console", d: "Riders see their jobs, open map directions, update each step and share live location.", w: "My deliveries · Delivery role", k: "b", s: "live", def: 2 },
+  { id: "tracking", g: "deliv", n: "Live tracking link", d: "A shareable page where the customer watches the rider on the way.", w: "Customer link", k: "b", s: "live", def: 2 },
+  { id: "leads", g: "leads", n: "Customer requests & quotes", d: "See open requests nearby that match your category, send a quote and negotiate.", w: "Find requests · Find work", k: "bp", s: "live", sw: "leads", def: 0 },
+  { id: "quoteTpl", g: "leads", n: "Saved quote templates", d: "Reuse a written quote instead of typing it again for every request.", w: "Send a quote", k: "bp", s: "live", def: 1 },
+  { id: "reachouts", g: "leads", n: "Reachouts inbox", d: "Every call, directions tap, story reply, coupon claim and question in one list, each marked handled.", w: "Customer reachouts", k: "bp", s: "live", def: 1 },
+  { id: "messages", g: "leads", n: "Customer chat", d: "Direct messages under the shop or provider name, separate from personal chats.", w: "Messages", k: "bp", s: "live", def: 0 },
+  { id: "qna", g: "leads", n: "Public questions & answers", d: "Customers ask on the page; the answer stays there for the next customer.", w: "Q&A", k: "b", s: "live", sw: "qna", def: 0 },
+  { id: "bulk", g: "leads", n: "Group & bulk deals", d: "A better price unlocks when enough people join. Good for stocking up, set menus and events.", w: "Bulk deals", k: "b", s: "live", sw: "bulk_deals", best: ["shop", "takeaway", "dining", "events"], def: 2 },
+  { id: "matchAlerts", g: "leads", n: "Nearby request alerts", d: "A notification when someone nearby posts a request that matches what you offer.", w: "Notifications", k: "bp", s: "live", def: 0 },
+  { id: "payments", g: "money", n: "UPI & cash payments", d: "Add a UPI ID (a QR is made for you) or upload your own QR. Customers mark paid and you confirm; money goes straight to you.", w: "Payments · Money", k: "bp", s: "live", sw: "payments", def: 0 },
+  { id: "payPolicy", g: "money", n: "Payment timing rule", d: "Choose whether customers pay before you accept, or around the time of service.", w: "Settings", k: "bp", s: "live", def: 0 },
+  { id: "payDash", g: "money", n: "Payments dashboard & reminders", d: "Claims to confirm, unpaid bookings and queue visits with a one-tap reminder, and a paid history; providers also see weekly earnings.", w: "Payments · Money", k: "bp", s: "live", def: 0 },
+  { id: "posts", g: "mkt", n: "Posts & updates", d: "Share offers, news and new arrivals with people nearby, posting as the shop or provider.", w: "Community", k: "bp", s: "live", sw: "posts", def: 0 },
+  { id: "stories", g: "mkt", n: "Stories & highlights", d: "Short-lived stories; keep the best as highlights on the page.", w: "Today → quick actions", k: "bp", s: "live", def: 1 },
+  { id: "openingOffer", g: "mkt", n: "Opening offer", d: "An optional offer added at sign-up to bring in the first customers.", w: "Sign-up", k: "b", s: "live", def: 0 },
+  { id: "nowOpen", g: "mkt", n: "“Now open” alert", d: "Nearby people get a quiet notification when a new listing is approved.", w: "Automatic", k: "bp", s: "live", def: 0 },
+  { id: "reviewReply", g: "mkt", n: "Reply to reviews", d: "Answer any review in public, or report it to moderation.", w: "Reviews", k: "b", s: "live", def: 0 },
+  { id: "boost", g: "mkt", n: "Visibility boost", d: "Wider reach or featured placement for a set time. The account fields and an expiry reminder exist; there is no way to buy one yet.", w: "Not on sale", k: "b", s: "sale", def: 4 },
+  { id: "today", g: "run", n: "Today dashboard", d: "Setup checklist, action-needed list, today’s bookings, a money snapshot and matching leads on one screen.", w: "Today", k: "bp", s: "live", def: 0 },
+  { id: "team", g: "run", n: "Staff access", d: "Give another STRYT user access with chosen scopes, revoke it at any time and see past grants; keep a staff roster.", w: "Account → Business access", k: "b", s: "live", sw: "team", def: 2 },
+  { id: "shopLogin", g: "run", n: "Shop login ID", d: "A shared till login: staff sign in as themselves first, 5 wrong tries lock it for 15 minutes, sessions expire.", w: "Business access", k: "b", s: "live", def: 2 },
+  { id: "residents", g: "run", n: "PG residents & monthly rent", d: "Rooms and beds, residents, monthly dues, payment records and resident issues.", w: "Residents", k: "b", s: "live", sw: "residents", only: ["stay"], best: ["stay"], def: 1 },
+  { id: "privacy", g: "run", n: "Visibility, privacy & temporary close", d: "Hide the listing, hide contact details, close for a while and set notification preferences.", w: "Settings", k: "bp", s: "live", def: 0 },
+  { id: "pin", g: "run", n: "Console switch PIN", d: "A PIN before switching into the business or provider console on a shared phone.", w: "Account settings", k: "bp", s: "live", def: 0 },
+  { id: "leadCredits", g: "extra", n: "Lead credits", d: "Packs in code: 10 credits for ₹199, 50 for ₹799. A balance is stored; nothing sells or spends credits yet.", w: "Not on sale", k: "bp", s: "sale", def: 4 },
+  { id: "unlimitedCat", g: "extra", n: "Unlimited catalogue items", d: "The plan list in code caps Basic at 25 items and lifts the cap on Pro. No cap is enforced today.", w: "Plan perk", k: "bp", s: "idea", def: 2 },
+  { id: "priorityLeads", g: "extra", n: "Priority leads", d: "Listed as a Pro perk: see and answer matching requests first.", w: "Plan perk", k: "bp", s: "idea", def: 2 },
+  { id: "insights", g: "extra", n: "Insights & analytics", d: "Listed as basic analytics on Basic and advanced analytics on Pro.", w: "Plan perk", k: "bp", s: "idea", def: 1 },
+  { id: "banner", g: "extra", n: "Banner placement", d: "Listed as a Pro perk: a banner spot in discovery.", w: "Plan perk", k: "bp", s: "idea", def: 2 },
+  { id: "support", g: "extra", n: "Priority support", d: "Listed as a Basic perk: faster replies from the STRYT team.", w: "Plan perk", k: "bp", s: "idea", def: 1 },
+  { id: "manager", g: "extra", n: "Dedicated account manager", d: "Listed as a Premium perk.", w: "Plan perk", k: "bp", s: "idea", def: 3 },
+  { id: "promos", g: "extra", n: "Custom promotions", d: "Listed as a Premium perk.", w: "Plan perk", k: "bp", s: "idea", def: 3 },
+  { id: "api", g: "extra", n: "API access", d: "Listed as a Premium perk.", w: "Plan perk", k: "bp", s: "idea", def: 3 },
+];
+
+const OFF = -1, ADD = 4, ORDER = [0, 1, 2, 3, ADD, OFF];
+const KEY = "stryt-plan-builder-v1";
+const DEF_TIERS = [{ name: "Free", price: 0, period: "always" }, { name: "Basic", price: 499, period: "3 months" }, { name: "Pro", price: 999, period: "6 months" }, { name: "Premium", price: 1999, period: "12 months" }];
+const fresh = () => ({ tiers: DEF_TIERS.map((t) => ({ ...t })), plans: {}, kind: "b", type: "dining", showNA: false });
+const load = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY));
+    if (v && Array.isArray(v.tiers) && v.tiers.length === 4 && v.plans && typeof v.plans === "object") return Object.assign(fresh(), v);
+  } catch (e) {}
+  return fresh();
+};
+let st = load();
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} };
+const hist = [];
+const snap = () => { hist.push(JSON.stringify({ plans: st.plans, tiers: st.tiers })); if (hist.length > 80) hist.shift(); $("#undo").disabled = false; };
+
+const typeOf = (k) => TYPES.find((t) => t.k === k);
+const typesFor = (kind) => TYPES.filter((t) => kind === "b" || t.k !== "stay");
+const forKind = (f, kind) => f.k === "bp" || f.k === kind;
+const applies = (f, kind, type) => forKind(f, kind) && (!f.only || f.only.includes(type)) && !(kind === "p" && type === "stay");
+const lvl = (kind, type, f) => { const p = st.plans[kind + ":" + type]; return p && Number.isInteger(p[f.id]) ? p[f.id] : f.def; };
+const tierName = (l) => l === OFF ? "Off" : l === ADD ? "Add-on" : (st.tiers[l].name || "Plan " + (l + 1)).trim();
+const kindName = (k) => k === "b" ? "Business" : "Provider";
+const signup = (kind, t) => {
+  const a = [];
+  if (t.bd) a.push("bookings");
+  if (kind === "p" || ["shop", "dining", "takeaway", "stay"].includes(t.k)) a.push("catalog");
+  if (kind === "b" && t.k === "stay") a.push("residents", "payments", "qna", "portfolio");
+  return a;
+};
+const matches = (f) => {
+  const q = $("#q").value.trim().toLowerCase();
+  const s = $("#sf").value;
+  return (s === "all" || f.s === s) && (!q || (f.n + " " + f.d + " " + f.w).toLowerCase().includes(q));
+};
+const money = (p) => "₹" + Number(p || 0).toLocaleString("en-IN");
+const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 1800); };
+
+function fixType() { if (!typesFor(st.kind).some((t) => t.k === st.type)) st.type = typesFor(st.kind)[0].k; }
+
+function renderTop() {
+  $("#fLive").textContent = F.filter((f) => f.s === "live").length;
+  const sws = F.filter((f) => f.sw);
+  $("#fSw").textContent = sws.length + " / " + sws.filter((f) => f.k === "bp").length;
+  $("#fTypes").textContent = typesFor("b").length + " / " + typesFor("p").length;
+  $("#fCats").textContent = TYPES.reduce((n, t) => n + t.c.length, 0);
+}
+
+function renderPick() {
+  for (const b of document.querySelectorAll('[data-act="kind"]')) b.setAttribute("aria-pressed", String(b.dataset.k === st.kind));
+  $("#typeChips").innerHTML = typesFor(st.kind).map((t) => {
+    const n = F.filter((f) => applies(f, st.kind, t.k)).length;
+    return `<button type="button" data-act="type" data-t="${t.k}" aria-pressed="${t.k === st.type}">${esc(t.n)}<small>${n}</small></button>`;
+  }).join("");
+}
+
+function renderProfile() {
+  const t = typeOf(st.type), kind = st.kind;
+  const n = F.filter((f) => applies(f, kind, t.k)).length;
+  const fits = F.filter((f) => f.best && f.best.includes(t.k) && applies(f, kind, t.k));
+  $("#profile").innerHTML = `<div class="prof">
+    <h3>${esc(t.n)} ${kind === "b" ? "businesses" : "providers"} · ${n} features apply</h3>
+    <p class="bl">${esc(t.blurb)}</p>
+    <dl><dt>Categories</dt><dd>${t.c.length ? t.c.map((c) => `<span class="tag">${esc(c)}</span>`).join("") : "Any category without its own type"}</dd></dl>
+    <dl><dt>Customers see</dt><dd>Button “${esc(t.cta)}”, a ${esc(t.cat)} tab, and each booking is called a ${esc(t.noun)}.</dd></dl>
+    <dl><dt>Switches on at sign-up</dt><dd>${signup(kind, t).map((s) => `<span class="tag">${esc(SW[s])}</span>`).join("")}</dd></dl>
+    <dl><dt>Day-one checklist</dt><dd><ol>${t.setup.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></dd></dl>
+    <dl><dt>Dashboard tiles</dt><dd><ol>${t.tiles.map((s) => `<li>${esc(s)}</li>`).join("")}</ol></dd></dl>
+    <dl><dt>Suggested first for this type</dt><dd>${fits.length ? fits.map((f) => `<span class="tag">${esc(f.n)}</span>`).join("") : "Catalogue, photos, hours, payments and the other features every type gets"}</dd></dl>
+  </div>`;
+}
+
+function rowHtml(f) {
+  const cur = lvl(st.kind, st.type, f);
+  const bd = (f.s !== "live" ? `<span class="bd ${f.s}">${STATUS[f.s]}</span>` : "") + (f.best && f.best.includes(st.type) ? `<span class="bd fit">Suits this type</span>` : "");
+  const btns = ORDER.map((l) => `<button type="button" role="radio" aria-checked="${cur === l}" class="${l === OFF ? "loff" : "l" + l}" data-act="set" data-f="${f.id}" data-l="${l}">${esc(tierName(l))}</button>`).join("");
+  return `<div class="row"><div><div class="fn">${esc(f.n)}${bd}</div><div class="fd">${esc(f.d)}</div><div class="fw">${esc(f.w)}${f.sw ? " · switch: " + esc(SW[f.sw]) : ""}</div></div><div class="lv" role="radiogroup" aria-label="Plan for ${esc(f.n)}">${btns}</div></div>`;
+}
+
+function renderRows() {
+  const kind = st.kind, type = st.type;
+  let html = "", hidden = [];
+  for (const [g, gn] of GROUPS) {
+    const list = F.filter((f) => f.g === g && matches(f));
+    const yes = list.filter((f) => applies(f, kind, type));
+    hidden = hidden.concat(list.filter((f) => !applies(f, kind, type)));
+    if (yes.length) html += `<div class="grp">${esc(gn)}</div>` + yes.map(rowHtml).join("");
+  }
+  if (!html) html = `<p class="na">No features match the search.</p>`;
+  if (hidden.length) {
+    html += `<div class="na">${hidden.length} features don’t exist for ${esc(typeOf(type).n)} ${kind === "b" ? "businesses" : "providers"}. <button type="button" data-act="na">${st.showNA ? "Hide them" : "Show them"}</button></div>`;
+    if (st.showNA) html += `<ul class="na">${hidden.map((f) => `<li>${esc(f.n)} — ${f.k === "b" ? "businesses only" : f.k === "p" ? "providers only" : "other types only"}</li>`).join("")}</ul>`;
+  }
+  $("#rows").innerHTML = html;
+}
+
+function renderCards() {
+  const kind = st.kind, type = st.type;
+  const list = F.filter((f) => applies(f, kind, type));
+  let html = st.tiers.map((t, i) => {
+    const inc = list.filter((f) => { const l = lvl(kind, type, f); return l >= 0 && l <= i; });
+    const add = list.filter((f) => lvl(kind, type, f) === i);
+    return `<div class="card"><div class="hd"><span class="sw c${i}"></span><input class="tn" data-ti="${i}" data-k="name" value="${esc(t.name)}" aria-label="Plan ${i + 1} name"></div>
+      <div class="pr">₹<input type="number" min="0" step="1" data-ti="${i}" data-k="price" value="${esc(t.price)}" aria-label="${esc(t.name)} price">for<input class="per" data-ti="${i}" data-k="period" value="${esc(t.period)}" aria-label="${esc(t.name)} period"></div>
+      <p class="cnt"><b>${inc.length}</b> features${i ? ` · ${add.length} new over ${esc(tierName(i - 1))}` : ""}</p>
+      ${add.length ? `<ul>${add.map((f) => `<li>${esc(f.n)}</li>`).join("")}</ul>` : `<p class="none">Nothing new in this plan yet.</p>`}</div>`;
+  }).join("");
+  const adds = list.filter((f) => lvl(kind, type, f) === ADD), offs = list.filter((f) => lvl(kind, type, f) === OFF);
+  html += `<div class="card"><div class="hd"><span class="sw c4"></span><h3>Add-ons, sold separately</h3></div><p class="cnt"><b>${adds.length}</b></p>${adds.length ? `<ul>${adds.map((f) => `<li>${esc(f.n)}</li>`).join("")}</ul>` : ""}</div>`;
+  html += `<div class="card"><div class="hd"><span class="sw coff"></span><h3>Off for this type</h3></div><p class="cnt"><b>${offs.length}</b></p>${offs.length ? `<ul>${offs.map((f) => `<li>${esc(f.n)}</li>`).join("")}</ul>` : ""}</div>`;
+  $("#cards").innerHTML = html;
+}
+
+function renderBars() {
+  $("#key").innerHTML = ORDER.map((l) => `<span class="${l === OFF ? "coff" : "c" + l}">${esc(tierName(l))}</span>`).join("");
+  let html = "";
+  for (const kind of ["b", "p"]) {
+    for (const t of typesFor(kind)) {
+      const list = F.filter((f) => applies(f, kind, t.k));
+      const segs = ORDER.map((l) => {
+        const n = list.filter((f) => lvl(kind, t.k, f) === l).length;
+        return n ? `<span class="${l === OFF ? "coff" : "c" + l}" style="width:${(n / list.length) * 100}%" title="${esc(tierName(l))}: ${n}">${n}</span>` : "";
+      }).join("");
+      const on = kind === st.kind && t.k === st.type;
+      html += `<div class="bar"><button type="button" class="bt" data-act="pick" data-k="${kind}" data-t="${t.k}"${on ? ' aria-current="true" style="color:var(--br)"' : ""}>${esc(t.n)} <small>${kind === "b" ? "business" : "provider"}</small></button><div class="tr">${segs}</div><div class="n">${list.length}</div></div>`;
+    }
+  }
+  $("#bars").innerHTML = html;
+}
+
+function renderMatrix() {
+  const kind = st.kind, cols = typesFor(kind);
+  let html = `<thead><tr><th>Feature</th>${cols.map((t) => `<th><button type="button" data-act="pick" data-k="${kind}" data-t="${t.k}" aria-pressed="${t.k === st.type}">${esc(t.n)}</button></th>`).join("")}</tr></thead><tbody>`;
+  for (const [g, gn] of GROUPS) {
+    const rows = F.filter((f) => f.g === g && forKind(f, kind) && matches(f));
+    if (!rows.length) continue;
+    html += `<tr class="gh"><td colspan="${cols.length + 1}">${esc(gn)}</td></tr>`;
+    html += rows.map((f) => `<tr><td>${esc(f.n)}</td>${cols.map((t) => {
+      if (!applies(f, kind, t.k)) return `<td class="x">n/a</td>`;
+      const l = lvl(kind, t.k, f);
+      return `<td><button type="button" class="${l === OFF ? "coff" : "c" + l}" data-act="cyc" data-f="${f.id}" data-t="${t.k}" aria-label="${esc(f.n)} for ${esc(t.n)}: ${esc(tierName(l))}">${esc(tierName(l))}</button></td>`;
+    }).join("")}</tr>`).join("");
+  }
+  $("#mx").innerHTML = html + "</tbody>";
+}
+
+function renderFeatureTable() {
+  const who = (f, k) => {
+    if (!forKind(f, k)) return "No";
+    if (f.only) return f.only.filter((x) => k === "b" || x !== "stay").map((x) => typeOf(x).n).join(", ") || "No";
+    return "Yes";
+  };
+  const rows = F.filter(matches);
+  $("#ft").innerHTML = `<thead><tr><th>Feature</th><th>What it does</th><th>Where</th><th>Business</th><th>Provider</th><th>Status</th></tr></thead><tbody>${rows.map((f) => `<tr><td><b>${esc(f.n)}</b></td><td>${esc(f.d)}</td><td>${esc(f.w)}</td><td>${esc(who(f, "b"))}</td><td>${esc(who(f, "p"))}</td><td><span class="st ${f.s}">${STATUS[f.s]}</span></td></tr>`).join("")}</tbody>`;
+}
+
+function renderTypeTable() {
+  $("#tt").innerHTML = `<thead><tr><th>Type</th><th>Categories</th><th>Customers see</th><th>On at sign-up (business)</th><th>On at sign-up (provider)</th></tr></thead><tbody>${TYPES.map((t) => `<tr><td><b>${esc(t.n)}</b></td><td>${esc(t.c.join(", ") || "Any other category")}</td><td>${esc(t.cta)} · ${esc(t.cat)}</td><td>${esc(signup("b", t).map((s) => SW[s]).join(", "))}</td><td>${t.k === "stay" ? "Not offered to providers" : esc(signup("p", t).map((s) => SW[s]).join(", "))}</td></tr>`).join("")}</tbody>`;
+  $("#scopes").innerHTML = SCOPES.map(([a, b]) => `<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join("");
+}
+
+function render() {
+  fixType();
+  renderPick(); renderProfile(); renderRows(); renderCards(); renderBars(); renderMatrix(); renderFeatureTable();
+}
+
+function setLevel(kind, type, fid, l) {
+  const key = kind + ":" + type;
+  (st.plans[key] = st.plans[key] || {})[fid] = l;
+}
+
+function applyPreset(kind, type, which) {
+  const key = kind + ":" + type;
+  if (which === "proposal") { delete st.plans[key]; return; }
+  st.plans[key] = {};
+  for (const f of F) if (applies(f, kind, type)) st.plans[key][f.id] = f.s === "live" ? 0 : OFF;
+}
+
+function fullPlans() {
+  const out = {};
+  for (const kind of ["b", "p"]) for (const t of typesFor(kind)) {
+    const o = {};
+    for (const f of F) if (applies(f, kind, t.k)) o[f.id] = lvl(kind, t.k, f);
+    out[kind + ":" + t.k] = o;
+  }
+  return out;
+}
+
+function mdType(kind, t) {
+  const list = F.filter((f) => applies(f, kind, t.k));
+  const at = (l) => list.filter((f) => lvl(kind, t.k, f) === l).map((f) => f.n);
+  let s = `## ${kindName(kind)} · ${t.n}\n\n| Plan | Price | Features |\n|---|---|---|\n`;
+  st.tiers.forEach((tr, i) => {
+    const names = at(i);
+    s += `| ${tierName(i)} | ${Number(tr.price) ? money(tr.price) + " for " + tr.period : "No charge"} |${i ? "Everything in " + tierName(i - 1) + (names.length ? ", plus: " + names.join(", ") : "") : names.join(", ") || "—"} |\n`;
+  });
+  s += `| Add-ons | Sold separately | ${at(ADD).join(", ") || "—"} |\n| Off | — | ${at(OFF).join(", ") || "—"} |\n`;
+  return s;
+}
+
+function exportText(fmt) {
+  const date = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  if (fmt === "json") return JSON.stringify({ app: "STRYT plan builder", version: 1, exported: date, tiers: st.tiers, plans: fullPlans() }, null, 2);
+  if (fmt === "mdOne") return mdType(st.kind, typeOf(st.type));
+  let s = `# STRYT seller plans (${date})\n\n`;
+  for (const kind of ["b", "p"]) for (const t of typesFor(kind)) s += mdType(kind, t) + "\n";
+  return s;
+}
+
+const dlg = $("#dlg"), form = $("#dlgf");
+let dlgMode = "";
+function openDialog(mode) {
+  dlgMode = mode;
+  if (mode === "export") {
+    form.innerHTML = `<h3>Export plans</h3>
+      <select id="xf" aria-label="Format"><option value="mdOne">Markdown: this type</option><option value="mdAll">Markdown: every type</option><option value="json">JSON: every type (for Import)</option></select>
+      <textarea id="xt" aria-label="Export text" readonly></textarea>
+      <div class="dr"><button type="button" class="btn" data-act="close">Close</button><button type="button" class="btn pri" data-act="copy">Copy</button></div>`;
+    $("#xt").value = exportText("mdOne");
+  } else if (mode === "import") {
+    form.innerHTML = `<h3>Import plans</h3><p class="sub">Paste JSON from Export. It replaces the plan names, prices and every type it covers.</p>
+      <textarea id="xt" aria-label="JSON to import"></textarea>
+      <div class="dr"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn pri" data-act="doImport">Import</button></div>`;
+  } else {
+    const items = ["b", "p"].flatMap((kind) => typesFor(kind).filter((t) => !(kind === st.kind && t.k === st.type)).map((t) => `<label><input type="checkbox" value="${kind}:${t.k}">${esc(t.n)} <small>${kind === "b" ? "business" : "provider"}</small></label>`));
+    form.innerHTML = `<h3>Copy ${esc(typeOf(st.type).n)} (${kindName(st.kind).toLowerCase()}) to…</h3><p class="sub">Features that don’t exist for a target type are left as they are.</p>
+      <div class="dr" style="justify-content:flex-start"><button type="button" class="btn" data-act="ckAll">Select all</button><button type="button" class="btn" data-act="ckNone">Clear</button></div>
+      <div class="cks">${items.join("")}</div>
+      <div class="dr"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn pri" data-act="doCopy">Copy</button></div>`;
+  }
+  if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+}
+const closeDialog = () => { if (typeof dlg.close === "function") dlg.close(); else dlg.removeAttribute("open"); };
+form.addEventListener("submit", (e) => e.preventDefault());
+form.addEventListener("change", (e) => { if (e.target.id === "xf") $("#xt").value = exportText(e.target.value); });
+
+function doImport() {
+  let v;
+  try { v = JSON.parse($("#xt").value); } catch (e) { toast("That isn’t valid JSON"); return; }
+  if (!v || !Array.isArray(v.tiers) || v.tiers.length !== 4 || !v.plans || typeof v.plans !== "object") { toast("Missing tiers or plans"); return; }
+  snap();
+  st.tiers = v.tiers.map((t, i) => ({ name: String(t && t.name || DEF_TIERS[i].name).slice(0, 40), price: Math.max(0, Number(t && t.price) || 0), period: String(t && t.period || "").slice(0, 40) }));
+  let n = 0;
+  for (const [key, val] of Object.entries(v.plans)) {
+    const m = /^(b|p):([a-z]+)$/.exec(key);
+    if (!m || !typeOf(m[2]) || !val || typeof val !== "object") continue;
+    for (const f of F) if (applies(f, m[1], m[2]) && ORDER.includes(val[f.id])) { setLevel(m[1], m[2], f.id, val[f.id]); n++; }
+  }
+  save(); closeDialog(); render(); toast(`Imported ${n} choices`);
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const a = b.dataset.act;
+  if (a === "kind") { st.kind = b.dataset.k; save(); render(); }
+  else if (a === "type") { st.type = b.dataset.t; save(); render(); }
+  else if (a === "pick") { st.kind = b.dataset.k; st.type = b.dataset.t; save(); render(); $("#builder").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }
+  else if (a === "set") { snap(); setLevel(st.kind, st.type, b.dataset.f, Number(b.dataset.l)); save(); render(); }
+  else if (a === "cyc") {
+    const f = F.find((x) => x.id === b.dataset.f), cur = lvl(st.kind, b.dataset.t, f);
+    snap(); setLevel(st.kind, b.dataset.t, f.id, ORDER[(ORDER.indexOf(cur) + 1) % ORDER.length]); save(); render();
+  }
+  else if (a === "undo") {
+    const prev = hist.pop();
+    if (prev) { const v = JSON.parse(prev); st.plans = v.plans; st.tiers = v.tiers; save(); render(); toast("Undone"); }
+    $("#undo").disabled = !hist.length;
+  }
+  else if (a === "na") { st.showNA = !st.showNA; save(); renderRows(); }
+  else if (a === "presetOne") { snap(); applyPreset(st.kind, st.type, $("#preset").value); save(); render(); toast("Preset applied to " + typeOf(st.type).n); }
+  else if (a === "presetAll") { snap(); for (const kind of ["b", "p"]) for (const t of typesFor(kind)) applyPreset(kind, t.k, $("#preset").value); save(); render(); toast("Preset applied to every type"); }
+  else if (a === "copyTo") openDialog("copy");
+  else if (a === "export") openDialog("export");
+  else if (a === "import") openDialog("import");
+  else if (a === "close") closeDialog();
+  else if (a === "ckAll" || a === "ckNone") { for (const c of form.querySelectorAll(".cks input")) c.checked = a === "ckAll"; }
+  else if (a === "doCopy") {
+    const targets = [...form.querySelectorAll(".cks input:checked")].map((c) => c.value.split(":"));
+    if (!targets.length) { toast("Pick at least one type"); return; }
+    snap();
+    for (const [kind, type] of targets) for (const f of F) if (applies(f, st.kind, st.type) && applies(f, kind, type)) setLevel(kind, type, f.id, lvl(st.kind, st.type, f));
+    save(); closeDialog(); render(); toast(`Copied to ${targets.length} types`);
+  }
+  else if (a === "doImport") doImport();
+  else if (a === "copy") {
+    const ta = $("#xt");
+    const fallback = () => { ta.focus(); ta.select(); toast("Selected. Press Ctrl+C to copy"); };
+    try { navigator.clipboard.writeText(ta.value).then(() => toast("Copied"), fallback); } catch (err) { fallback(); }
+  }
+});
+
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.id === "q") { renderRows(); renderMatrix(); renderFeatureTable(); return; }
+  if (el.dataset.ti !== undefined) {
+    const t = st.tiers[Number(el.dataset.ti)], k = el.dataset.k;
+    if (!el.dataset.snapped) { snap(); el.dataset.snapped = "1"; }
+    t[k] = k === "price" ? Math.max(0, Number(el.value) || 0) : el.value.slice(0, 40);
+    save();
+  }
+});
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.id === "sf") { renderRows(); renderMatrix(); renderFeatureTable(); }
+  if (el.dataset.ti !== undefined) { delete el.dataset.snapped; renderRows(); renderBars(); renderMatrix(); if (!$("#cards").contains(document.activeElement)) renderCards(); }
+});
+$("#cards").addEventListener("focusout", (e) => { if (!$("#cards").contains(e.relatedTarget)) setTimeout(() => { if (!$("#cards").contains(document.activeElement)) renderCards(); }, 0); });
+
+renderTop();
+renderTypeTable();
+render();
+}
+</script>
+</body>
+</html>

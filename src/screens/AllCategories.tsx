@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Search, X } from "@/components/Icons";
 import { catalogService, userService } from "@/services";
@@ -10,7 +10,7 @@ import { useApp } from "@/store";
 import RadiusDropdown from "@/components/RadiusDropdown";
 import { useI18n } from "@/lib/i18n";
 import { haptics } from "@/lib/haptics";
-import { clampRadiusForViewer } from "@/lib/guestMode";
+import { useViewerRadius } from "@/hooks/useViewerRadius";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 
 
@@ -25,24 +25,7 @@ export default function AllCategories() {
   const { t } = useI18n();
   const [q, setQ] = useState("");
 
-  const [radius, setRadius] = useState(() => {
-    const saved = localStorage.getItem("settings_radius");
-    const initial = saved ? parseFloat(saved) : (user.notificationRadiusKm || 5);
-    return clampRadiusForViewer(initial) ?? initial;
-  });
-
-  // Browse radius only. This used to also write notificationRadiusKm to the
-  // profile, so widening the view to find a specialist silently widened which
-  // alerts you receive — a settings decision made as a side effect of
-  // browsing. localStorage keeps the choice for the next visit; the
-  // notification radius stays where the user actually set it, in Settings.
-  useEffect(() => {
-    if (!isGuest) {
-      localStorage.setItem("settings_radius", String(radius));
-    }
-  }, [radius, isGuest]);
-
-  const effectiveRadius = clampRadiusForViewer(radius) ?? radius;
+  const { radiusKm: effectiveRadius, setRadiusKm: setRadius } = useViewerRadius();
 
   const { data: categories, loading, error, refetch } = useQuery(() => catalogService.getCategories(), [], "categories");
   const { data: counts, loading: countsLoading, error: countsError, refetch: refetchCounts } = useQuery(() => {

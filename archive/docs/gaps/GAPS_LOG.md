@@ -485,7 +485,7 @@ which sits below, so the pill's own height does not affect the offset.
 
 ## #31 — `spatial_ref_sys` is writable by anyone holding the publishable key
 
-**Status:** Open — **we cannot fix this with a migration**; options below are for the owner.
+**Status:** Fix written 2026-12-14, not yet applied: `20261214130000` adds a statement trigger that refuses writes by `anon` and `authenticated` (grants and RLS cannot be changed on this table, a trigger can be added). Verify after applying with the requests below.
 **Found:** 2026-09-20 by the new IDOR sweep (`scripts/db-tests/idor-sweep.mjs`), on its first real run.
 
 **What is wrong (verified on staging and matching production's advisor):** PostGIS's `spatial_ref_sys`

@@ -14,6 +14,13 @@ import { evaluateProviderAvailability } from "@/utils/availability";
 import type { Business, Provider } from "@/types";
 import { errorMessage } from "@/lib/errorMessage";
 import { track, EVENTS } from "@/lib/analytics";
+import RadiusDropdown from "@/components/RadiusDropdown";
+import { useViewerRadius } from "@/hooks/useViewerRadius";
+import { useRequireAuth } from "@/hooks/useRequireAuth";
+import { normalizeSearchText } from "@/lib/searchText";
+import { nextWidenRadius } from "@/lib/widenRadius";
+import { formatRadius } from "@/lib/viewerRadius";
+import { WORLD_RADIUS_KM } from "@/utils/constants";
 
 const TREND_KEYS = ["search_trend_1", "search_trend_2", "search_trend_3", "search_trend_4", "search_trend_5", "search_trend_6"] as const;
 const RECENT_KEY = "stryt_recent_searches";
@@ -31,7 +38,7 @@ export default function Search() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(() => params.get("q") ?? "");
-  const [debounced, setDebounced] = useState(() => (params.get("q") ?? "").trim());
+  const [debounced, setDebounced] = useState(() => normalizeSearchText(params.get("q") ?? ""));
 
   // Keep ?q= in step with what's typed, so a search can be shared, bookmarked and restored by back/forward (S6).
   useEffect(() => {
@@ -47,10 +54,14 @@ export default function Search() {
   const [removingSavedId, setRemovingSavedId] = useState<string | null>(null);
   const { user, showToast, isGuest } = useApp();
   const { t, tf } = useI18n();
+  const { radiusKm, setRadiusKm } = useViewerRadius();
+  // Without a location the search is not bounded by distance, so there is no radius to show.
+  const hasLocation = !!(user.lat && user.lng);
+  const widerKm = !isGuest && hasLocation && radiusKm < WORLD_RADIUS_KM ? nextWidenRadius(radiusKm) ?? WORLD_RADIUS_KM : null;
 
   // Debounce input so we don't hit the API on every keystroke.
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(q.trim()), 300);
+    const timer = setTimeout(() => setDebounced(normalizeSearchText(q)), 300);
     return () => clearTimeout(timer);
   }, [q]);
 
@@ -58,14 +69,16 @@ export default function Search() {
   const { data: leaves } = useQuery(() => catalogService.leaves(), [], "catalog:leaves");
   const { data: results, loading, error, refetch } = useQuery(
     () => (query
-      ? discoveryService.search(query, { lat: user.lat || undefined, lng: user.lng || undefined })
+      ? discoveryService.search(query, { lat: user.lat || undefined, lng: user.lng || undefined, radius: radiusKm })
       : Promise.resolve(null)),
-    [query, user.lat, user.lng],
-    query ? `search:${query}:${(user.lat ?? 0).toFixed(2)}:${(user.lng ?? 0).toFixed(2)}` : undefined
+    [query, user.lat, user.lng, radiusKm],
+    query ? `search:${query}:${radiusKm}:${(user.lat ?? 0).toFixed(2)}:${(user.lng ?? 0).toFixed(2)}` : undefined
   );
   const { data: savedSearches, refetch: refetchSaved } = useQuery(() => discoveryService.savedSearches(), [user.id], `search:saved:${user.id}`);
   const saved = savedSearches ?? [];
-  const isSaved = saved.some((s) => s.query.toLowerCase() === query);
+  const matchesQuery = (s: { query: string }) => normalizeSearchText(s.query).toLowerCase() === query;
+  const isSaved = saved.some(matchesQuery);
+  const requireAuth = useRequireAuth();
 
   // Load-more pagination — same extra/cursor/hasMore idiom used elsewhere,
   // doubled since a search hits two independent entity feeds.
@@ -106,7 +119,7 @@ export default function Search() {
     if (!bizCursor || loadingMoreBiz || !query) return;
     setLoadingMoreBiz(true);
     try {
-      const next = await discoveryService.search(query, { lat: user.lat || undefined, lng: user.lng || undefined, bizCursor });
+      const next = await discoveryService.search(query, { lat: user.lat || undefined, lng: user.lng || undefined, radius: radiusKm, bizCursor });
       setExtraBiz((prev) => {
         const existingIds = new Set([...(results?.businesses.data ?? []).map((b) => b.id), ...prev.map((b) => b.id)]);
         const newItems = next.businesses.data.filter((b) => !existingIds.has(b.id));
@@ -124,7 +137,7 @@ export default function Search() {
     if (!provCursor || loadingMoreProv || !query) return;
     setLoadingMoreProv(true);
     try {
-      const next = await discoveryService.search(query, { lat: user.lat || undefined, lng: user.lng || undefined, provCursor });
+      const next = await discoveryService.search(query, { lat: user.lat || undefined, lng: user.lng || undefined, radius: radiusKm, provCursor });
       setExtraProv((prev) => {
         const existingIds = new Set([...(results?.providers.data ?? []).map((p) => p.id), ...prev.map((p) => p.id)]);
         const newItems = next.providers.data.filter((p) => !existingIds.has(p.id));
@@ -186,24 +199,22 @@ export default function Search() {
     }
   }
 
-  async function toggleSaveSearch() {
+  // An alert needs an account: a guest is taken to sign in and comes back to the same search.
+  const toggleSaveSearch = requireAuth(async () => {
     if (!debounced) return;
     try {
       if (isSaved) {
-        const match = saved.find((s) => s.query.toLowerCase() === query);
-        if (match) await discoveryService.removeSavedSearch(match.id);
+        for (const match of saved.filter(matchesQuery)) await discoveryService.removeSavedSearch(match.id);
         showToast(t("search_alert_removed"));
       } else {
-        await discoveryService.saveSearch(debounced, user.lat || undefined, user.lng || undefined);
+        await discoveryService.saveSearch(debounced, user.lat || undefined, user.lng || undefined, radiusKm);
         showToast(tf("search_will_notify", { query: debounced }));
       }
       refetchSaved();
     } catch (e) {
-      // A guest gets the reason (they need an account), not a generic failure — saving used to no-op and still
-      // report success (S5).
       showToast(errorMessage(e) || t("search_alert_update_failed"));
     }
-  }
+  }, t("search_alert_sign_in"));
 
   return (
     <div className="screen screen-boxed">
@@ -232,7 +243,7 @@ export default function Search() {
             </button>
           )}
         </div>
-        <button className="semi small" style={{ color: "var(--brand-700)" }} onClick={() => nav(-1)}>
+        <button className="semi small" style={{ color: "var(--brand-700)", flexShrink: 0, whiteSpace: "nowrap", minHeight: 44, padding: "0 4px" }} onClick={() => nav(-1)}>
           {t("search_cancel")}
         </button>
       </header>
@@ -315,7 +326,31 @@ export default function Search() {
             </div>
           ) : (
             <div className="col center" style={{ gap: 14 }}>
-              <EmptyState illustration={<NoResultsIllustration />} emoji="🤷" title={tf("search_no_results", { query: debounced })} text={t("search_no_results_hint")} />
+              <EmptyState
+                illustration={<NoResultsIllustration />}
+                emoji="🤷"
+                title={tf("search_no_results", { query: debounced })}
+                text={isGuest
+                  ? t("radius_guest_limit_hint")
+                  : hasLocation && radiusKm < WORLD_RADIUS_KM
+                    ? tf("search_no_results_radius_hint", { radius: formatRadius(radiusKm, t("radius_world_label")) })
+                    : t("search_no_results_hint")}
+              />
+              {hasLocation && !isGuest && (
+                <RadiusDropdown value={radiusKm} onChange={setRadiusKm} label={t("search_radius")} />
+              )}
+              {widerKm !== null && (
+                <div className="row wrap center gap-8">
+                  <button className="btn btn-primary btn-sm" onClick={() => setRadiusKm(widerKm)}>
+                    {widerKm >= WORLD_RADIUS_KM ? t("search_everywhere") : tf("widen_to_n_km", { n: widerKm })}
+                  </button>
+                  {widerKm < WORLD_RADIUS_KM && (
+                    <button className="btn btn-outline btn-sm" onClick={() => setRadiusKm(WORLD_RADIUS_KM)}>
+                      {t("search_everywhere")}
+                    </button>
+                  )}
+                </div>
+              )}
               <button className="btn btn-outline btn-sm" onClick={toggleSaveSearch}>
                 <Bell size={15} weight={isSaved ? "fill" : "regular"} />
                 {isSaved ? t("search_alert_on_long") : tf("search_notify_me", { query: debounced })}
@@ -334,7 +369,10 @@ export default function Search() {
               </div>
             )}
             <div className="row between align-center wrap gap-8">
-              <div className="row gap-10 align-center">
+              <div className="row gap-10 align-center wrap">
+                {hasLocation && (
+                  <RadiusDropdown value={radiusKm} onChange={setRadiusKm} label={t("search_radius")} isGuest={isGuest} onSignIn={() => nav("/auth/phone")} />
+                )}
                 <span className="small semi" style={{ color: "var(--ink-900)" }}>
                   {total === 1 ? t("search_result_one") : tf("search_results_count", { count: total })}
                 </span>

@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronDown, MapPin, Search, X } from "@/components/Icons";
 import { forwardGeocode, type GeoPlace } from "@/lib/geocode";
 import { discoveryService } from "@/services";
 import { distanceLabel } from "@/lib/format";
+import { normalizeSearchText } from "@/lib/searchText";
 import { useI18n } from "@/lib/i18n";
 
 /** A shop or provider search hit, trimmed to what the dropdown and the map need. */
@@ -56,7 +57,7 @@ export function SearchBar({
   onOpenAreaPicker?: () => void;
 }) {
   const nav = useNavigate();
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
   const [areaResults, setAreaResults] = useState<GeoPlace[]>([]);
@@ -71,7 +72,7 @@ export function SearchBar({
   // Same 300ms debounce convention as the full Search screen — a keystroke
   // must not fire a Supabase query AND a geocode lookup on every character.
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(query.trim()), DEBOUNCE_MS);
+    const timer = setTimeout(() => setDebounced(normalizeSearchText(query)), DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [query]);
 
@@ -114,7 +115,7 @@ export function SearchBar({
               .filter((b) => b.lat != null && b.lng != null)
               .map((b): ShopResult => ({
                 kind: "business", id: b.id, name: b.name,
-                sub: b.subCategory || b.categoryName || "Shop",
+                sub: b.subCategory || b.categoryName || t("nav_business"),
                 lat: b.lat!, lng: b.lng!, distanceKm: b.distanceKm,
               })),
             ...shops.providers.data
@@ -335,10 +336,10 @@ export function SearchBar({
               {showZeroResults && (
                 <div style={{ padding: "16px", textAlign: "center" }}>
                   <div style={{ fontSize: 13, color: "var(--ink-700)", fontWeight: 500 }}>
-                    {t("search_no_results") || `No results for "${debounced}"`}
+                    {tf("search_no_results", { query: debounced })}
                   </div>
                   <div style={{ fontSize: 11, color: "var(--ink-500)", marginTop: 4 }}>
-                    {t("search_no_results_hint") || "Try checking the spelling or searching a different area"}
+                    {t("search_no_results_hint")}
                   </div>
                 </div>
               )}

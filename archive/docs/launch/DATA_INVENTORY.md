@@ -1,5 +1,7 @@
 # Data inventory
 
+> **13 Dec 2026 update** — Historical build findings below are superseded for release decisions by the [screen atlas](../product/PRODUCT_SCREEN_ATLAS.md) and [company tracker](./COMPANY_DOCS_MASTER_TRACKER.html). Check Google and phone OTP, delivery and location tracking, diagnostic SDKs and the deployed purge schedule against the actual build. Earlier submission notes record a deployment. Prove current operation with a staging purge before making public promises.
+
 **Built:** 2026-09-18 · **Source:** the code and the live staging schema, not the existing docs (P15 §15.A.1)
 **Schema read from:** staging `laswruzdyqehziyupmdm`, which carries `20260973`–`20260989`; production is
 behind by those migrations until the owner applies them.
@@ -23,15 +25,15 @@ who can read it, and what removes it. The DPDP Act / IT Rules judgement is the o
 | Play category | Collected | Shared with third parties | Optional | Deletable in-app |
 |---|---|---|---|---|
 | Name | Yes — `users.name`, plus an `alias` | No | Real name optional; alias auto-suggested | Yes (account deletion) |
-| Email | Yes — `users.email`, `businesses.email`, `providers.email`, `support_tickets.email` | **Yes** — Google/Firebase Authentication supplies it at sign-in | **No** — Google is the only sign-in the UI offers, and it supplies the email | Yes |
-| Phone | Yes — `users.phone` | Only if the phone-OTP route is used (OTP delivery provider) | **Yes** in the shipped UI — see §2.1 | Yes |
+| Email | Collected on applicable paths | Google sign-in and account features | Confirm per build | Yes |
+| Phone | Collected on applicable paths | Firebase phone authentication and relevant features | Confirm per build | Yes |
 | Precise location | Yes — `users.lat/lng`, `live_shares.lat/lng`, `appointment_deliveries.lat/lng` | **Yes** — Mapbox (geocoding), Nominatim (fallback), map tile hosts, and other users for a live share | Yes (guest browsing works without) | Yes |
 | Approximate location | Yes — `businesses.lat/lng`, `providers.lat/lng`, `places.lat/lng` | Same as above | For a listing, no | With the listing |
 | Photos | Yes — `uploads` bucket; `appointments.photo_url`, `messages.image_url`, `stories.image_url` | No | Yes | Yes |
 | Messages | Yes — `messages`, `post_comments` | No | Yes | Yes |
 | Payment info | **References only** — `payment_reference`, `upi_id`. No card or bank credential is ever collected | No | Yes | Yes |
 | Device / push tokens | Yes — `fcm_tokens.token`, `push_subscriptions` | **Yes** — Firebase Cloud Messaging | Yes (notifications can be declined) | Yes |
-| Crash logs | Yes — `client_errors` (own table) | No today; **Sentry once B lands** | No | — |
+| Crash logs | Check client_errors and Sentry paths | Verify in build | Confirm | — |
 | Analytics | Yes — Vercel Analytics + Speed Insights | **Yes** — Vercel | No | — |
 | Government ID | Yes — `verification-docs` bucket, `businesses.aadhaar_doc_url` / `pan_doc_url` | No | Yes (only to get verified) | Yes |
 | Contacts | **No device contact book access.** `emergency_contacts` stores a STRYT user id, not a phone book entry | No | Yes | Yes |
@@ -44,21 +46,13 @@ who can read it, and what removes it. The DPDP Act / IT Rules judgement is the o
 
 | Field | Collected at | Stored in | Who can read | Optional |
 |---|---|---|---|---|
-| Phone | `src/screens/auth/OtpVerify.tsx` (route reachable, button hidden) | `users.phone`, `auth.users` | The user; admins | **Yes** — see the note below |
+| Phone | Collected on applicable paths | Firebase phone authentication and relevant features | Confirm per build | Yes |
 | Real name | Onboarding, `src/screens/settings/` | `users.name` | Per `users.show_name_publicly`; otherwise the alias is shown | Yes |
 | Alias | Auto-suggested, `src/lib/aliasSuggest.ts` | `users.alias` | Everyone | No (generated) |
-| Email | Settings; support | `users.email`, `support_tickets.email` | Per `users.show_email_publicly` | Yes |
+| Email | Collected on applicable paths | Google sign-in and account features | Confirm per build | Yes |
 | Avatar | Settings | `users.avatar` → `uploads` bucket | Everyone | Yes |
 
-**Sign-in is Google-only in the shipped UI.** `src/screens/auth/PhoneEntry.tsx` says so in a comment —
-"Number/email login is hidden for the live launch — Google is the only sign-in method until phone/email OTP
-is reintroduced" — and only `handleGoogleLogin` is wired. So **email is required** (Google supplies it) and
-**phone is optional**. Two consequences worth carrying into the declaration:
-
-- **Google / Firebase Authentication is a third party in the identity path**, via `signInWithIdToken`
-  (`src/services/core/authService.ts`). It is in the privacy policy §8.2 but not in the dossier's table.
-- `/auth/otp` **is still routed** (`src/App.tsx:571`), so phone sign-in remains reachable by direct URL even
-  though nothing links to it — that is how the E2E personas sign in. It is live but unadvertised, not gone.
+Google and phone OTP paths are present in [PhoneEntry](../../../src/screens/auth/PhoneEntry.tsx). Check the exact release and map providers and optionality separately for each path.
 
 The alias/real-name split is the privacy model: `src/lib/publicName.ts` `aliasName()` resolves which one a
 viewer sees, and real names surface only inside an active relationship. This is worth stating in the privacy
@@ -148,9 +142,7 @@ device contact list. This matters for the Play form: "Contacts" should be declar
 | Automatic expiry | `live_shares` (8 h — enforced by the app, see P15-003), `stories`, `requests`, `community_posts`, `tracking_tokens`, `location_share_grants`, `business_access_sessions` | `expires_at` |
 | Scheduled jobs | `cron.job` | `close-expired-bulk-deals` (*/10), `close-expired-business-sessions` (* * * * *), `notify-ended-polls` (*/10) |
 
-**Gap:** `purge-deleted-accounts` is **not deployed** (owner step 2 in `docs/plan/NIGHT_RUN.md`). Until it is,
-the 30-day purge does not actually run — the grace period starts and nothing completes it. This is a
-declaration risk: the Play listing and the privacy policy both promise deletion.
+**Deletion check** — the [submission checklist](./PLAY_SUBMISSION_CHECKLIST.md) records deployment. Verify the scheduled path, object cleanup and legal holds in the current environment.
 
 ---
 
@@ -160,7 +152,7 @@ declaration risk: the Play listing and the privacy policy both promise deletion.
 |---|---|---|
 | Supabase | Everything — it is the database, auth and storage | — |
 | Firebase Cloud Messaging | Push token + notification payload | `src/lib/pushNotifications.ts`, `supabase/functions/send-push` |
-| OTP delivery provider (Twilio / MessageCentral) | Phone number — **only on the unadvertised `/auth/otp` route** | Supabase Auth provider |
+| Phone authentication | Verify Firebase phone processing, phone data and enabled provider paths | Current release |
 | Vercel | Page views, Web Vitals, IP-derived coarse geography | `src/main.tsx` |
 | Google / Firebase Auth | Google account identity; supplies the email at sign-in | `src/services/core/authService.ts` |
 | Mapbox | Coordinates (reverse geocode) and typed place queries (forward search) | `src/lib/geocode.ts` |
@@ -168,7 +160,7 @@ declaration risk: the Play listing and the privacy policy both promise deletion.
 | OpenFreeMap / CARTO / Mapbox | Viewport tile requests | `src/screens/MapView/` |
 | Overpass API | Place queries | place lookup |
 | Google Maps | Only as an outbound link (directions); no data pushed | `src/lib/openExternal.ts` call sites |
-| Sentry | **Not yet** — task B | — |
+| Sentry | Check active configuration, scrubbing and recipients | Release build |
 
 ---
 
@@ -176,7 +168,7 @@ declaration risk: the Play listing and the privacy policy both promise deletion.
 
 | # | Finding | Action |
 |---|---|---|
-| 1 | `purge-deleted-accounts` is not deployed, so the 30-day deletion promise does not complete | **Owner step 2** — deploy it, then verify one purge on staging — *18 Sept:* also, deletion never removed KYC documents at all (P15-001, fixed in both functions; reaches production with the deploy) |
+| 1 | Verify the 30-day purge including retained exceptions | Test on staging and check job health |
 | 2 | `client_errors` has no scrubber; the "no PII" note is intent, not enforcement | Cover it with the task-B scrubber — *18 Sept:* **done**, `scrubPii` now runs on every report before it leaves |
 | 3 | `verification-docs` RLS deserves its own re-check | Verify the bucket policies before declaring — *18 Sept:* **done**, locked down (see §2.5) |
 | 4 | "Contacts" must be declared **not collected** — `emergency_contacts` holds user ids | Correct the form if it says otherwise |

@@ -50,7 +50,7 @@ export default function HatSwitcherCard({ showManageLink = true }: { showManageL
           <span className="pf-row-icon"><Store size={19} /></span>
           <span className="col grow" style={{ gap: 2 }}>
             <span className="semi" style={{ fontSize: 14 }}>Create a business</span>
-            <span className="tiny" style={{ fontWeight: 500 }}>List your shop so neighbours can find it</span>
+            <span className="tiny" style={{ fontWeight: 500 }}>List your business so neighbours can find it</span>
           </span>
           <ChevronRight size={18} color="var(--brand-300)" />
         </button>

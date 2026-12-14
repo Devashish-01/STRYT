@@ -102,6 +102,16 @@ serve(async (req) => {
       );
     }
 
+    // The ticket is already saved by the app; this only limits how many emails one account can trigger.
+    // Needs 20261214170000 (the 'support' bucket) — without it every request is refused.
+    const { data: allowed, error: rateError } = await sb.rpc("bridge_rate_check", {
+      p_bucket: "support", p_key_hash: user.id, p_limit: 5, p_window: "1 hour",
+    });
+    if (rateError) console.error("[send-support-email] rate check failed:", rateError.message);
+    else if (allowed !== true) {
+      return new Response(JSON.stringify({ ok: false, message: "Too many messages. Please try again later." }), { status: 429, headers: { ...CORS, "Content-Type": "application/json" } });
+    }
+
     const body = await req.json();
     const category = typeof body.category === "string" ? body.category : "";
     const email = typeof body.email === "string" ? body.email.trim() : "";

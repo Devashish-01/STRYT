@@ -33,6 +33,7 @@ import { aliasName } from "@/lib/publicName";
 import { haversineKm } from "@/lib/geocode";
 import { config } from "@/config";
 import { DEFAULT_MOCK_WORKING_HOURS } from "@/utils/availability";
+import { contactGuardMessage, requireContactNumber } from "@/lib/phone";
 import { PLACEHOLDER_PROVIDER_AVATAR, PLACEHOLDER_PORTFOLIO_IMAGE } from "@/lib/placeholders";
 import { uploadService } from "@/services/core/uploadService";
 import { leadText } from "@/lib/leadText";
@@ -40,12 +41,12 @@ import { requireMarketplaceEntry, visibleMarketplaceEntries } from "./catalogSer
 
 // Columns on the providers table; everything else (portfolio, distanceKm…) stripped.
 const PROVIDER_COLUMNS = new Set([
-  "userId","displayName","categoryId","categoryName","subCategory","bio","avatar",
-  "lat","lng","serviceRadiusKm","startingPrice","availabilityNote","status","isVerified",
-  "ratingAvg","ratingCount","jobsDone","responseTime","isNew","skills","phone",
-  "verificationStatus","verificationDocumentUrl","paymentTiming","depositPercent",
-  "email","upiId","upiQrUrl","showPhonePublicly","showEmailPublicly","locationPublic",
-  "isOpenNow","isAvailableNow","availableUntil","packageKey","bookingsEnabled","enabledFeatures","featuresConfigured",
+  "userId", "displayName", "categoryId", "categoryName", "subCategory", "bio", "avatar",
+  "lat", "lng", "serviceRadiusKm", "startingPrice", "availabilityNote", "status", "isVerified",
+  "ratingAvg", "ratingCount", "jobsDone", "responseTime", "isNew", "skills", "phone",
+  "verificationStatus", "verificationDocumentUrl", "paymentTiming", "depositPercent",
+  "email", "upiId", "upiQrUrl", "showPhonePublicly", "showEmailPublicly", "locationPublic",
+  "isOpenNow", "isAvailableNow", "availableUntil", "packageKey", "bookingsEnabled", "enabledFeatures", "featuresConfigured",
 ]);
 
 function pickColumns<T extends Record<string, unknown>>(obj: T, allowed: Set<string>) {
@@ -101,7 +102,7 @@ export const providerService = {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) return [];
-    const { data, error } = await sb.from("providers").select("*, portfolio:portfolio_items(*)").eq("user_id", uid).order("sort_order", { referencedTable: "portfolio_items", ascending: true });
+    const { data, error } = await sb.from("providers").select("*, portfolio:portfolio_items(*)").eq("user_id", uid).neq("status", "DELETED" as any).order("sort_order", { referencedTable: "portfolio_items", ascending: true });
     throwIfError(error);
     const provs = await visibleMarketplaceEntries(toCamel<Provider[]>(data ?? []));
     return provs.map((prov) => ({
@@ -164,7 +165,10 @@ export const providerService = {
     await requireMarketplaceEntry(patch);
     const sb = getSupabase();
     const cols = pickColumns(patch as Record<string, unknown>, PROVIDER_COLUMNS);
+    if ("phone" in cols) cols.phone = requireContactNumber(cols.phone);
     const { data, error } = await sb.from("providers").update(toSnake(cols)).eq("id", id).select().maybeSingle();
+    const contactMessage = contactGuardMessage(error);
+    if (contactMessage) throw new Error(contactMessage);
     throwIfError(error);
     if (!data) throw new Error("Couldn't save — you may not have permission to change this.");
     bustProviderGetCache(id);
@@ -223,6 +227,7 @@ export const providerService = {
     if (row["lng"] === undefined || row["lng"] === null) {
       row["lng"] = (coords as any)?.lng ?? null;
     }
+    row["phone"] = requireContactNumber(row["phone"]);
     const { data: created, error } = await sb.from("providers").insert(row as TablesInsert<"providers">).select().maybeSingle();
     if (error) {
       // idx_providers_one_per_user (UNIQUE on user_id) is the real boundary —
@@ -231,6 +236,8 @@ export const providerService = {
       if (error.code === "23505" || /idx_providers_one_per_user/i.test(error.message ?? "")) {
         throw new Error("You already have a provider profile — manage it instead of creating a new one.");
       }
+      const contactMessage = contactGuardMessage(error);
+      if (contactMessage) throw new Error(contactMessage);
       throwIfError(error);
     }
     return toCamel<Provider>(created);
@@ -312,8 +319,8 @@ export const providerService = {
     const sb = getSupabase();
     const availableUntil = availableNow && hoursOrUntil
       ? (typeof hoursOrUntil === "string"
-          ? hoursOrUntil
-          : new Date(Date.now() + hoursOrUntil * 3600 * 1000).toISOString())
+        ? hoursOrUntil
+        : new Date(Date.now() + hoursOrUntil * 3600 * 1000).toISOString())
       : null;
     const patch: Record<string, any> = { is_available_now: availableNow, available_until: availableUntil };
 

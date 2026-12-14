@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasSellerFeature, sellerFeatureOptions, sellerToolFeature, toggleSellerFeature } from "./sellerFeatures";
+import { eligibleFeature, hasSellerFeature, SELLER_FEATURES, sellerFeatureOptions, sellerToolFeature, toggleSellerFeature } from "./sellerFeatures";
 
 describe("seller features", () => {
   it("preserves the legacy caller fallback until a seller configures features", () => {
@@ -20,5 +20,16 @@ describe("seller features", () => {
     expect(sellerFeatureOptions("business")).toContain("residents");
     expect(sellerToolFeature("residents", "business")).toBe("residents");
     expect(sellerToolFeature("residents", "provider")).toBeUndefined();
+    expect(SELLER_FEATURES.team).toBe("Staff and business access");
+  });
+
+  it("restricts delivery and inventory eligibility to commerce layouts without breaking legacy configured flags", () => {
+    expect(eligibleFeature("business", "delivery", "stay")).toBe(false);
+    expect(eligibleFeature("business", "inventory", "stay")).toBe(false);
+    expect(eligibleFeature("business", "delivery", "learning")).toBe(false);
+    expect(eligibleFeature("business", "delivery", "salon")).toBe(false);
+    expect(eligibleFeature("business", "delivery", "shop")).toBe(true);
+    expect(eligibleFeature("business", "inventory", "dining")).toBe(true);
+    expect(hasSellerFeature({ packageKey: "stay", featuresConfigured: true, enabledFeatures: ["catalog", "bookings"] }, "bookings")).toBe(true);
   });
 });

@@ -18,6 +18,10 @@ const appBuildId =
   process.env.CF_PAGES_COMMIT_SHA ||
   `${appVersion}+${Date.now()}`;
 
+// A web worker has its own global scope, so the shims main.tsx imports never reach the map's tile worker. It gets the
+// same file at the top of its bundle (Android 11 WebView 90 is still in use).
+const workerShims = readFileSync(path.resolve(__dirname, "src/lib/polyfills.js"), "utf-8");
+
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
@@ -102,6 +106,9 @@ export default defineConfig({
     alias: {
       "@": path.resolve(__dirname, "./src"),
     },
+  },
+  worker: {
+    rollupOptions: { output: { banner: workerShims } },
   },
   build: {
     // Split the heavy, independently-cached vendors out of the main app chunk

@@ -6,7 +6,8 @@ import { businessService, bustBusinessGetCache } from "@/services";
 import { useQuery, invalidateQueryCache } from "@/hooks/useApi";
 import { ErrorView } from "@/components/states";
 import { useApp } from "@/store";
-import { evaluateProviderAvailability, calculateNextTurnoffTime } from "@/utils/availability";
+import { evaluateProviderAvailability, calculateNextTurnoffTime, findScheduleProblem } from "@/utils/availability";
+import { useI18n } from "@/lib/i18n";
 import WeeklyHoursEditor from "@/components/WeeklyHoursEditor";
 import Toggle from "@/components/Toggle";
 import { ListSkeleton } from "@/components/states";
@@ -17,6 +18,7 @@ export default function HoursEditor() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const { showToast } = useApp();
+  const { t } = useI18n();
   const { hasScope } = useBusinessAccess();
   const { data: b, loading, error, refetch: refetchBusiness } = useQuery(() => businessService.get(id), [id], `business:${id}`);
 
@@ -100,6 +102,11 @@ export default function HoursEditor() {
 
   async function save() {
     if (hoursRaw === undefined) return;
+    const problem = findScheduleProblem(hoursRaw);
+    if (problem) {
+      showToast(t("whe_schedule_invalid"));
+      return;
+    }
     setSaving(true);
     try {
       await businessService.update(id, { hours: hoursRaw });

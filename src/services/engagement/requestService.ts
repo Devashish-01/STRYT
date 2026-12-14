@@ -5,6 +5,7 @@ import { cursorToRange, throwIfError, toApiError } from "@/lib/supabasePage";
 import { toCamel, toSnake } from "@/lib/caseMap";
 import type { RequestPost, Proposal, Agreement, AgreementStatus, ProposalCounter } from "@/types";
 import { clampRadiusForViewer, isGuestMode } from "@/lib/guestMode";
+import { currentRadiusKm } from "@/lib/viewerRadius";
 import { firstName, aliasName, greetingName } from "@/lib/publicName";
 import { notificationService } from "@/services/engagement/notificationService";
 import { RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
@@ -263,11 +264,11 @@ export const requestService = {
       .range(from, to);
     throwIfError(error);
 
-    const saved = localStorage.getItem("settings_radius");
     // Clamped last so a guest stays pinned to 1 km regardless of the caller's
-    // radiusKm or a settings_radius left behind by a signed-in session on this
+    // radiusKm or a saved radius left behind by a signed-in session on this
     // device. Non-guests are unaffected.
-    const radiusLimit = clampRadiusForViewer(p.radiusKm ?? (saved ? parseFloat(saved) : 5)) ?? 5;
+    const radius = p.radiusKm ?? currentRadiusKm();
+    const radiusLimit = clampRadiusForViewer(radius) ?? radius;
 
     // rawRows (this page's full width from the server) drives pagination;
     // rows (radius-filtered) is what's returned. Using the filtered length for

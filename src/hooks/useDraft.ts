@@ -8,6 +8,7 @@ import {
   type DraftIdentity,
   type DraftStorage,
 } from "@/lib/communityDraft";
+import { useFlushOnHide } from "@/hooks/useFlushOnHide";
 
 /** `localStorage` is unavailable in a few real situations (Safari private mode,
  *  cookies disabled, SSR/prerender) and merely *touching* it throws in some of
@@ -104,12 +105,8 @@ export function useDraft(identity: DraftIdentity | null): UseDraftResult {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, identityKey]);
 
-  // A separate, mount-scoped effect: its cleanup only runs on true unmount
-  // (never on every keystroke, the way the debounce effect's cleanup above
-  // does), so it's the right place to FLUSH a still-pending autosave instead of
-  // just cancelling it — otherwise navigating away (e.g. "Save draft") inside
-  // the debounce window silently drops the last edit.
-  useEffect(() => () => {
+  // Writes a still-pending autosave now, instead of dropping the last edit with the debounce timer.
+  const flush = useCallback(() => {
     if (!timer.current) return;
     clearTimeout(timer.current);
     timer.current = null;
@@ -118,6 +115,10 @@ export function useDraft(identity: DraftIdentity | null): UseDraftResult {
       saveDraft(id, draftRef.current, getStorage());
     }
   }, []);
+
+  // Unmounting covers moving around the app (e.g. "Save draft"); hiding covers reloads and the app being killed.
+  useEffect(() => flush, [flush]);
+  useFlushOnHide(flush);
 
   useEffect(() => () => {
     if (hintTimer.current) clearTimeout(hintTimer.current);

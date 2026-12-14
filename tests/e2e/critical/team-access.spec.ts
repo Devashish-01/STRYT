@@ -53,10 +53,13 @@ test("team access: owner grants queue-only access, staff is limited to it, revok
   await expect(customer2.getByText("Walk-in queue")).toBeVisible();
 
   // Outside the scope: bounced back to the console home.
-  for (const screen of ["appointments", "settings", "catalog", "payments"]) {
+  for (const screen of ["appointments", "settings", "catalog"]) {
     await customer2.goto(`${B}/manage/${screen}`);
     await expect(customer2, `staff with Queue scope must not open ${screen}`).toHaveURL(new RegExp(`${B}/manage$`));
   }
+  // Payments is owner-only; queue staff are sent to the queue, where they take payment.
+  await customer2.goto(`${B}/manage/payments`);
+  await expect(customer2, "staff with Queue scope must not open payments").toHaveURL(new RegExp(`${B}/manage/queue$`));
 
   // Revoke: the grant disappears for the owner, and the staff member loses the console.
   await revokeIfGranted(owner);

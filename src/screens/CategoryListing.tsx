@@ -14,7 +14,7 @@ import { haptics } from "@/lib/haptics";
 import type { Category, Business, Provider } from "@/types";
 import { track, EVENTS } from "@/lib/analytics";
 import { findCategoryNode, descendantCategoryIds } from "@/lib/categoryTree";
-import { clampRadiusForViewer } from "@/lib/guestMode";
+import { useViewerRadius } from "@/hooks/useViewerRadius";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 
 // catalogService.get(id) is a flat single-row fetch — it never populates
@@ -39,24 +39,7 @@ export default function CategoryListing() {
     setSub(null);
   }, [id]);
   const [sort, setSort] = useState<SortOption>("nearby");
-  const [radius, setRadius] = useState(() => {
-    const saved = localStorage.getItem("settings_radius");
-    const initial = saved ? parseFloat(saved) : (user.notificationRadiusKm || 5);
-    return clampRadiusForViewer(initial) ?? initial;
-  });
-
-  // Browse radius only. This used to also write notificationRadiusKm to the
-  // profile, so widening the view to find a specialist silently widened which
-  // alerts you receive — a settings decision made as a side effect of
-  // browsing. localStorage keeps the choice for the next visit; the
-  // notification radius stays where the user actually set it, in Settings.
-  useEffect(() => {
-    if (!isGuest) {
-      localStorage.setItem("settings_radius", String(radius));
-    }
-  }, [radius, isGuest]);
-
-  const effectiveRadius = clampRadiusForViewer(radius) ?? radius;
+  const { radiusKm: effectiveRadius, setRadiusKm: setRadius } = useViewerRadius();
 
   // Every level below this category, not just its direct children — a listing filed under a sub-sub-category used
   // to be missing from its parent's page (C3).
@@ -88,7 +71,7 @@ export default function CategoryListing() {
 
   // One search_performed per category listing (category + sub-filter + radius + sort), once both feeds have loaded.
   // Keyed, because a cached page and its revalidation arrive as two result sets for the same listing.
-  const listingKey = `${matchIds.join(",")}:${radius}:${sort}`;
+  const listingKey = `${matchIds.join(",")}:${effectiveRadius}:${sort}`;
   const trackedListingRef = useRef("");
   useEffect(() => {
     if (!bizPage || !provPage || bizLoading || provLoading || trackedListingRef.current === listingKey) return;

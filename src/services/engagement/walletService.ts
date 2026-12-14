@@ -201,25 +201,10 @@ export const walletService = {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) return;
-    // upsert: insert with stamps=1 OR increment existing
+    // Stamps are written only by this function (it creates the row or adds one, and resets on a reward).
     const { error } = await sb.rpc("increment_stamp", { p_card_id: cardId, p_user_id: uid });
-    if (error) {
-      // fallback: manual upsert if RPC not yet deployed
-      const { data: existing } = await sb
-        .from("user_stamps")
-        .select("stamps")
-        .eq("user_id", uid)
-        .eq("card_id", cardId)
-        .maybeSingle();
-      const { error: upsertError } = await sb.from("user_stamps").upsert(
-        { user_id: uid, card_id: cardId, stamps: (existing?.stamps ?? 0) + 1, updated_at: new Date().toISOString() },
-        { onConflict: "user_id,card_id" }
-      );
-      // Both the RPC and this fallback failing is a real write failure, not a
-      // "not deployed yet" case — must throw or the caller's optimistic stamp
-      // count stays incremented with nothing actually persisted.
-      if (upsertError) throw upsertError;
-    }
+    // Throw on failure, or the caller's optimistic stamp count stays incremented with nothing saved.
+    if (error) throw error;
   },
 
   // ── Phase 36: save / unsave coupon ────────────────────────────

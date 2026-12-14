@@ -9,12 +9,14 @@ import { ErrorView } from "@/components/states";
 import LivePulseDot from "@/components/LivePulseDot";
 import ProviderManageNav from "./ProviderManageNav";
 import WeeklyHoursEditor from "@/components/WeeklyHoursEditor";
-import { evaluateProviderAvailability, calculateNextTurnoffTime } from "@/utils/availability";
+import { evaluateProviderAvailability, calculateNextTurnoffTime, findScheduleProblem } from "@/utils/availability";
+import { useI18n } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errorMessage";
 
 export default function ProviderAvailability() {
   const { id = "" } = useParams();
   const { showToast } = useApp();
+  const { t } = useI18n();
   const { data: provider, loading: providerLoading, refetch: refetchProvider } = useQuery(() => providerService.get(id), [id], `provider:${id}`);
 
   // Keep all form state as null until real data arrives — prevents default-value flash
@@ -77,6 +79,11 @@ export default function ProviderAvailability() {
 
   async function handleSaveHours() {
     if (noteRaw === undefined) return;
+    const problem = findScheduleProblem(noteRaw);
+    if (problem) {
+      showToast(t("whe_schedule_invalid"));
+      return;
+    }
     setSaving(true);
     try {
       await providerService.update(id, { availabilityNote: noteRaw });

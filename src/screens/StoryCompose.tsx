@@ -229,7 +229,7 @@ export default function StoryCompose() {
   async function post() {
     if (!hasContent || posting) return;
     if ((targetBizId && bizLoading && !activeBiz) || (targetProvId && provLoading && !activeProv)) {
-      showToast(t("loading") || "Loading shop profile…");
+      showToast(t("loading") || "Loading profile…");
       return;
     }
     setPosting(true);

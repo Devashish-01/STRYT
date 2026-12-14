@@ -12,7 +12,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { _subscribeProfileSheet, type ProfileSheetPayload } from "@/lib/profileSheet";
-import { userService, chatService, businessService, providerService } from "@/services";
+import { userService, chatService, businessService, providerService, socialService } from "@/services";
+import { useRequireAuth } from "@/hooks/useRequireAuth";
+import { useI18n } from "@/lib/i18n";
 import { SafeImg } from "@/components/common";
 import { useApp } from "@/store";
 import { aliasName } from "@/lib/publicName";
@@ -45,7 +47,12 @@ interface MiniProfile {
 
 export default function UserProfileSheet() {
   const nav = useNavigate();
-  const { user: me, showToast, isFollowing, toggleFollow } = useApp();
+  const { user: me, showToast, isFollowing, toggleFollow, refreshSocial } = useApp();
+  const { t } = useI18n();
+  const requireAuth = useRequireAuth();
+  // Following a person is a request they approve, so the button needs the server's state, not just the follow list.
+  const [personal, setPersonal] = useState<{ id: string; status: "NONE" | "REQUESTED" | "FOLLOWING" }>();
+  const [followBusy, setFollowBusy] = useState(false);
 
   const [payload, setPayload] = useState<ProfileSheetPayload | null>(null);
   const [profile, setProfile] = useState<MiniProfile | null>(null);
@@ -141,11 +148,24 @@ export default function UserProfileSheet() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payload?.id, payload?.type, me.lat, me.lng]);
 
+  useEffect(() => {
+    if (payload?.type !== "USER" || !me.id || payload.id === me.id) return;
+    let active = true;
+    const id = payload.id;
+    socialService.personalFollowStatus(id)
+      .then((status) => { if (active) setPersonal({ id, status }); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [payload?.type, payload?.id, me.id]);
+
   if (!payload) return null;
 
   const { id, type } = payload;
   const isSelf = profile?.ownerUserId ? me.id === profile.ownerUserId : me.id === id;
-  const following = isFollowing(type, id);
+  const personalStatus = type !== "USER" ? null
+    : personal?.id === id ? personal.status : isFollowing("USER", id) ? "FOLLOWING" : "NONE";
+  const following = personalStatus ? personalStatus === "FOLLOWING" : isFollowing(type, id);
+  const requested = personalStatus === "REQUESTED";
 
   // Displayed immediately from hint while full profile loads
   const displayName = profile?.name ?? payload.hint?.name ?? "…";
@@ -200,6 +220,22 @@ export default function UserProfileSheet() {
   }
 
   const close = () => setPayload(null);
+
+  async function toggleSheetFollow() {
+    if (type !== "USER") { toggleFollow(type, id, displayName); return; }
+    if (followBusy) return;
+    setFollowBusy(true);
+    try {
+      const status = await socialService.setPersonalFollow(id, !following && !requested);
+      setPersonal({ id, status });
+      void refreshSocial?.().catch(() => {});
+      if (status === "REQUESTED") showToast(t("personal_follow_sent"));
+    } catch (err) {
+      showToast(errorMessage(err, t("pedit_save_failed")));
+    } finally {
+      setFollowBusy(false);
+    }
+  }
 
   // Dynamic color rings based on profile type
   const ringGradient =
@@ -366,24 +402,31 @@ export default function UserProfileSheet() {
             <div className="row gap-10">
               {/* Follow / Unfollow */}
               <button
-                className={`btn btn-sm grow row center gap-6 ${following ? "btn-outline" : ""}`}
+                className={`btn btn-sm grow row center gap-6 ${following || requested ? "btn-outline" : ""}`}
                 style={
-                  following
+                  following || requested
                     ? { borderColor: "var(--brand-300)", color: "var(--brand-600)" }
                     : {
                         background: "var(--brand-600)",
                         color: "#fff",
                       }
                 }
-                onClick={() => toggleFollow(type, id, displayName)}
+                disabled={followBusy}
+                onClick={() => {
+                  if (me.id) { void toggleSheetFollow(); return; }
+                  close();
+                  requireAuth(() => {})();
+                }}
               >
                 {following ? (
                   <>
-                    <UserCheck size={15} /> Following
+                    <UserCheck size={15} /> {t("following")}
                   </>
+                ) : requested ? (
+                  t("personal_follow_pending")
                 ) : (
                   <>
-                    <UserPlus size={15} /> Follow
+                    <UserPlus size={15} /> {type === "USER" ? t("personal_follow_action") : "Follow"}
                   </>
                 )}
               </button>

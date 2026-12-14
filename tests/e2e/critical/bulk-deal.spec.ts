@@ -15,9 +15,9 @@ async function pledge(page: Page, title: string, units: number) {
   await card.getByRole("button", { name: "Join deal" }).click();
   for (let i = 1; i < units; i++) await page.getByRole("button", { name: "Increase" }).click();
   await page.getByRole("button", { name: new RegExp(`^Pledge ${units} units?$`) }).click();
-  await expect(page.getByText("Pay your deposit")).toBeVisible();
+  await expect(page.getByText("Pay upfront advance")).toBeVisible();
   await page.getByRole("button", { name: "I've paid in cash" }).click();
-  await expect(page.getByText("Deposit sent — waiting for the business to confirm.")).toBeVisible();
+  await expect(page.getByText("Advance payment sent — waiting for the business to confirm.")).toBeVisible();
 }
 
 // A shop runs a bulk-buying campaign: the owner publishes it (E2E-038) → two customers pledge and claim their cash
@@ -36,7 +36,7 @@ test("bulk deal: publish, pledges with deposits, owner confirms, campaign fills,
   await owner.getByRole("textbox", { name: "Target qty" }).fill("3");
   await owner.getByRole("textbox", { name: "Qty", exact: true }).fill("3");
   await owner.getByRole("textbox", { name: "Unit price ₹", exact: true }).fill("180");
-  await owner.getByRole("textbox", { name: "Deposit to join (optional)" }).fill("50");
+  await owner.getByRole("textbox", { name: "Upfront advance to join (optional)" }).fill("50");
   await owner.getByRole("button", { name: "In-store pickup" }).click();
   await owner.getByRole("button", { name: "Publish campaign" }).click();
   await expect(owner.getByText("Campaign published 🎉")).toBeVisible();

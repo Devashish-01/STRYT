@@ -433,7 +433,7 @@ export default function Agreements() {
                         style={{ fontSize: 12 }}
                         onClick={() => nav(`/${apt.targetType.toLowerCase()}/${apt.targetId}`)}
                       >
-                        {t("view_shop") || "View Shop"}
+                        {t("view_shop")}
                       </button>
                     </div>
                   </div>

@@ -16,6 +16,25 @@ import { getRelatableBusinessCover, getRelatableBusinessGallery, enrichCatalogIt
 import { isExcludedMarketplaceEntry, MARKETPLACE_UNAVAILABLE, RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
 import { requireMarketplaceEntry, visibleMarketplaceEntries } from "./catalogService";
 import { notifyEngagementChanged } from "@/lib/optInSurfaces";
+import { contactGuardMessage, requireContactNumber, storedContactNumber } from "@/lib/phone";
+
+function isMissingSubmissionColumn(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return /client_submission_id/i.test(error.message ?? "")
+    && (error.code === "PGRST204" || error.code === "42703" || /schema cache|column/i.test(error.message ?? ""));
+}
+
+async function findBySubmission(uid: string, submissionId: string): Promise<Business | undefined> {
+  const sb = getSupabase();
+  const { data } = await (sb
+    .from("businesses")
+    .select("*")
+    .eq("owner_user_id", uid) as any)
+    .eq("client_submission_id", submissionId)
+    .neq("status", "DELETED")
+    .maybeSingle();
+  return data ? toCamel<Business>(data) : undefined;
+}
 
 // A Postgrest UPDATE that's blocked by RLS (no row satisfies the policy) returns
 // success with zero rows affected, not an error — so throwIfError alone can't
@@ -124,16 +143,16 @@ function dailyBuckets(isoDates: (string | null)[]): number[] {
 // distanceKm, etc.) is stripped before insert/update so the write never fails
 // on an unknown column.
 const BUSINESS_COLUMNS = new Set([
-  "ownerUserId","name","slug","categoryId","categoryName","subCategory","description",
-  "addressLine1","city","pincode","lat","lng","broadcastRadius","phone","whatsapp","hours","specialHours","isOpenNow",
-  "isAvailableNow","availableUntil",
-  "openingDate","isNew","status","coverImage","gallery","ratingAvg","ratingCount",
-  "viewCount","isFeatured","isVerified","tags","priceForTwo","deliveryTime","offerText",
-  "verificationStatus","verificationDocumentUrl","upiId","upiQrPath","paymentTiming","depositPercent",
-  "email","showPhonePublicly","showEmailPublicly","locationPublic","deliveryEnabled",
-  "deliveryRadiusKm","deliveryFee","freeDeliveryAbove","minOrderAmount","deliveryPrepMin","deliveryProofAllowed",
-  "defaultSlotCapacity","maxConcurrentBookings","packageKey","bookingsEnabled","packageMismatchDismissedCategory",
-  "enabledFeatures","featuresConfigured","operatingModel","fulfillmentCapabilities","stayProfile",
+  "ownerUserId", "name", "slug", "categoryId", "categoryName", "subCategory", "description",
+  "addressLine1", "city", "pincode", "lat", "lng", "broadcastRadius", "phone", "whatsapp", "hours", "specialHours", "isOpenNow",
+  "isAvailableNow", "availableUntil",
+  "openingDate", "isNew", "status", "coverImage", "gallery", "ratingAvg", "ratingCount",
+  "viewCount", "isFeatured", "isVerified", "tags", "priceForTwo", "deliveryTime", "offerText",
+  "verificationStatus", "verificationDocumentUrl", "upiId", "upiQrPath", "paymentTiming", "depositPercent",
+  "email", "showPhonePublicly", "showEmailPublicly", "locationPublic", "deliveryEnabled",
+  "deliveryRadiusKm", "deliveryFee", "freeDeliveryAbove", "minOrderAmount", "deliveryPrepMin", "deliveryProofAllowed",
+  "defaultSlotCapacity", "maxConcurrentBookings", "packageKey", "bookingsEnabled", "packageMismatchDismissedCategory",
+  "enabledFeatures", "featuresConfigured", "operatingModel", "fulfillmentCapabilities", "stayProfile",
 ]);
 
 function pickColumns<T extends Record<string, unknown>>(obj: T, allowed: Set<string>) {
@@ -667,7 +686,11 @@ export const businessService = {
     // businessService.create legitimately sets them at listing time.)
     delete (cols as Record<string, unknown>).lat;
     delete (cols as Record<string, unknown>).lng;
+    if ("phone" in cols) cols.phone = requireContactNumber(cols.phone);
+    if ("whatsapp" in cols) cols.whatsapp = storedContactNumber(cols.whatsapp);
     const { data, error } = await sb.from("businesses").update(toSnake(cols)).eq("id", id).select().maybeSingle();
+    const contactMessage = contactGuardMessage(error);
+    if (contactMessage) throw new Error(contactMessage);
     throwIfError(error);
     bustBusinessGetCache(id);
     return toCamel<Business>(assertRowUpdated(data));
@@ -703,7 +726,8 @@ export const businessService = {
     return { ok: true };
   },
 
-  async create(data: Partial<Business>) {
+  /** `submissionId` identifies this registration attempt: repeating it returns the listing already created. */
+  async create(data: Partial<Business>, options: { submissionId?: string } = {}) {
     await requireMarketplaceEntry(data);
     const sb = getSupabase();
     const uid = await currentUserId();
@@ -730,7 +754,23 @@ export const businessService = {
     if (!row.address_line1) {
       row.address_line1 = (me as any)?.area ?? null;
     }
-    const { data: created, error } = await sb.from("businesses").insert(row).select().maybeSingle();
+    row.phone = requireContactNumber(row.phone);
+    if (row.whatsapp) row.whatsapp = requireContactNumber(row.whatsapp);
+    if (options.submissionId) row.client_submission_id = options.submissionId;
+
+    let { data: created, error } = await sb.from("businesses").insert(row).select().maybeSingle();
+    if (error && row.client_submission_id && isMissingSubmissionColumn(error)) {
+      // The app can reach users before migration 20261214100000 is applied. Register without retry protection
+      // rather than refuse every registration.
+      delete row.client_submission_id;
+      ({ data: created, error } = await sb.from("businesses").insert(row).select().maybeSingle());
+    }
+    if (error && row.client_submission_id) {
+      // An earlier attempt with this id may have saved while its response was lost. The refusal can then be the
+      // unique index or, on a fifth business, the owner limit, so look for the row whatever the error says.
+      const previous = await findBySubmission(uid, row.client_submission_id as string);
+      if (previous) return previous;
+    }
     if (error) {
       // trg_enforce_business_owner_limit (BEFORE INSERT trigger, cap 5) is the
       // real boundary — the UI hides "Add a business" once you're at the cap,
@@ -739,6 +779,8 @@ export const businessService = {
       if (error.code === "P0001" && /BUSINESS_OWNER_LIMIT_REACHED/i.test(error.message ?? "")) {
         throw new Error("You've reached the limit of 5 businesses — manage an existing one instead.");
       }
+      const contactMessage = contactGuardMessage(error);
+      if (contactMessage) throw new Error(contactMessage);
       throwIfError(error);
     }
     return toCamel<Business>(created);

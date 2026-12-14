@@ -36,6 +36,7 @@ import { DELIVERY_AGENT_ENABLED } from "@/lib/features";
 import type { MyQueueEntry } from "@/types";
 import { useEngagementSummary } from "@/hooks/useEngagementSummary";
 import { needsPgData } from "@/lib/optInSurfaces";
+import { useViewerRadius } from "@/hooks/useViewerRadius";
 
 // Wraps the html5-qrcode camera library (~340kB) — deferred so it's only
 // fetched when the user actually opens the scanner, not on every Home visit.
@@ -363,6 +364,7 @@ export default function Home() {
   // the thing it's already attached to.
   const noLocation = hasNoLocation(user.lat, user.lng);
   const area = rawArea || t("set_your_area");
+  const { radiusKm } = useViewerRadius();
 
   const theme = useAmbientTheme(user.lat, user.lng, "customer");
   const [bannerDismissed, setBannerDismissed] = useState(false);
@@ -386,14 +388,14 @@ export default function Home() {
   // Real, always-populated discovery content — the dashboard shouldn't rely
   // solely on conditional "you have an active X" cards to feel complete.
   const { data: nearbyBizPage, loading: nearbyBizLoading, refetch: refetchNearbyBiz } = useQuery(
-    () => discoveryService.businesses({ lat: user.lat || undefined, lng: user.lng || undefined, sort: "nearby" }),
-    [user.lat, user.lng],
-    `home:nearby-biz:${user.id}`
+    () => discoveryService.businesses({ lat: user.lat || undefined, lng: user.lng || undefined, radius: radiusKm, sort: "nearby" }),
+    [user.lat, user.lng, radiusKm],
+    `home:nearby-biz:${user.id}:${radiusKm}`
   );
   const { data: nearbyProvPage, loading: nearbyProvLoading, refetch: refetchNearbyProv } = useQuery(
-    () => discoveryService.providers({ lat: user.lat || undefined, lng: user.lng || undefined, sort: "nearby" }),
-    [user.lat, user.lng],
-    `home:nearby-prov:${user.id}`
+    () => discoveryService.providers({ lat: user.lat || undefined, lng: user.lng || undefined, radius: radiusKm, sort: "nearby" }),
+    [user.lat, user.lng, radiusKm],
+    `home:nearby-prov:${user.id}:${radiusKm}`
   );
   const { data: myAppointments, refetch: refetchAppointments } = useQuery(() => appointmentService.listForCustomer(user.id), [user.id], `home:appointments:${user.id}`);
   // A guest has no tokens or grants, so no channel at all (unfiltered, it heard every change in the table).

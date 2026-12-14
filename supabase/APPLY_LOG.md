@@ -173,3 +173,36 @@ Applied via Supabase MCP apply_migration. The staging ledger uses UTC. Schema ca
 The owner approved all six migrations and both seller promotions. The personal access token was unavailable, so the two standard snapshot scripts used the authenticated Supabase connector for SQL transport. The pre-release production export and schema snapshots are private, outside Git. All 107 public tables passed the restore drill. The staging test rolled back its synthetic selections, publication, leave, duplicate claim, extension, reminders and expiry checks.
 
 The original function definitions matched both environments before replacement. The live functions matched the migration bodies after deployment. Security advisors flag intentional private tables without policies and callable security-definer entry points. The only anonymous plan RPC is seller_plan_tools. Production verified all 32 groups, one publisher, a 365-day offer, disabled checkout and an active reminder schedule. Existing listings retained their prior access.
+
+---
+
+## Release hardening & ISSUE-001 to ISSUE-011 batch (`20261214100000`–`20261214200000`, applied 2026-12-14 UTC / 2026-12-15 IST)
+
+Applied sequentially via Supabase Management API `/database/migrations` (`NOTIFY pgrst, 'reload schema'` afterward) — **staging (`laswruzdyqehziyupmdm`) first**, verified with all 11 SQL behavior tests (`supabase/tests/*.sql`), staging `seed:staging` + Playwright E2E regression runs (`18/18` initial batch + `29/30` + `4/4` `seller-provider-console` after seeding `PROVIDER.availability_note = ALL_DAY`), then **production (`gnswxlfmcwyhmzlfipql`)** after owner approval and verified private backup (`node scripts/export-live-data.mjs .../stryt-prod-backup-2026-12-15 --verify`: `107/107` tables restored with matching checksums, `1,988` rows, `taken_at: 2026-12-14 21:04:32.465068+00`).
+
+- Pre-apply prod schema snapshot: `supabase/snapshots/2026-12-15_pre_2026121410_20.sql` (`945 KB`, secret scan clean)
+- Post-apply prod schema snapshot: `supabase/snapshots/2026-12-15_post_2026121410_20.sql` (`952 KB`, ledger `235` → `246`, secret scan clean)
+
+| Migration | Staging Ledger (`laswruzdyqehziyupmdm`) | Prod Ledger (`gnswxlfmcwyhmzlfipql`) | File SHA256 | Rollback |
+|---|---|---|---|---|
+| `20261214100000_listing_idempotency_and_contact_guard` | `20261214210702` | `20261214214015` | `db7e061f6f09cb783c685d9538a4319f29a81f6de1fafa0ef9e6e4a2d4982312` | `supabase/rollbacks/20261214100000_listing_idempotency_and_contact_guard.rollback.sql` |
+| `20261214110000_discovery_reach_and_radius` | `20261214210704` | `20261214214018` | `7110f5c548f8f2471ff68e4f5a9175c8bfaeaaf5c606a4c400186f53030b7813` | `supabase/rollbacks/20261214110000_discovery_reach_and_radius.rollback.sql` |
+| `20261214120000_follow_request_notice_names` | `20261214210707` | `20261214214020` | `f461062d12bb2db9b8f9971e043ae0c7fb05daf71d98cc555766a5bbeaa244d5` | `supabase/rollbacks/20261214120000_follow_request_notice_names.rollback.sql` |
+| `20261214130000_close_unused_rpcs_and_map_table` | `20261214210709` | `20261214214023` | `1fa7a4e24148e497ae649d5897571ea7815650aecbc369462ec69ec6ab4c4421` | `supabase/rollbacks/20261214130000_close_unused_rpcs_and_map_table.rollback.sql` |
+| `20261214140000_blocking_and_unsolicited_notices` | `20261214210712` | `20261214214026` | `3785381399759ccc0b92771d83438a93d549197bdb86f623a2ef0cbf3b5c43b3` | `supabase/rollbacks/20261214140000_blocking_and_unsolicited_notices.rollback.sql` |
+| `20261214150000_authorship_and_comment_rules` | `20261214210715` | `20261214214028` | `cfea7273266dd8af78f73115a92443df4c69b7bc5963ef502e83dca15b8344bf` | `supabase/rollbacks/20261214150000_authorship_and_comment_rules.rollback.sql` |
+| `20261214160000_client_write_guards` | `20261214210717` | `20261214214031` | `d5647d6fd12632cfdd4414a3fe03b8639ae7759cba3200439899bf40d0b4d1d8` | `supabase/rollbacks/20261214160000_client_write_guards.rollback.sql` |
+| `20261214170000_abuse_limits` | `20261214210720` | `20261214214033` | `d8cc6e752de4b3a5206890b3ddc483` | `supabase/rollbacks/20261214170000_abuse_limits.rollback.sql` |
+| `20261214180000_verified_identifier_lookup` | `20261214210722` | `20261214214036` | `bd1518f519f233ac6b654565f4f49a3e2662a6fca9a17606598c143fd67a33aa` | `supabase/rollbacks/20261214180000_verified_identifier_lookup.rollback.sql` |
+| `20261214190000_queue_idle_close_needs_waiting` | `20261214210725` | `20261214214038` | `ea51705b91f7959c1dbf6d47c82690467f8b1a3ef946ebbe62c3ad6ef7b9e415` | `supabase/rollbacks/20261214190000_queue_idle_close_needs_waiting.rollback.sql` |
+| `20261214200000_release_issue_001_011_gaps` | `20261214210727` | `20261214214041` | `a7dabc944d281649dada0b665a1bf44e423bc07db85cc110395ffcc6b1e90424` | `supabase/rollbacks/20261214200000_release_issue_001_011_gaps.rollback.sql` |
+
+**Edge Functions deployed (`--use-api --yes`, all `verify_jwt: true`):**
+- `admin-delete-profile` (staging v7, prod v25)
+- `ai-assist` (staging v5, prod v27)
+- `profile-control` (staging v5, prod v22)
+- `send-support-email` (staging v5, prod v26)
+
+**Post-apply production checks (`gnswxlfmcwyhmzlfipql`):**
+- All 11 rolled-back SQL test files (`listing_contact_guard`, `discovery_reach`, `follow_request_notice`, `close_unused_rpcs_and_map_table`, `blocking_and_unsolicited_notices`, `authorship_and_comment_rules`, `client_write_guards`, `abuse_limits`, `verified_identifier_lookup`, `queue_idle_close`, `release_issue_001_011_gaps`) raised their expected `ALL_*_PASSED` markers.
+- `npm run check-migrations`: exit `0`, **`0` missing objects, `0` critical body drift** across `391` repo / `393` live functions.

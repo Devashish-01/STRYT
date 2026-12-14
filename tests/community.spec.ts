@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { PRODUCTION_REF } from "./e2e/fixtures/staging";
 
 /**
  * End-to-end walk of the community loop: discover → compose → publish → engage →
@@ -20,6 +21,21 @@ import { test, expect, type Page } from "@playwright/test";
  */
 
 const UNIQUE = `e2e ${Date.now().toString(36)}`;
+
+// These tests publish, like and save posts, so they must never reach the production project. The config starts the
+// app with `npm run dev`, which is production: start `npm run dev:staging` first and it is reused.
+let productionRequests = 0;
+test.use({ serviceWorkers: "block" });
+test.beforeEach(async ({ page }) => {
+  productionRequests = 0;
+  await page.route(`https://${PRODUCTION_REF}.supabase.co/**`, (route) => {
+    productionRequests += 1;
+    return route.abort();
+  });
+});
+test.afterEach(() => {
+  expect(productionRequests, "These tests write posts. Run the app against staging: npm run dev:staging").toBe(0);
+});
 
 /** Wait for the app shell to mount — same approach as audit-helpers. */
 async function waitForApp(page: Page) {
@@ -43,6 +59,9 @@ async function openFeed(page: Page) {
   await page.goto("/community-hub", { waitUntil: "domcontentloaded" });
   await waitForApp(page);
 }
+
+/** The + button in the feed header, the one way into the composer since the prompt bar was removed (47aaf67). */
+const composeButton = (page: Page) => page.getByRole("button", { name: "Post", exact: true });
 
 /**
  * Every focusable control must expose a name to a screen reader. An icon-only
@@ -82,11 +101,7 @@ test.describe("community loop", () => {
     await openFeed(page);
     test.skip(await isSignedOut(page), "No signed-in session — run `npm run audit:login`.");
 
-    // The prompt bar is the feature's front door: it replaced two buttons that
-    // named features ("Create Post") with an invitation to write.
-    const prompt = page.locator(".feed-prompt");
-    await expect(prompt).toBeVisible();
-    await expect(prompt).toContainText(/share something with/i);
+    await expect(composeButton(page)).toBeVisible();
 
     const offenders = await unnamedControls(page);
     expect(offenders, `Controls with no accessible name on the feed:\n${offenders.join("\n")}`).toEqual([]);
@@ -96,27 +111,25 @@ test.describe("community loop", () => {
     await openFeed(page);
     test.skip(await isSignedOut(page), "No signed-in session.");
 
-    const sortBtn = page.locator("button[aria-haspopup='dialog']").first();
-    // Only rendered when there is at least one post to sort.
-    test.skip(!(await sortBtn.isVisible().catch(() => false)), "Feed is empty — nothing to sort.");
-
-    await sortBtn.click();
-    const dialog = page.locator("[role='dialog'][aria-label='Sort posts']");
-    await expect(dialog).toBeVisible();
-    await expect(dialog.locator("[role='radio']")).toHaveCount(await dialog.locator("[role='radio']").count());
+    // Sorting lives in the "Filter & sort" sheet, opened from the area and radius pill in the header.
+    const openSheet = () => page.getByRole("button", { name: "Filter & sort" }).click();
+    const sheet = page.getByRole("dialog", { name: "Filter & sort" });
+    await openSheet();
+    const sorts = sheet.getByRole("radiogroup", { name: "Sort by" });
     // Recent and Trending are always available; Nearest depends on location.
-    await expect(dialog).toContainText("Recent");
-    await expect(dialog).toContainText("Trending");
-    await dialog.getByRole("radio", { name: /Trending/ }).click();
-    await expect(dialog).toBeHidden();
-    await expect(page.locator("button[aria-haspopup='dialog']").first()).toContainText(/Trending/);
+    await expect(sorts.getByRole("radio", { name: /Recent/ })).toHaveAttribute("aria-checked", "true");
+    await sorts.getByRole("radio", { name: /Trending/ }).click();
+    await expect(sheet).toBeHidden();
+    await openSheet();
+    await expect(sorts.getByRole("radio", { name: /Trending/ })).toHaveAttribute("aria-checked", "true");
+    await expect(sorts.getByRole("radio", { name: /Recent/ })).toHaveAttribute("aria-checked", "false");
   });
 
   test("composer: type picker collapses, draft survives leaving, preview matches", async ({ page }) => {
     await openFeed(page);
     test.skip(await isSignedOut(page), "No signed-in session.");
 
-    await page.locator(".feed-prompt").click();
+    await composeButton(page).click();
     await page.waitForURL(/\/community\/new/);
     await waitForApp(page);
 
@@ -144,7 +157,7 @@ test.describe("community loop", () => {
     // Leave and come back: the draft must be restored, not silently discarded.
     await page.goto("/community-hub", { waitUntil: "domcontentloaded" });
     await waitForApp(page);
-    await page.locator(".feed-prompt").click();
+    await composeButton(page).click();
     await page.waitForURL(/\/community\/new/);
     await waitForApp(page);
     await expect(page.locator("#compose-title")).toHaveValue(title);
@@ -155,71 +168,96 @@ test.describe("community loop", () => {
     await expect(page.locator("#compose-title")).toHaveCount(0);
   });
 
-  test("publishing lands on the post, and the post shows what was written", async ({ page }) => {
-    await openFeed(page);
+  test("a draft survives the page going away right after typing", async ({ page }) => {
+    await page.goto("/community/new", { waitUntil: "domcontentloaded" });
+    await waitForApp(page);
     test.skip(await isSignedOut(page), "No signed-in session.");
 
-    await page.locator(".feed-prompt").click();
-    await page.waitForURL(/\/community\/new/);
-    await waitForApp(page);
-
-    // LOST_FOUND on purpose: it's the type that exercises the per-type fields
-    // AND is one of the two types that can be resolved, which the last test needs.
-    await page.locator(".flair-tile", { hasText: "Lost & Found" }).click();
-    const title = `${UNIQUE} lost blue umbrella`;
+    await page.locator(".flair-tile", { hasText: "Ask neighbors" }).click();
+    const title = `${UNIQUE} closing right after typing`;
     await page.locator("#compose-title").fill(title);
-    await page.locator("#compose-body").fill("Left it near the bus stop this morning.");
-    await page.getByLabel("Last seen location").fill("The bus stop on 5th");
-
-    await page.getByRole("button", { name: /Post to your street/ }).click();
-
-    // Lands on the post itself, never on the tab route — see the comment in
-    // CommunityCompose.post() for why that distinction matters for sellers.
-    await page.waitForURL(/\/community\/[^/]+$/, { timeout: 30_000 });
-    expect(new URL(page.url()).pathname).not.toBe("/community-hub");
+    // No pause: the autosave delay has not passed, as when the phone kills a backgrounded app.
+    await page.reload();
     await waitForApp(page);
 
-    await expect(page.getByText(title)).toBeVisible();
-    await expect(page.getByText("The bus stop on 5th")).toBeVisible();
-    // The structured field is rendered as a fact, not buried in the body.
-    await expect(page.getByText(/Last seen near/i)).toBeVisible();
+    await expect(page.locator("#compose-title")).toHaveValue(title);
+    await page.getByRole("button", { name: /Start over/ }).click();
   });
 
-  test("a published post appears in the feed and can be liked and saved", async ({ page }) => {
-    await openFeed(page);
-    test.skip(await isSignedOut(page), "No signed-in session.");
+  test.describe.serial("publishing, then engaging with that post", () => {
+    test("publishing lands on the post, and the post shows what was written", async ({ page }) => {
+      await openFeed(page);
+      test.skip(await isSignedOut(page), "No signed-in session.");
 
-    const card = page.locator(".community-card-squircle").filter({ hasText: UNIQUE }).first();
-    test.skip(!(await card.isVisible().catch(() => false)), "Post from the publish test not in this feed page.");
+      await composeButton(page).click();
+      await page.waitForURL(/\/community\/new/);
+      await waitForApp(page);
 
-    // Like: the optimistic state must survive the server round trip rather than
-    // reverting a moment later (the bug the likeOverride pattern exists for).
-    const like = card.getByRole("button", { name: /Like this post/ });
-    await like.click();
-    await expect(card.getByRole("button", { name: /Unlike this post/ })).toBeVisible();
-    await page.waitForTimeout(2500);
-    await expect(card.getByRole("button", { name: /Unlike this post/ })).toBeVisible();
+      // LOST_FOUND on purpose: it's the type that exercises the per-type fields
+      // AND is one of the two types that can be resolved, which the last test needs.
+      await page.locator(".flair-tile", { hasText: "Lost & Found" }).click();
+      const title = `${UNIQUE} lost blue umbrella`;
+      await page.locator("#compose-title").fill(title);
+      await page.locator("#compose-body").fill("Left it near the bus stop this morning.");
+      await page.getByLabel("Last seen location").fill("The bus stop on 5th");
 
-    // Save is separate from like, and private.
-    const save = card.getByRole("button", { name: /Save this post/ });
-    await save.click();
-    await expect(card.getByRole("button", { name: /Remove from saved/ })).toBeVisible();
-  });
+      await page.getByRole("button", { name: /Post to your street/ }).click();
 
-  test("the author can resolve a lost-and-found post", async ({ page }) => {
-    await openFeed(page);
-    test.skip(await isSignedOut(page), "No signed-in session.");
+      // Lands on the post itself, never on the tab route — see the comment in
+      // CommunityCompose.post() for why that distinction matters for sellers.
+      await page.waitForURL(/\/community\/[^/]+$/, { timeout: 30_000 });
+      expect(new URL(page.url()).pathname).not.toBe("/community-hub");
+      await waitForApp(page);
 
-    const card = page.locator(".community-card-squircle").filter({ hasText: UNIQUE }).first();
-    test.skip(!(await card.isVisible().catch(() => false)), "Post from the publish test not in this feed page.");
-    await card.getByText(UNIQUE).first().click();
-    await page.waitForURL(/\/community\/[^/]+$/);
-    await waitForApp(page);
+      await expect(page.getByText(title)).toBeVisible();
+      await expect(page.getByText("The bus stop on 5th")).toBeVisible();
+      // The structured field is rendered as a fact, not buried in the body.
+      await expect(page.getByText(/Last seen near/i)).toBeVisible();
+    });
 
-    const resolve = page.getByRole("button", { name: /Mark resolved/ });
-    test.skip(!(await resolve.isVisible().catch(() => false)), "Resolve control not available for this viewer.");
-    await resolve.click();
-    await expect(page.getByText(/^Resolved$/).first()).toBeVisible();
+    test("a published post appears in the feed and can be liked and saved", async ({ page }) => {
+      await openFeed(page);
+      test.skip(await isSignedOut(page), "No signed-in session.");
+
+      const card = page.locator(".community-card-squircle").filter({ hasText: UNIQUE }).first();
+      // A post that publishes but never reaches the feed is one of the failures this suite is here to catch.
+      await expect(card).toBeVisible();
+
+      // Like: the optimistic state must survive the server round trip rather than
+      // reverting a moment later (the bug the likeOverride pattern exists for).
+      const like = card.getByRole("button", { name: /Like this post/ });
+      await like.click();
+      await expect(card.getByRole("button", { name: /Unlike this post/ })).toBeVisible();
+      await page.waitForTimeout(2500);
+      await expect(card.getByRole("button", { name: /Unlike this post/ })).toBeVisible();
+
+      // Save is separate from like, and private.
+      const save = card.getByRole("button", { name: /Save this post/ });
+      await save.click();
+      await expect(card.getByRole("button", { name: /Remove from saved/ })).toBeVisible();
+    });
+
+    test("the author can resolve a lost-and-found post", async ({ page }) => {
+      await openFeed(page);
+      test.skip(await isSignedOut(page), "No signed-in session.");
+
+      const card = page.locator(".community-card-squircle").filter({ hasText: UNIQUE }).first();
+      // A post that publishes but never reaches the feed is one of the failures this suite is here to catch.
+      await expect(card).toBeVisible();
+      await card.getByText(UNIQUE).first().click();
+      await page.waitForURL(/\/community\/[^/]+$/);
+      await waitForApp(page);
+
+      const resolve = page.getByRole("button", { name: /Mark resolved/ });
+      await expect(resolve).toBeVisible();
+      // The button flips at once, so wait for the server and reload to see what was kept.
+      const saved = page.waitForResponse((r) => r.url().includes("/rpc/community_post_set_resolved"));
+      await resolve.click();
+      expect((await saved).ok()).toBe(true);
+      await page.reload();
+      await waitForApp(page);
+      await expect(page.getByRole("button", { name: "Resolved", exact: true })).toBeVisible();
+    });
   });
 
   test("notifications render every community type with its own treatment", async ({ page }) => {

@@ -8,9 +8,10 @@ import { useApp } from "@/store";
 import { haptics } from "@/lib/haptics";
 import { errorMessage } from "@/lib/errorMessage";
 import { getSupabase, hasSupabaseEnv } from "@/lib/supabaseClient";
+import { useI18n } from "@/lib/i18n";
 
 /**
- * The staff half of the shared shop login (TEAM_ACCESS #1).
+ * The staff half of the shared business login (TEAM_ACCESS #1).
  *
  * `businessAccessService.login` — and the whole rate-limited, bcrypt-backed
  * `business_login_attempt` behind it — had no caller anywhere in the app, so the
@@ -25,6 +26,7 @@ import { getSupabase, hasSupabaseEnv } from "@/lib/supabaseClient";
 export default function BusinessLogin() {
   const nav = useNavigate();
   const { showToast, setContext, refreshUser } = useApp();
+  const { t } = useI18n();
 
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
@@ -151,7 +153,7 @@ export default function BusinessLogin() {
   if (awaiting) {
     return (
       <div className="screen screen-boxed">
-        <AppBar title="Shop login" onBack={() => nav(-1)} />
+        <AppBar title={t("bacc_shop_login")} onBack={() => nav(-1)} />
         <div className="screen-scroll col center page-pad" style={{ paddingTop: 64, textAlign: "center" }}>
           <div style={{ width: 88, height: 88, borderRadius: "50%", background: "var(--amber-50)", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <Clock size={40} color="var(--amber-700)" />
@@ -175,7 +177,7 @@ export default function BusinessLogin() {
 
   return (
     <div className="screen screen-boxed">
-      <AppBar title="Shop login" subtitle="Open a shop you work at" onBack={() => nav(-1)} />
+      <AppBar title={t("bacc_shop_login")} subtitle={t("bacc_have_shop_login_hint")} onBack={() => nav(-1)} />
       <div className="screen-scroll page-pad col gap-16" style={{ paddingTop: 18 }}>
         <div className="col center" style={{ gap: 10, textAlign: "center", padding: "8px 0 4px" }}>
           <div style={{ width: 64, height: 64, borderRadius: "50%", background: "var(--brand-50)", display: "flex", alignItems: "center", justifyContent: "center" }}>

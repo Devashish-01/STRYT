@@ -11,6 +11,7 @@ import { useApp } from "@/store";
 import { X, Plus } from "@/components/Icons";
 import RadiusSelector from "@/components/RadiusSelector";
 import { SelectableChip } from "@/components/ui/SelectableChip";
+import { contactNumberProblem, formatPhone, isSamplePhone, normalizePhone } from "@/lib/phone";
 
 
 export default function ProviderProfileEditor() {
@@ -34,6 +35,7 @@ export default function ProviderProfileEditor() {
   const [skills, setSkills] = useState<string[]>([]);
   const [newSkill, setNewSkill] = useState("");
   const [cat, setCat] = useState<string | null>(null);
+  const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -44,7 +46,12 @@ export default function ProviderProfileEditor() {
     setRadius(p.serviceRadiusKm);
     setSkills(p.skills);
     setCat(p.categoryId);
+    setPhone(formatPhone(p.phone ?? ""));
   }, [p]);
+
+  // Only a number the provider changed is checked and sent, so an old entry can't block an unrelated edit.
+  const phoneChanged = Boolean(p) && normalizePhone(phone) !== normalizePhone(p?.phone ?? "");
+  const phoneProblem = phoneChanged ? contactNumberProblem(phone) : null;
 
   if (!id) {
     return (
@@ -60,12 +67,17 @@ export default function ProviderProfileEditor() {
       showToast("Enter a display name");
       return;
     }
+    if (phoneProblem) {
+      showToast(t(phoneProblem === "required" ? "contact_number_required" : phoneProblem === "sample" ? "ob_phone_sample" : "contact_number_invalid"));
+      return;
+    }
     setSaving(true);
     try {
       const categoryChanged = Boolean(p && cat && cat !== p.categoryId);
       const updated = await providerService.update(id, {
         displayName: displayName.trim(),
         bio, startingPrice: Number(price), serviceRadiusKm: radius, skills,
+        ...(phoneChanged ? { phone: normalizePhone(phone) } : {}),
         ...(categoryChanged && cat ? { categoryId: cat } : {}),
       });
       if (categoryChanged) setCat(updated.categoryId);
@@ -73,8 +85,8 @@ export default function ProviderProfileEditor() {
       invalidateQueryCache(`provider:${id}`);
       await Promise.all([refetch(), refetchCategoryChange()]);
       showToast(categoryChanged ? t("category_change_submitted") : "Profile saved");
-    } catch {
-      showToast("Couldn't save. Try again.");
+    } catch (err) {
+      showToast(err instanceof Error && err.message ? err.message : "Couldn't save. Try again.");
     } finally {
       setSaving(false);
     }
@@ -170,6 +182,30 @@ export default function ProviderProfileEditor() {
               <Plus size={16} />
             </button>
           </div>
+        </div>
+
+        <div className="field">
+          <label htmlFor="providerprofileeditor-phone">{t("bon_contact_number")}</label>
+          <input
+            id="providerprofileeditor-phone"
+            className="input"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            maxLength={18}
+            aria-invalid={Boolean(phoneProblem)}
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder={t("contact_number_placeholder")}
+          />
+          {phoneProblem && (
+            <span className="tiny semi" role="alert" style={{ color: "var(--red-600)" }}>
+              {t(phoneProblem === "required" ? "contact_number_required" : phoneProblem === "sample" ? "ob_phone_sample" : "contact_number_invalid")}
+            </span>
+          )}
+          {!phoneChanged && p?.phone && isSamplePhone(p.phone) && (
+            <span className="tiny" role="status" style={{ color: "var(--red-600)" }}>{t("contact_number_example_warning")}</span>
+          )}
         </div>
 
         <div className="field">

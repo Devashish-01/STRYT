@@ -21,6 +21,7 @@ All project documentation lives under `archive/docs/` (and must stay synchronize
 | **Troubleshoot flows (AI Code Graph)** | [engineering/CODE_GRAPH.md](./engineering/CODE_GRAPH.md) |
 | **Product overview** | [product/PRODUCT_GUIDE.md](./product/PRODUCT_GUIDE.md) |
 | **Investor pitch deck playbook** | [marketing/STRYT_PITCH_DECK_MASTER_PLAYBOOK.md](./marketing/STRYT_PITCH_DECK_MASTER_PLAYBOOK.md) |
+| **Set up STRYT legally in India** | [Company & Legal Documents master guide and offline tracker](./launch/COMPANY_DOCS_MASTER_TRACKER.html) |
 | **Legal policies (source)** | [`../legal/README.md`](../../legal/README.md) |
 | **In-app user guides (source)** | [`../guide/`](../../guide/) |
 
@@ -49,6 +50,18 @@ archive/docs/
 
 ---
 
+## qa/
+
+| File | Description |
+|------|-------------|
+| [SELLER_PLAN_MANUAL_CHECKLIST.html](./qa/SELLER_PLAN_MANUAL_CHECKLIST.html) | Interactive owner checks for Business and Provider plans, pricing, activation, seller tools, reminders and expiry across 16 trades per role. Saves local results and exports CSV. |
+| [ISSUE_LOG_2026-12-12.md](./qa/ISSUE_LOG_2026-12-12.md) | **Open issue log** — owner-reported issues with screenshots and causes, input for the fix plan |
+| [PUBLIC_RELEASE_ENGINEERING_TRACKER.md](./qa/PUBLIC_RELEASE_ENGINEERING_TRACKER.md) | **In progress:** public release tracker — issue register, coverage matrix, database status, verification evidence and resume point |
+| [DEVICE_MATRIX.md](./qa/DEVICE_MATRIX.md) | Device test matrix |
+| [DEVICE_QA_CHECKLIST.md](./qa/DEVICE_QA_CHECKLIST.md) | Device QA checklist |
+
+---
+
 ## gaps/
 
 Field-tested defect, omission, and ready-to-use logs per operational domain:
@@ -71,7 +84,10 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 | File | Description |
 |------|-------------|
 | [PLAY_CLOSED_TEST_TODAY.md](./launch/PLAY_CLOSED_TEST_TODAY.md) | Owner step-by-step Google Play closed test checklist |
-| [FREE_COMPANY_AND_PRODUCT_CERTIFICATES.md](./launch/FREE_COMPANY_AND_PRODUCT_CERTIFICATES.md) | **Free (`₹0`) company, MSME, startup & product certificates guide** (official portals, Indore/MP prerequisites & anti-scam rules) |
+| [COMPANY_DOCS_MASTER_TRACKER.html](./launch/COMPANY_DOCS_MASTER_TRACKER.html) | **Master guide** for two founders in Indore or Bengaluru. Download or open locally for checklists, budget, calendar, templates, official sources and C/D mapping. Keep progress exports private. |
+| [FREE_COMPANY_AND_PRODUCT_CERTIFICATES.md](./launch/FREE_COMPANY_AND_PRODUCT_CERTIFICATES.md) | Free resources and technical verification companion |
+| [PVT_LTD_SETUP_GUIDE.md](./launch/PVT_LTD_SETUP_GUIDE.md) | **C-list companion** — Indore and Bengaluru, ordered steps, costs, founders' agreement and other templates (written 2026-12-13) |
+| [INDIA_LEGAL_SETUP_GUIDE.md](./launch/INDIA_LEGAL_SETUP_GUIDE.md) | **D-list companion** — licences, policies and records, deadlines, paid help, templates (updated 2026-12-13) |
 | [Google_Play_14_Day_Testing_Tracker.xlsx](./launch/Google_Play_14_Day_Testing_Tracker.xlsx) | 14-day closed-test tester & feedback log |
 | [DELIVERY_FLOW_GOOGLE_MAPS_PLAYSTORE_BLUEPRINT.md](./launch/DELIVERY_FLOW_GOOGLE_MAPS_PLAYSTORE_BLUEPRINT.md) | Delivery & Maps Play verification video blueprint |
 | [CLOSED_TEST_REMEDIATION_STATUS.md](./launch/CLOSED_TEST_REMEDIATION_STATUS.md) | Supabase & closed-test remediation status |
@@ -87,6 +103,10 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 | File | Description |
 |------|-------------|
 | [PRODUCT_SCREEN_ATLAS.md](./product/PRODUCT_SCREEN_ATLAS.md) | Authoritative screen atlas, backend map & Phase 0–4 roadmap |
+| [SERVICE_FEATURE_MATRIX.html](./product/SERVICE_FEATURE_MATRIX.html) | Offline service and feature decision matrix. Review code evidence and market sources, decide access by type, role and plan, then export the implementation brief. |
+| [STRYT_CEO_REPORT.html](./product/STRYT_CEO_REPORT.html) | CEO decision report for the proposed 15-seller trial. Compare business and provider offers, explore prices and download a draft for the decision matrix. |
+| [SELLER_PLAN_STUDIO.html](./product/SELLER_PLAN_STUDIO.html) | Interactive business and provider feature guide. Open locally in a browser to compare signup defaults, edit plans by category and export a copy. |
+| [STRYT_SELLER_PLAN_BUILDER.html](./product/STRYT_SELLER_PLAN_BUILDER.html) | Plan builder: all 52 seller features (live, built-not-on-sale, plan ideas) for every business and provider type. Put each feature in Free/Basic/Pro/Premium/add-on/off per type, compare types, edit in a full matrix, export Markdown or JSON (written 2026-12-13). |
 | [PRODUCT_GUIDE.md](./product/PRODUCT_GUIDE.md) | End-to-end product guide |
 | [PUNE_PLACES_MASTER_CATALOG.md](./product/PUNE_PLACES_MASTER_CATALOG.md) | Draft catalog of Pune & near-Pune places ready for approval before app seeding |
 | [PUNE_PLACES_PHOTOS_CATALOG.md](./product/PUNE_PLACES_PHOTOS_CATALOG.md) | Verified Wikimedia Commons cover & gallery URLs for the 139 Pune & near-Pune places |
@@ -160,6 +180,7 @@ Feature implementation plans (formerly `app-plans/`):
 
 | File | Description |
 |------|-------------|
+| [ISSUE_001_011_EXECUTION_PLAN.md](./plans/ISSUE_001_011_EXECUTION_PLAN.md) | **In progress:** Production execution plan & subtask tracker for `ISSUE-001`–`ISSUE-011` |
 | [PG_MANAGEMENT_INTEGRATION_PLAN.md](./plans/PG_MANAGEMENT_INTEGRATION_PLAN.md) | **Phase 1 Implemented & Prod Live (Pending Deploy & Staging E2E):** Verticalized `"stay"` PG package, `"residents"` feature/scope, `pg_residents` / `pg_rent_dues` / `pg_tickets` ledger & RPCs, `/business/:id/manage/residents`, and conditional resident `/my-stay` portal |
 | [REACT_NATIVE_MIGRATION_PLAN.md](./plans/REACT_NATIVE_MIGRATION_PLAN.md) | **Phases 0–4 Implemented (`mobile/`):** Side-by-side Expo Prebuild Android/RN app in [`mobile/`](../../mobile/) sharing the live Supabase backend (`mobile/src/core/` + native bridges + customer/seller/delivery UIs) |
 | [REACT_NATIVE_1_TO_1_REPLICATION_PLAN.md](./plans/REACT_NATIVE_1_TO_1_REPLICATION_PLAN.md) | **Head-to-Toe 1:1 Web-to-RN Replication & Play Plan:** Strategic architecture (Shared Brain + Component Kit), exact file-by-file `src/` reuse matrix, page-by-page spec for all ~105 routes, and Play Store rollout checklist |

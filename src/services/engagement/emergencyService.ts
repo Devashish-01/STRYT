@@ -64,7 +64,7 @@ export const emergencyService = {
     if (error) {
       const msg = String(error.message ?? "");
       throw new Error(
-        msg.includes("USER_NOT_FOUND") ? "Nobody on STRYT with that number, email or username."
+        msg.includes("USER_NOT_FOUND") ? "Nobody on STRYT has verified that number or email, or uses that username."
         : msg.includes("CANNOT_ADD_YOURSELF") ? "That's you."
         : msg.includes("TOO_MANY_CONTACTS") ? "You can have up to 10 emergency contacts — remove one first."
         : msg.includes("IDENTIFIER_REQUIRED") ? "Enter a mobile number, email or username."

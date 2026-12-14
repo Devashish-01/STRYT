@@ -356,7 +356,9 @@ export default function AskCompose() {
       showToast("Request posted! Notifying nearby providers…");
       setTimeout(() => nav(returnTo), 600);
     } catch (e) {
-      showToast(e instanceof Error && e.message ? e.message : "Couldn't post. Try again.");
+      const message = e instanceof Error ? e.message : "";
+      // The server limits how often one account can post, because every request notifies people nearby.
+      showToast(message.includes("REQUEST_LIMIT_REACHED") ? t("ask_limit_reached") : message || "Couldn't post. Try again.");
       setPosting(false);
     }
   }

@@ -5,6 +5,8 @@ import { Moon, Volume2, Store, FileText, Tag, Megaphone, Bell } from "@/componen
 import { useApp } from "@/store";
 import { userService } from "@/services";
 import RadiusSelector from "@/components/RadiusSelector";
+import { useViewerRadius } from "@/hooks/useViewerRadius";
+import { useI18n } from "@/lib/i18n";
 
 /**
  * Everything about what you get told, and how loudly. Split out of the old
@@ -18,11 +20,8 @@ import RadiusSelector from "@/components/RadiusSelector";
 export default function NotificationSettings() {
   const { user, refreshUser, showToast } = useApp();
 
-  const [radius, setRadius] = useState(() => {
-    const saved = localStorage.getItem("settings_radius");
-    return saved ? Number(saved) : (user.notificationRadiusKm || 5);
-  });
-  const [savingRadius, setSavingRadius] = useState(false);
+  const { radiusKm, setRadiusKm } = useViewerRadius();
+  const { t } = useI18n();
   const [silent, setSilent] = useState(user.notifSilent === true);
   const [quiet, setQuiet] = useState(user.notifQuietHours === true);
   const [digestPush, setDigestPush] = useState(user.notifDigestPush === true);
@@ -42,27 +41,6 @@ export default function NotificationSettings() {
     setOffers(user.notifOffers !== false);
     setNearbyAlerts(user.notifNearbyAlerts !== false);
   }, [user.notifSilent, user.notifQuietHours, user.notifDigestPush, user.notifNewBusiness, user.notifNearbyRequests, user.notifOffers, user.notifNearbyAlerts]);
-
-  useEffect(() => {
-    localStorage.setItem("settings_radius", String(radius));
-    if (!user.id || radius === user.notificationRadiusKm) return;
-    const timer = setTimeout(async () => {
-      setSavingRadius(true);
-      try {
-        await userService.update({ notificationRadiusKm: radius });
-        void refreshUser();
-        showToast(`Notification radius set to ${radius} km`);
-      } catch {
-        const revertVal = user.notificationRadiusKm || 5;
-        setRadius(revertVal);
-        localStorage.setItem("settings_radius", String(revertVal));
-        showToast("Couldn't save notification radius — reverted");
-      } finally {
-        setSavingRadius(false);
-      }
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [radius, user.id, user.notificationRadiusKm, refreshUser, showToast]);
 
   /** Optimistic + revert + toast, per DESIGN_PRINCIPLES §6. These write to the
    *  DB (not just localStorage as they used to) because send-push reads them
@@ -93,11 +71,11 @@ export default function NotificationSettings() {
       <div className="screen-scroll page-pad col gap-16 scroll-pad-end" style={{ paddingTop: 14 }}>
 
         <RadiusSelector
-          value={radius}
-          onChange={setRadius}
+          value={radiusKm}
+          onChange={setRadiusKm}
           accentColor="var(--brand-600)"
-          label="Notification radius"
-          description={savingRadius ? "Saving radius preference…" : "How far away you want to receive alerts and discover things."}
+          label={t("search_radius")}
+          description={t("settings_radius_desc")}
         />
 
         <SettingsSection title="What you're told about">

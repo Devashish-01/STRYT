@@ -12,6 +12,8 @@ export interface LiveNotificationAlert {
   type: string;
   scope: ClassifiedNotifScope["scope"];
   entityId?: string;
+  /** Distinguishes simultaneous alerts that share text/link (e.g. two follow requests with the same display name). */
+  dedupKey?: string;
 }
 
 const ALERT_TTL_MS = 5500;
@@ -27,6 +29,8 @@ export function normalizeAlert(raw: {
   type?: string | null;
   entity_type?: string | null;
   entity_id?: string | null;
+  metadata?: Record<string, unknown> | null;
+  followRequesterId?: string | null;
 }): LiveNotificationAlert | null {
   const title = (raw.title ?? "").trim();
   const body = (raw.body ?? "").trim();
@@ -39,6 +43,12 @@ export function normalizeAlert(raw: {
     entity_type: raw.entity_type,
     entity_id: raw.entity_id,
   });
+  const requesterId =
+    typeof raw.metadata?.followRequesterId === "string"
+      ? raw.metadata.followRequesterId
+      : typeof raw.followRequesterId === "string"
+        ? raw.followRequesterId
+        : undefined;
   return {
     id: raw.id ? String(raw.id) : `push:${Date.now()}`,
     title: title || "Notification",
@@ -47,6 +57,7 @@ export function normalizeAlert(raw: {
     type,
     scope: classified.scope,
     entityId: "id" in classified ? classified.id : undefined,
+    dedupKey: requesterId ? `requester:${requesterId}` : undefined,
   };
 }
 
@@ -76,7 +87,7 @@ export function useNotificationBadges(isAuthed: boolean) {
     if (!alert) return;
     if (seenIdsRef.current.has(alert.id)) return;
 
-    const fingerprint = `${alert.type}|${alert.title}|${alert.body}|${alert.deepLink}`;
+    const fingerprint = `${alert.type}|${alert.title}|${alert.body}|${alert.deepLink}|${alert.dedupKey ?? ""}`;
     const now = Date.now();
     for (const [k, ts] of recentFingerprintsRef.current.entries()) {
       if (now - ts > DEDUP_WINDOW_MS) recentFingerprintsRef.current.delete(k);

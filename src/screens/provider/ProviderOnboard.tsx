@@ -9,8 +9,7 @@ import { useApp } from "@/store";
 import LocationPicker from "@/components/LocationPicker";
 import RadiusSelector from "@/components/RadiusSelector";
 import HoursSelector from "@/components/HoursSelector";
-import { parseAvailability } from "@/utils/availability";
-import { DEFAULT_ONBOARD_WORKING_HOURS, expandPatternToWeekly, serializeHoursValue } from "@/utils/availability";
+import { DEFAULT_ONBOARD_WORKING_HOURS, expandPatternToWeekly, parseAvailability, parseTimeToMinutes, serializeHoursValue } from "@/utils/availability";
 import { getBusinessTheme, BUSINESS_PACKAGES, type BusinessPackageKey } from "@/lib/businessPackages";
 import SellerFeaturePicker from "@/components/console/SellerFeaturePicker";
 import { planApiEnabled } from "@/services/core/sellerPlanService";
@@ -19,7 +18,15 @@ import { PackageConfirmCard } from "@/components/PackageConfirmCard";
 import { useFormDraft } from "@/hooks/useFormDraft";
 import { useI18n } from "@/lib/i18n";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { contactNumberProblem, normalizePhone, type ContactNumberProblem } from "@/lib/phone";
+import { formatRadius } from "@/lib/viewerRadius";
+import { WORLD_RADIUS_KM } from "@/utils/constants";
 
+const CONTACT_PROBLEM_KEYS: Record<ContactNumberProblem, string> = {
+  required: "contact_number_required",
+  invalid: "contact_number_invalid",
+  sample: "ob_phone_sample",
+};
 /** Keys, resolved in the header so the step name reads in the viewer's language. */
 const stepKeys = ["pon_step_skill", "bon_step_features", "pon_step_area_price", "pon_step_portfolio", "pon_step_photo"];
 
@@ -50,10 +57,15 @@ export default function ProviderOnboard() {
   // collected, so every profile created here shipped unreachable. Prefilled
   // from the account's own number, which is almost always the right one.
   const [phone, setPhone] = useState(user.phone ?? "");
+  const [phoneTouched, setPhoneTouched] = useState(false);
   // #4 — a provider row that was created before a later step failed. The
   // one-provider-per-user unique index means a naive retry hits 23505 forever,
   // so the second attempt has to resume from here rather than re-create.
   const [createdId, setCreatedId] = useState<string | null>(null);
+  // State updates are async, so a second tap can arrive before the button disables; the ref closes that window.
+  const submitLock = useRef(false);
+  const proposedCategory = useRef<{ name: string; id?: string; label: string } | null>(null);
+  const [accountState, setAccountState] = useState<"syncing" | "ready" | "failed">("syncing");
   const avatarUpload = useRef<{ file: File; url: string } | null>(null);
   const savedPortfolioFiles = useRef(new Set<File>());
 
@@ -140,11 +152,15 @@ export default function ProviderOnboard() {
   // A clear face photograph (becomes the profile photo) is the only requirement.
   const verifyValid = !!photoFile;
 
-  const digits = phone.replace(/\D/g, "");
+  const phoneProblem = contactNumberProblem(phone);
+  const parsedHours = parseAvailability(availability);
+  const hoursProblem = parseTimeToMinutes(parsedHours.from) === parseTimeToMinutes(parsedHours.to)
+    ? t("hours_same_start_end")
+    : null;
   const canNext = [
     (!!cat || newCat.trim().length > 2) && displayName.trim().length > 1,
     true,
-    digits.length === 10 && (!enabledFeatures.includes("catalog") || price.replace(/\D/g, "").length > 1) && bio.trim().length > 5 && lat !== null && lng !== null,
+    !phoneProblem && !hoursProblem && (!enabledFeatures.includes("catalog") || price.replace(/\D/g, "").length > 1) && bio.trim().length > 5 && lat !== null && lng !== null,
     true,
     verifyValid,
   ][step];
@@ -159,20 +175,53 @@ export default function ProviderOnboard() {
     null,
     lat === null || lng === null
       ? "Drop a pin on the map so customers can find you"
-      : digits.length !== 10
-        ? "Add a 10-digit contact number"
-        : bio.trim().length <= 5
-          ? "Write a short bio (a line or two)"
-          : "Add your starting price",
+      : phoneProblem
+        ? t(CONTACT_PROBLEM_KEYS[phoneProblem])
+        : hoursProblem
+          ? hoursProblem
+          : bio.trim().length <= 5
+            ? "Write a short bio (a line or two)"
+            : "Add your starting price",
     null,
     "Add a clear face photo to finish",
   ][step];
 
+  /** Grants the provider role and reloads ownership. The profile already exists, so a failure never hides that. */
+  async function finishAccountSetup() {
+    setAccountState("syncing");
+    try {
+      // #6 — awaited. addRole used to fire its database write without waiting,
+      // so the refreshUser() below read the roles back before the write landed
+      // and reset them to ['customer'], stripping the provider role.
+      await addRole("provider");
+      await refreshUser({ throwOnError: true });
+      setAccountState("ready");
+    } catch {
+      setAccountState("failed");
+    }
+  }
+
   async function submit() {
+    if (submitLock.current) return;
+    submitLock.current = true;
     setSubmitting(true);
     try {
       let providerId = createdId;
       let finalName = displayName.trim();
+
+      if (!providerId) {
+        // Recover an existing provider row if an earlier attempt saved while its response was lost.
+        try {
+          const existingMine = await providerService.mine();
+          if (existingMine[0]?.id) {
+            providerId = existingMine[0].id;
+            finalName = existingMine[0].displayName || finalName;
+            setCreatedId(providerId);
+          }
+        } catch {
+          // Proceed to create if pre-check fails; create's error handler also checks mine().
+        }
+      }
 
       // #4 — everything up to and including the insert is skipped on a retry
       // that already got a row created. Re-running providerService.create would
@@ -190,9 +239,16 @@ export default function ProviderOnboard() {
         let categoryId: string | undefined = cat ?? undefined;
         let categoryName: string | undefined = selectedCat?.name || undefined;
         if (!cat && newCat.trim()) {
-          const proposed = await catalogService.proposeCategory(newCat.trim(), null, "SERVICE") as any;
-          if (proposed?.id && String(proposed.id).startsWith("cat_")) categoryId = proposed.id;
-          categoryName = proposed?.name || newCat.trim();
+          if (proposedCategory.current?.name !== newCat.trim()) {
+            const proposed = await catalogService.proposeCategory(newCat.trim(), null, "SERVICE") as any;
+            proposedCategory.current = {
+              name: newCat.trim(),
+              id: proposed?.id && String(proposed.id).startsWith("cat_") ? proposed.id : undefined,
+              label: proposed?.name || newCat.trim(),
+            };
+          }
+          categoryId = proposedCategory.current.id;
+          categoryName = proposedCategory.current.label;
         }
 
         // A clear photograph becomes the provider's profile photo (avatar).
@@ -223,7 +279,7 @@ export default function ProviderOnboard() {
           // only categoryId ever written, no provider could resolve a package.
           categoryName,
           bio,
-          phone: digits,
+          phone: normalizePhone(phone),
           startingPrice: enabledFeatures.includes("catalog") ? Number(price) : 0,
           serviceRadiusKm: radius,
           bookingsEnabled: wantsBookings,
@@ -237,14 +293,15 @@ export default function ProviderOnboard() {
           // shown below step 3 when it isn't "generic").
           packageKey: effectivePackageKey,
         }).catch(async (error) => {
-          // A network failure can hide a successful insert. Keep the upload until the outcome is known.
-          if (isNetworkError(error)) throw error;
+          // A network or 23505 failure can hide a successful insert; check mine() before cleaning up the upload.
           let mine;
           try { mine = await providerService.mine(); } catch { throw error; }
-          const existing = mine.find((profile) => profile.avatar === photoUrl);
+          const existing = mine.find((profile) => profile.avatar === photoUrl) ?? mine[0];
           if (existing) return existing;
-          await uploadService.remove(photoUrl);
-          avatarUpload.current = null;
+          if (!isNetworkError(error)) {
+            await uploadService.remove(photoUrl);
+            avatarUpload.current = null;
+          }
           throw error;
         });
         if (!created?.id) throw new Error("Couldn’t confirm that your profile was created.");
@@ -275,20 +332,16 @@ export default function ProviderOnboard() {
         if (outcomes.some((outcome) => outcome.status === "rejected")) showToast(t("pon_partial_upload"));
       }
 
-      // #6 — awaited. addRole used to fire its database write without waiting,
-      // so the refreshUser() below read the roles back before the write landed
-      // and reset them to ['customer'], stripping the provider role.
-      await addRole("provider");
-      await refreshUser();
-      // #11 — land in the provider's own hat rather than leaving them in
-      // customer mode looking at a dashboard that isn't theirs.
-      if (providerId) setContext({ type: "provider", id: providerId, name: finalName });
       clearDraft(); // the draft has become a profile; keeping it would re-offer it
+      // Confirm before the follow-up writes: the profile exists whether or not they succeed (ISSUE-006).
+      setDisplayName(finalName);
       setDone(true);
+      void finishAccountSetup();
     } catch (e) {
       const msg = e instanceof Error && e.message ? e.message : "Couldn't submit. Try again.";
       showToast(msg);
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }
@@ -311,18 +364,35 @@ export default function ProviderOnboard() {
               is the separate thing that actually gets reviewed. */}
           <h1 className="bold h1" style={{ marginTop: 24 }}>{t("pon_youre_live")}</h1>
           <p className="muted" style={{ marginTop: 8, lineHeight: 1.5, maxWidth: 290 }}>
-            Your profile is now visible in search and the feed for everyone within <span className="semi" style={{ color: "var(--ink-900)" }}>{radius} km</span>. Add your ID from the dashboard whenever you want the verified badge.
+            {radius >= WORLD_RADIUS_KM
+              ? t("pon_success_desc_world")
+              : tf("pon_success_desc", { radius: formatRadius(radius, t("radius_world_label")) })}
           </p>
         </div>
         <div className="page-pad col gap-10">
+          {accountState === "failed" && (
+            <div className="card col gap-8" role="alert" style={{ padding: 12 }}>
+              <span className="tiny muted">{t("listing_setup_failed")}</span>
+              <button className="btn btn-outline btn-sm" style={{ width: "fit-content" }} onClick={() => void finishAccountSetup()}>{t("retry")}</button>
+            </div>
+          )}
           <button
             className="btn btn-primary btn-block"
-            onClick={() => nav(createdId ? `/provider/${createdId}/manage` : "/manage")}
+            disabled={accountState === "syncing"}
+            onClick={() => {
+              // #11 — land in the provider's own hat rather than leaving them in customer mode looking at a dashboard
+              // that isn't theirs. Switching on leaving the screen keeps the confirmation from being bounced past.
+              if (createdId) setContext({ type: "provider", id: createdId, name: displayName.trim() });
+              nav(createdId ? `/provider/${createdId}/manage` : "/manage");
+            }}
           >
-            Go to my dashboard
+            {accountState === "syncing" ? t("listing_setting_up") : "Go to my dashboard"}
           </button>
-          {planApiEnabled && createdId && <button className="btn btn-outline btn-block"
-            onClick={() => nav(`/provider/${createdId}/manage/features#plans`)}>{t("plan_compare")}</button>}
+          {planApiEnabled && createdId && accountState === "ready" && <button className="btn btn-outline btn-block"
+            onClick={() => {
+              setContext({ type: "provider", id: createdId, name: displayName.trim() });
+              nav(`/provider/${createdId}/manage/features#plans`);
+            }}>{t("plan_compare")}</button>}
           <button className="btn btn-ghost btn-block" onClick={() => nav("/home", { replace: true })}>{t("bon_back_home")}</button>
         </div>
       </div>
@@ -444,17 +514,25 @@ export default function ProviderOnboard() {
             </div>
             <div className="field">
               <label htmlFor="provideronboard-contact-number">{t("bon_contact_number")}</label>
-              <div className="row" style={{ border: "1.5px solid var(--ink-200)", borderRadius: 10, padding: "0 12px", background: "#fff" }}>
+              <div className="row" style={{ border: `1.5px solid ${(phoneTouched || phone.trim().length > 0) && phoneProblem ? "var(--red-500)" : "var(--ink-200)"}`, borderRadius: 10, padding: "0 12px", background: "#fff" }}>
                 <Phone size={16} color="var(--ink-400)" />
                 <input id="provideronboard-contact-number"
                   className="input"
                   style={{ border: "none" }}
-                  inputMode="numeric"
-                  placeholder="98765 43210"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  maxLength={18}
+                  aria-invalid={Boolean((phoneTouched || phone.trim().length > 0) && phoneProblem)}
+                  placeholder={t("contact_number_placeholder")}
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(-10))}
+                  onBlur={() => setPhoneTouched(true)}
+                  onChange={(e) => setPhone(e.target.value.replace(/[^\d+\s()-]/g, ""))}
                 />
               </div>
+              {(phoneTouched || phone.trim().length > 0) && phoneProblem && (
+                <span className="tiny semi" role="alert" style={{ color: "var(--red-600)" }}>{t(CONTACT_PROBLEM_KEYS[phoneProblem])}</span>
+              )}
               <span className="tiny muted">{t("pon_contact_hint")}</span>
             </div>
             {enabledFeatures.includes("catalog") && <div className="field">
@@ -575,7 +653,7 @@ export default function ProviderOnboard() {
           disabled={!canNext || submitting}
           onClick={() => (step < 4 ? setStep(step === 2 && !wantsPortfolio ? 4 : step + 1) : submit())}
         >
-          {step < 4 ? "Continue" : submitting ? "Submitting…" : createdId ? "Retry" : "Submit profile"}
+          {step < 4 ? "Continue" : submitting ? "Submitting…" : "Submit profile"}
         </button>
       </div>
     </div>

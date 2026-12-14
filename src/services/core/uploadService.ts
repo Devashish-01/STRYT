@@ -210,6 +210,10 @@ export const uploadService = {
         throw toApiError({ code: "IMAGE_UNREADABLE", message: "That photo format couldn't be opened — try a JPG or PNG." }, 400);
       }
     }
+    // PDFs are not compressed, so they need the size check too (the bucket refuses files over 10 MB).
+    if (f.size > MAX_UPLOAD_BYTES) {
+      throw toApiError({ code: "FILE_TOO_LARGE", message: "That file is over 8 MB — please pick a smaller one." }, 400);
+    }
     const contentType = f.type || (isImageFile(f) ? inferImageMime(f) : "application/pdf");
     const path = randomPath(uid, kind, contentType, f.name);
     const sb = getSupabase();

@@ -1,5 +1,7 @@
 # Play Store submission checklist
 
+> **13 Dec 2026 update** — Historical build findings below are superseded for release decisions by the [screen atlas](../product/PRODUCT_SCREEN_ATLAS.md) and [company tracker](./COMPANY_DOCS_MASTER_TRACKER.html). Check Google and phone OTP, delivery and location tracking, diagnostic SDKs and the deployed purge schedule against the actual build. Earlier submission notes record a deployment. Prove current operation with a staging purge before making public promises.
+
 **App:** STRYT · `in.stryt.app` · targetSdk 36 / minSdk 24
 **Written:** 4 August 2026 · **Updated:** 5 August 2026 · **Reconciled:** 3
 September 2026 (current `package.json` version 1.0.45 — this file's own
@@ -67,9 +69,7 @@ Each links to the fill-in doc where one exists.
       [`play-console/DATA_SAFETY.md`](play-console/DATA_SAFETY.md). Complete,
       code-derived answers.
 - [ ] **App content → App access** —
-      [`play-console/APP_ACCESS.md`](play-console/APP_ACCESS.md). **Read the
-      warning at the top**: Google is the only sign-in method, so the review
-      accounts need 2FA off and a prior real-device sign-in.
+      [`play-console/APP_ACCESS.md`](play-console/APP_ACCESS.md). Check the access guidance against the current release. Verify all enabled sign-in routes with dedicated reviewer accounts and preserve the pre-launch robot accounts.
 - [ ] **Privacy policy URL** → `https://stryt.in/legal/privacy-policy` *(verified
       live, HTTP 200)*
 - [ ] **Account deletion URL** → `https://stryt.in/legal/account-deletion`

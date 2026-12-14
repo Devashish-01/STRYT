@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Clock, Calendar } from "@/components/Icons";
-import { DEFAULT_START_TIME, DEFAULT_ONBOARD_END_TIME, DEFAULT_ONBOARD_DAYS_PATTERN, normalizeTimeStr, parseAvailability } from "@/utils/availability";
+import { DEFAULT_START_TIME, DEFAULT_ONBOARD_END_TIME, DEFAULT_ONBOARD_DAYS_PATTERN, normalizeTimeStr, parseAvailability, parseTimeToMinutes } from "@/utils/availability";
+import { useI18n } from "@/lib/i18n";
 
 interface HoursSelectorProps {
   value: string;
@@ -35,6 +36,7 @@ export default function HoursSelector({
   label = "Hours",
   description = "Specify open and close hours"
 }: HoursSelectorProps) {
+  const { t } = useI18n();
   const parsed = parseAvailability(value);
   const [daysPattern, setDaysPattern] = useState(parsed.days);
   const [fromTime, setFromTime] = useState(parsed.from);
@@ -146,6 +148,9 @@ export default function HoursSelector({
       </div>
 
       {/* Realtime summary preview */}
+      {parseTimeToMinutes(fromTime) === parseTimeToMinutes(toTime) && (
+        <span className="tiny semi" role="alert" style={{ color: "var(--red-600)" }}>{t("hours_same_start_end")}</span>
+      )}
       <div className="row gap-6 center-v" style={{ background: "var(--ink-50)", padding: "8px 12px", borderRadius: 8 }}>
         <span className="tiny semi" style={{ color: "var(--ink-600)" }}>Selected:</span>
         <span className="tiny bold" style={{ color: accentColor }}>

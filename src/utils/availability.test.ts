@@ -15,6 +15,10 @@ import {
   DAY_CODES,
   type WeeklyHours,
   type DayCode,
+  weekLayoutOf,
+  shapeWeek,
+  findDayRangeProblem,
+  findScheduleProblem,
 } from "./availability";
 import type { AppointmentRecord, BlockedSlot } from "@/types";
 
@@ -439,5 +443,50 @@ describe("calculateNextTurnoffTime (time-dependent — fake timers)", () => {
     const turnoff = calculateNextTurnoffTime("Mon–Fri from 09:00 AM to 05:00 PM");
     expect(turnoff.getDate()).toBe(11); // Saturday
     expect(turnoff.getHours()).toBe(19);
+  });
+});
+
+describe("week layouts in the hours editor", () => {
+  const nineToFive = { open: true, ranges: [{ from: "09:00", to: "17:00" }] };
+  const week = parseHoursValue("Mon–Sat from 09:00 AM to 07:00 PM");
+  const custom = { ...week, days: { ...week.days, Mon: nineToFive } };
+
+  it("opens in the simplest layout that hides nothing", () => {
+    expect(weekLayoutOf(parseHoursValue("Everyday from 09:00 AM to 09:00 PM"))).toBe("same");
+    expect(weekLayoutOf(parseHoursValue("Mon–Fri from 09:00 AM to 05:00 PM"))).toBe("weekdays");
+    expect(weekLayoutOf(week)).toBe("mon_sat");
+    expect(weekLayoutOf(custom)).toBe("custom");
+  });
+
+  it("sets Monday to Friday together and leaves the weekend alone", () => {
+    const days = shapeWeek(custom.days, "weekdays", { from: "10:00", to: "18:00" });
+    expect(["Mon", "Tue", "Wed", "Thu", "Fri"].map((d) => days[d as "Mon"].ranges[0])).toEqual(
+      Array(5).fill({ from: "09:00", to: "17:00" }),
+    );
+    expect(days.Sat).toEqual(custom.days.Sat);
+    expect(days.Sun.open).toBe(false);
+  });
+
+  it("sets Monday to Saturday together and leaves Sunday alone", () => {
+    const days = shapeWeek(custom.days, "mon_sat", { from: "10:00", to: "18:00" });
+    expect(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => days[d as "Mon"].ranges[0])).toEqual(
+      Array(6).fill({ from: "09:00", to: "17:00" }),
+    );
+    expect(days.Sun.open).toBe(false);
+  });
+
+  it("validates invalid or overlapping shifts while allowing overnight shifts", () => {
+    expect(findDayRangeProblem([{ from: "09:00", to: "09:00" }])).toContain("same time");
+    expect(findDayRangeProblem([{ from: "09:00", to: "14:00" }, { from: "13:00", to: "18:00" }])).toContain("overlap");
+    expect(findDayRangeProblem([{ from: "20:00", to: "02:00" }])).toBeNull();
+    expect(findScheduleProblem({ ...week, days: { ...week.days, Tue: { open: true, ranges: [{ from: "10:00", to: "10:00" }] } } })).toContain("Tue:");
+    expect(findScheduleProblem(week)).toBeNull();
+  });
+
+  it("copies an open day to the whole week, and leaves the original untouched", () => {
+    const days = shapeWeek(custom.days, "same", { from: "10:00", to: "18:00" });
+    expect(days.Sun).toEqual(nineToFive);
+    expect(custom.days.Sun.open).toBe(false);
+    expect(shapeWeek(custom.days, "custom", { from: "10:00", to: "18:00" })).toBe(custom.days);
   });
 });

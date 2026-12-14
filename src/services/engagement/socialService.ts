@@ -142,6 +142,7 @@ const storyMutes = () => (getSupabase() as unknown as { from: (t: string) => any
 // ── Service ───────────────────────────────────────────────────
 
 export const FOLLOWERS_PAGE = 100;
+export const FOLLOW_REQUESTS_PAGE = 50;
 
 export const socialService = {
   // ── Phase 33: Stories ────────────────────────────────────────
@@ -536,11 +537,13 @@ export const socialService = {
     return data as "NONE" | "REQUESTED" | "FOLLOWING";
   },
 
-  async incomingFollowRequests(userId: string): Promise<{ id: string; name: string; avatar: string }[]> {
+  async incomingFollowRequests(userId: string, offset = 0): Promise<{ id: string; name: string; avatar: string }[]> {
     const sb = getSupabase();
     const { data, error } = await sb.from("follow_requests")
       .select("requester_user_id, users!follow_requests_requester_user_id_fkey(name, alias, avatar, show_name_publicly)")
-      .eq("target_user_id", userId).order("created_at", { ascending: false }).limit(100);
+      .eq("target_user_id", userId)
+      .order("created_at", { ascending: false })
+      .range(offset, offset + FOLLOW_REQUESTS_PAGE - 1);
     throwIfError(error);
     return (data ?? []).map((request) => ({
       id: request.requester_user_id,

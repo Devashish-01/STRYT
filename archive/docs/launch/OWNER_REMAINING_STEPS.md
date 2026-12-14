@@ -26,11 +26,10 @@ by CI as the `stryt-playstore-aab` artifact.
   `curl -I https://stryt.in/legal/privacy-policy` and `/legal/account-deletion` → `200`, no `X-Vercel-Mitigated`.
 - [ ] After step 2 below is pushed, confirm the web deploy succeeded (Vercel has needed your approval before).
 
-## 2. Legal text — needs your postal address
+## 2. Legal identity and handover
 
-- [ ] Put your address in `legal/operator.yaml` → `registered_address` (it is empty), check `effective_date`, then run
-  `node scripts/apply-legal-operator.mjs`, and commit + push. Until then the published policy still shows
-  `[REGISTERED ADDRESS]` and `[To be set by STRYT on publication]`. (Or send the address and I'll do it.)
+- [ ] The operator file already contains a proprietor address. Confirm current accuracy and review the [company switch checklist](./COMPANY_DOCS_MASTER_TRACKER.html). On approved transfer update literal text and remaining placeholders, run the apply script, check the legal version, rebuild and verify the published pages.
+
 - [ ] Optional but recommended: have counsel add a *Home delivery* clause to the Terms and Merchant Terms (STRYT is a
   platform; who is responsible for the goods, cash handling, undelivered orders). Not a Play requirement.
 
@@ -128,7 +127,7 @@ Each migration has a rollback in `supabase/rollbacks/` with the same name.
 - [ ] Remove the temporary web-login fixtures: `vercel remove stryt-56hscnd1y-devashish-01s-projects.vercel.app` and
   `vercel alias rm stryt-otp-test.vercel.app`, and `https://stryt-otp-test.vercel.app` from `ALLOWED_ORIGINS` of the
   `firebase-phone-auth` function and from Firebase's authorised domains.
-- [ ] Decide what to do with the demo shop and accounts in production (keep for future reviews, or delete).
+- [ ] Review demo fixtures separately. Keep Google Play pre-launch robot accounts and exclude them from metrics.
 
 ---
 

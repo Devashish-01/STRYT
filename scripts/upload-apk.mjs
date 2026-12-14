@@ -56,10 +56,11 @@ async function run() {
   const fileBuffer = fs.readFileSync(apkPath);
 
   const sb = createClient(url, serviceRoleKey);
-  console.log("Uploading to Supabase Storage in 'uploads' bucket as 'stryt.apk'...");
+  // The service-only bucket: `uploads` is writable by signed-in users and accepts photos only.
+  console.log("Uploading to Supabase Storage in 'app-updates' bucket as 'stryt.apk'...");
 
   const { data, error } = await sb.storage
-    .from("uploads")
+    .from("app-updates")
     .upload("stryt.apk", fileBuffer, {
       contentType: "application/vnd.android.package-archive",
       upsert: true
@@ -71,7 +72,7 @@ async function run() {
   }
 
   console.log("Upload successful!", data);
-  const { data: publicUrlData } = sb.storage.from("uploads").getPublicUrl("stryt.apk");
+  const { data: publicUrlData } = sb.storage.from("app-updates").getPublicUrl("stryt.apk");
   console.log("Public URL:", publicUrlData.publicUrl);
 }
 

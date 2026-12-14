@@ -6,6 +6,7 @@ import { getLocationPrecisionState, locateWithCalibration } from "@/lib/mapLocat
 import { autoLocateOnce } from "./autoLocate";
 import { useI18n } from "@/lib/i18n";
 import { mapRadiusBounds, isValidLatLng } from "./mapRadiusBounds";
+import { mapCameraPadding } from "./mapCameraPadding";
 import type { PreciseIssueMode } from "@/components/PreciseLocationSheet";
 
 // MapLibre (like every GL map) takes coordinates as [lng, lat] — the
@@ -51,9 +52,9 @@ export function RecenterButton({
     const map = mapRef?.getMap();
     if (!map) return;
     if (radiusKm >= 5000) {
-      map.flyTo({ center: [targetLng, targetLat], zoom: 5, duration: 800 });
+      map.flyTo({ center: [targetLng, targetLat], zoom: 5, padding: mapCameraPadding(48), duration: 800 });
     } else {
-      map.fitBounds(mapRadiusBounds(targetLat, targetLng, radiusKm), { padding: 60, duration: 800 });
+      map.fitBounds(mapRadiusBounds(targetLat, targetLng, radiusKm), { padding: mapCameraPadding(60), duration: 800 });
     }
   };
 

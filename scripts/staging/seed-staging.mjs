@@ -64,6 +64,9 @@ const reset = args.includes("--reset") ? `
   for r in select schemaname, tablename from pg_tables where schemaname in ('public','private') and tablename <> 'spatial_ref_sys' loop
     execute format('truncate table %I.%I restart identity cascade', r.schemaname, r.tablename);
   end loop;
+  for r in select schemaname, tablename from pg_tables where schemaname = 'stryt_plans' and tablename in ('billing_events','orders','claims','members','assignments','shifts','followups') loop
+    execute format('truncate table %I.%I restart identity cascade', r.schemaname, r.tablename);
+  end loop;
   delete from auth.identities;
   delete from auth.users;` : "";
 
@@ -119,6 +122,11 @@ begin
   on conflict (id) do nothing;
   insert into public.queue_settings (business_id, is_open, avg_service_min, last_activity_at) values (${lit(BUSINESS.id)}, true, 10, now())
     on conflict (business_id) do update set is_open = true, last_activity_at = now();
+  -- Keep the seeded fixtures as pre-programme existing listings (enrolled only on explicit Choose Plan),
+  -- so pre-existing queue/team/bulk_deal seeds work AND seller-plan-review sees the first-year-free offer.
+  delete from stryt_plans.members
+   where (kind = 'business' and id in (${lit(BUSINESS.id)}, ${lit(SHOP.id)}))
+      or (kind = 'provider' and id = ${lit(PROVIDER.id)});
   insert into public.business_access_sessions (business_id, grantee_user_id, status, decided_at, access_level, scopes)
   select ${lit(BUSINESS.id)}, g, 'ACTIVE', now(), 'SCOPED', s
     from (values ('${persona("staff_queue").id}', array['queue']), ('${persona("staff_appointments").id}', array['appointments'])) v(g, s)
@@ -127,11 +135,11 @@ begin
   -- A real speciality, as onboarding stores it (requests carry the top-level group c-home; E2E-019).
   select id, name into v_service, v_service_name from public.categories where id = 'c-home-plumb';
   insert into public.providers (id, user_id, display_name, category_id, category_name, bio, lat, lng, service_radius_km, starting_price,
-    status, phone, bookings_enabled, is_open_now, features_configured, enabled_features, created_at)
+    status, phone, availability_note, bookings_enabled, is_open_now, features_configured, enabled_features, created_at)
   values (${lit(PROVIDER.id)}, '${prov.id}', ${lit(PROVIDER.name)}, v_service, v_service_name, 'Synthetic staging provider — not real.',
-    ${STAGING_AREA.lat}, ${STAGING_AREA.lng}, 10, 300, 'ACTIVE', ${lit(prov.phone)}, true, true,
+    ${STAGING_AREA.lat}, ${STAGING_AREA.lng}, 10, 300, 'ACTIVE', ${lit(prov.phone)}, ${lit(ALL_DAY)}, true, true,
     true, array['bookings','catalog','leads']::text[], now())
-  on conflict (id) do update set features_configured = true, enabled_features = excluded.enabled_features;
+  on conflict (id) do update set availability_note = excluded.availability_note, features_configured = true, enabled_features = excluded.enabled_features;
   insert into public.provider_packages (id, provider_id, name, description, price, duration, instant_book) values
     ('pp_test_1', ${lit(PROVIDER.id)}, 'Test Basic Visit', 'Synthetic package', 300, '1 hour', true),
     ('pp_test_2', ${lit(PROVIDER.id)}, 'Test Full Service', 'Synthetic package', 900, '3 hours', false)

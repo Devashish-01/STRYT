@@ -112,7 +112,7 @@ describe("CompactOrderCard unified receipt & timestamp", () => {
     expect(html).toContain("Ordered ");
     expect(html).toContain("Paid via CASH");
     expect(html).toContain("Confirmed");
-    expect(html).toContain("View Shop");
+    expect(html).toContain("View Business");
     expect(html).toContain("Order again");
     expect(html).toContain("Rate &amp; Review");
   });
@@ -145,7 +145,7 @@ describe("CompactOrderCard unified receipt & timestamp", () => {
     expect(html).toContain("✓ Paid via CASH");
     expect(html).toContain("Order again");
     expect(html).toContain("View in My Deals");
-    expect(html).not.toContain("View Shop");
+    expect(html).not.toContain("View Business");
   });
 
   it("shows Track in My Deals when an order is still active", () => {
