@@ -118,7 +118,7 @@ export function BusinessCardWide({
           </div>
 
           <div className="row gap-8 tiny muted center-v" style={{ marginTop: 6 }}>
-            <span className="row gap-4 center-v"><MapPin size={12} /> {distanceLabel(b.distanceKm)}</span>
+            <span className="row gap-4 center-v"><MapPin size={12} /> {distanceLabel(b.distanceKm, t)}</span>
             {hasSellerFeature(b, "delivery", Boolean(b.deliveryTime)) && b.deliveryTime && <span className="row gap-4 center-v"><Clock size={12} /> {b.deliveryTime}</span>}
             <span className={`badge ${evalRes.isOpenNow ? "badge-green" : "badge-gray"}`} style={{ fontSize: 11, padding: "2px 7px", marginLeft: "auto" }}>
               {evalRes.isOpenNow ? "Open" : "Closed"}
@@ -244,7 +244,7 @@ export function BusinessCardSmall({ b, style, entranceClass = "fade-up" }: { b: 
         </div>
         <div className="row gap-6" style={{ marginTop: 3 }}>
           <Rating value={b.ratingAvg} size={11} />
-          <span className="tiny muted ellipsis">{distanceLabel(b.distanceKm)}</span>
+          <span className="tiny muted ellipsis">{distanceLabel(b.distanceKm, t)}</span>
         </div>
         <span className={`badge ${evalRes.isOpenNow ? "badge-green" : "badge-gray"}`} style={{ fontSize: 11, padding: "2px 6px" }}>
           {evalRes.isOpenNow ? "Open" : "Closed"}

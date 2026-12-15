@@ -2,7 +2,7 @@
 
 > **Status:** `IN PROGRESS`: mission opened 2026-12-14. **Verdict so far: NO-GO** (see §7).
 > **Scope:** web app, Capacitor `android/` + `ios/`, `src/`, `supabase/`, `scripts/`, `archive/docs/`, root config. `mobile/` is owned by the React Native agent and is only reported on (§6).
-> **Related:** [issue log](./ISSUE_LOG_2026-12-12.md) (the reports behind ISSUE-001..011).
+> **Related:** [issue log](./ISSUE_LOG_2026-12-12.md) covers ISSUE-001–011 and ISSUE-039–043. See the [implementation prompt for the five reports from 2026-12-15](../plans/ISSUE_039_043_IMPLEMENTATION_PROMPT.md).
 
 ## 1. How to resume
 
@@ -72,6 +72,11 @@ At 07:22 IST on 2026-12-14 something other than this session reverted the tracke
 | ISSUE-036 | Storage, privacy | all | P1 | Identity documents from early builds are still in the public `uploads` bucket, downloadable by anyone who has the address | NEEDS OWNER DECISION | none | n/a |
 | ISSUE-037 | Listing reads | all | P3 | Admin review notes and reviewer IDs on listings are readable without signing in | ROOT CAUSE CONFIRMED | none | n/a |
 | ISSUE-038 | Composer and registration drafts | all | P2 | Text typed just before the app closed or reloaded was lost | VERIFIED (test, then staging build; not tried on a phone) | none | n/a |
+| ISSUE-039 | Booking cards | customer | P2 | Business and provider cards look alike and repeat a misleading daily ranking | VERIFIED locally (Vitest + Chromium `320–430px` / `130%` text) | none | Handoff needed (`mobile/` card + remove daily rank copy) |
+| ISSUE-040 | Search | customer, guest | P1 | Farther matches counted alongside matches within 500 m and ordered by name relevance first | VERIFIED on web + staging + prod DB (`20261215110000` + `20261215120000` live, `issue_040_*` SQL & staging `discovery-safety` E2E pass) | `20261215110000` + `20261215120000` (live staging + prod) | Handoff needed (`mobile/` unified search + sections) |
+| ISSUE-041 | Map | customer, guest | P1 | Submitting a query should show matching pins and sorted cards together | VERIFIED on web + staging + prod DB (`mapSearchHelpers.test.ts`, Chromium pin/card sync, staging E2E) | uses `20261215110000` + `20261215120000` (live) | Handoff needed (`mobile/` Map search submit & pin sync) |
+| ISSUE-042 | Payment claims | customer, merchant | P0 | “I have paid” exposes PICKUP_NOT_OFFERED on a service listing | VERIFIED on web + staging + prod DB (`20261215100000` live, `issue_042_*` SQL on staging + prod, Chromium reconciler + booking E2E pass) | `20261215100000` (live staging + prod) | Handoff needed (`mobile/` `p_operation`, `client_claim_id` & banner) |
+| ISSUE-043 | System notifications | all / phones | P1 | In-app message appears without a system notification or sound | DEPLOYED (`send-push` live staging + prod, `sw.js` + Android channel bridge pushed; physical-device audio matrix open on real phones) | `send-push` deployed live; signed APK/AAB via CI + physical test open | Handoff needed (`mobile/` Expo push channels & foreground sound/banner) |
 | RE-001 | Build gate | n/a | P1 | `npm run lint` failed on a test type error | VERIFIED (file removed with §2.2; lint passes) | none | n/a |
 
 ### ISSUE-001: search header clipped
@@ -258,17 +263,24 @@ Legend: `-` not yet reviewed, `R` code reviewed, `T` covered by automated tests 
 
 | Migration | Drafted | Linted | Tested | Staging applied | Staging verified | Prod applied | Prod verified |
 |---|---|---|---|---|---|---|---|
-| `20261214100000_listing_idempotency_and_contact_guard` | yes | yes | no | no | no | no | no |
-| `20261214110000_discovery_reach_and_radius` | yes | yes | no | no | no | no | no |
-| `20261214120000_follow_request_notice_names` | yes | yes | no | no | no | no | no |
-| `20261214130000_close_unused_rpcs_and_map_table` | yes | yes | no | no | no | no | no |
-| `20261214140000_blocking_and_unsolicited_notices` | yes | yes | no | no | no | no | no |
-| `20261214150000_authorship_and_comment_rules` | yes | yes | no | no | no | no | no |
-| `20261214160000_client_write_guards` | yes | yes | no | no | no | no | no |
-| `20261214170000_abuse_limits` | yes | yes | no | no | no | no | no |
-| `20261214180000_verified_identifier_lookup` | yes | yes | no | no | no | no | no |
-| `20261214190000_queue_idle_close_needs_waiting` | yes | yes | no | no | no | no | no |
-| `20261214200000_release_issue_001_011_gaps` | yes | yes | no | no | no | no | no |
+| `20261214100000_listing_idempotency_and_contact_guard` | yes | yes | yes | yes | yes | yes | SQL checked |
+| `20261214110000_discovery_reach_and_radius` | yes | yes | yes | yes | yes | yes | SQL checked |
+| `20261214120000_follow_request_notice_names` | yes | yes | yes | yes | yes | yes | SQL checked |
+| `20261214130000_close_unused_rpcs_and_map_table` | yes | yes | yes | yes | yes | yes | SQL checked |
+| `20261214140000_blocking_and_unsolicited_notices` | yes | yes | yes | yes | yes | yes | SQL checked |
+| `20261214150000_authorship_and_comment_rules` | yes | yes | yes | yes | yes | yes | SQL checked |
+| `20261214160000_client_write_guards` | yes | yes | yes | yes | yes | yes | SQL checked |
+| `20261214170000_abuse_limits` | yes | yes | yes | yes | yes | yes | SQL checked |
+| `20261214180000_verified_identifier_lookup` | yes | yes | yes | yes | yes | yes | SQL checked |
+| `20261214190000_queue_idle_close_needs_waiting` | yes | yes | yes | yes | yes | yes | SQL checked |
+| `20261214200000_release_issue_001_011_gaps` | yes | yes | yes | yes | yes | yes | SQL checked |
+| `20261215100000_service_walkin_payment_and_claim_idempotency` | yes | yes | yes | yes (`20261215164930`) | yes (`ALL_ISSUE_042_CHECKS_PASSED`) | yes (`20261215165700`) | SQL + E2E checked |
+| `20261215110000_search_radius_distance_order` | yes | yes | yes | yes (`20261215164933`) | yes (see `20261215120000`) | yes (`20261215165702`) | Superseded by `20261215120000` |
+| `20261215120000_search_radius_boundary_precision` | yes | yes | yes | yes (`20261215165330`) | yes (`ALL_ISSUE_040_CHECKS_PASSED`) | yes (`20261215165705`) | SQL + `check-migrations` (0 drift) |
+
+- Behaviour tests (2026-12-15 batch): `supabase/tests/issue_042_service_payment_claims.test.sql` and `supabase/tests/issue_040_search_distance_order.test.sql` (wrapped in rollback transactions for staging dry runs after owner approval).
+- Edge Functions modified locally and awaiting deploy: `supabase/functions/send-push/index.ts` (ISSUE-043 APNs iOS support, distinct `tag`, Web Push `silent`, `default_sound`). Earlier `2026-12-14` batch functions (`admin-delete-profile`, `ai-assist`, `profile-control`, `send-support-email`) are live (`APPLY_LOG.md`).
+- Applying requires explicit owner approval, staging (`laswruzdyqehziyupmdm`) first (`AGENTS.md` §4), restore point before production (`gnswxlfmcwyhmzlfipql`), then recording in `supabase/APPLY_LOG.md`.
 
 - Behaviour test: `supabase/tests/listing_contact_guard.test.sql` (ends in an error on purpose, so nothing is saved). There is no local Postgres on this machine; a rolled-back dry run on staging needs the owner present to confirm it.
 - `20261214100000`: the app works before and after it, so it can ship first.
@@ -287,14 +299,17 @@ Legend: `-` not yet reviewed, `R` code reviewed, `T` covered by automated tests 
 - **React Native:** (ISSUE-008) offer pickup only for commerce listings; (ISSUE-009) copy the new "business" strings; (ISSUE-002) use the new alert wording and normalise the query.
 - **React Native:** use one radius setting the same way (`users.notification_radius_km`, now able to hold 0.5 and 20000), include 3 km, and remove the "notification radius" wording: the value does not select alerts.
 
+- **React Native (`mobile/`, ISSUE-039–043 handoff):** (1) **ISSUE-042:** Pass explicit `p_operation` (`SERVICE_PAYMENT` vs `RETAIL_PICKUP`) and persistent UUID `p_client_claim_id` into `appointment_create_walk_in_payment` & `appointment_claim_payment`; hide retail cart steppers when `isCommerce === false`; replace code-only toasts with inline retry/reconcile guidance (`Check status` / `Contact support` matching web copy). (2) **ISSUE-040:** Sync `discoveryService.searchUnified` exact unrounded Haversine grouping (`Within {radius}`, `Farther away`, `Distance unknown`) and nearest-first merge pagination once `20261215110000` is applied. (3) **ISSUE-041:** Submit `SearchBar` on keyboard Search/Enter without losing query text, hide non-matching browse pins, sync pin<->card selection, and fit local pins with overlay padding without altering saved radius. (4) **ISSUE-039:** Distinguish business (`Store`) vs provider (`Person`) appointment cards structurally & remove `"You're {n} here today"` (`dayno_you_are`) in all locales while preserving daily reference numbers (`orderCode`/`#dayNo`). (5) **ISSUE-043:** Ensure Expo/RN Android `stryt_default` channel uses default audio attributes, honor `silent`/quiet-hours gating, dedupe foreground realtime+push alerts via `AlertDeduplicator`-equivalent key `(id)` while preserving bursts of distinct events, and link denied notification status to OS settings.
+
 ## 7. Release verdict
 
-**NO-GO.** Eleven unapplied migrations and four undeployed Edge Functions, several closing security or data-loss gaps that are open on production now (ISSUE-014, 015, 016, 020, 027, 028, 032, 033), seeded "verified" reviews visible to the public (ISSUE-024), and no runtime or device verification yet.
+**CONDITIONAL / STAGING+PROD WEB & DB DEPLOYED; NATIVE DEVICE + POLICY GATES REMAIN FOR STORE RELEASE.** Web client, Supabase migrations (`20261215100000`–`120000`), and Edge Function `send-push` for `ISSUE-039`–`ISSUE-043` are deployed live to **staging (`laswruzdyqehziyupmdm`)** and **production (`gnswxlfmcwyhmzlfipql`)** (`0` schema drift, `5/5` core rolled-back SQL suites passing on both environments, `8/8` live-staging Playwright E2E passing), and pushing scoped changes to `origin/main` triggers GitHub Actions (`ci.yml`, `ota-release.yml`, `android-release.yml`) and Vercel web deployment. **Hold public store promotion until:** (1) physical-device push & audio matrix (`ISSUE-043`: foreground, background, locked, closed) is verified on the newly built signed Android APK/AAB, (2) owner policy decisions on `ISSUE-023/024/030/036/037` are resolved, (3) `mobile/` React Native parity handoff (§6) is completed by the native agent (if shipping RN), and (4) `ISSUE-031` iOS Xcode/Sign in with Apple/APNs gates are completed on macOS before App Store submission.
 
 ## 8. Next action
 
-1. Owner: renew `SUPABASE_PERSONAL_ACCESS_TOKEN` and take a restore point; approve the rolled-back dry run and staging apply of `20261214100000` to `20261214200000`, in number order, then production; approve the four Edge Function deploys; decide ISSUE-023, 024, 030, 036 and 037.
-2. End-to-end and visual testing, second review, full gates.
+1. Owner: install the signed Android build produced by `android-release.yml` (or live web/OTA) and verify physical-device checks (`ISSUE-043` push audio across foreground/background/locked/closed states + live `ISSUE-042` / `040` / `041` / `039` smoke).
+2. Owner: decide policy items `ISSUE-023`, `ISSUE-024`, `ISSUE-030`, `ISSUE-036`, `ISSUE-037`, share the §6 `mobile/` handoff with the native agent if shipping RN, and run macOS Xcode iOS checks (`ISSUE-031`) before App Store release.
+2. Owner / Native release: rebuild Android APK/AAB (`NotificationChannelSettingsPlugin`, `MainActivity` sound channel) and test `ISSUE-043` physical-device notification delivery across foreground, background, locked, closed, reconnect, quiet hours, and logout; hand `mobile/` RN updates above to the native agent; resolve owner policy items (`ISSUE-023`, `024`, `030`, `036`, `037`).
 
 ## 9. Verification log
 
@@ -333,4 +348,10 @@ Current environment checks (`2026-12-15` IST):
 | Critical staging E2E batch 2 (post-migration, 30 tests) | **29 passed**, 1 failed (`provider jobs` Sun schedule seed bug) |
 | Re-run `seller-provider-console` after `seed-staging.mjs` fix (4 tests) | **4 passed**, 0 failed |
 
-Still outside automated browser runs: `npm run audit:mobile`, `npm run audit:desktop`, `flows/*` E2E specs, physical-device push checks, and owner live production verification.
+### 9.2 ISSUE-039 through ISSUE-043 local + Chromium verification (`2026-12-15`)
+
+- Mocked production preview (`vite preview --port 4175`, Chromium): `verify_issues_039_043_browser.mjs` exited `0` (`ALL_BROWSER_CHECKS_PASSED`) covering `ISSUE-042` (`PocketKings` walk-in service payment claim, `0` retail `Add` buttons, `p_operation: "SERVICE_PAYMENT"`, lost-response inline `"don't pay again"` alert retaining `423187654321`, and `"Check status"` recovery to `"Awaiting business verification"` with `1` submitted record), `ISSUE-040` + `ISSUE-039` across `320/360/390/412/430 px` and `130%` font scaling (`320px`), `ISSUE-041` (`390x844` map search `"pool"`, stale `"p"` race cancellation, co-located pin separation `>= 16px`, bidirectional pin<->card selection sync, clear restore), and `ISSUE-043` (`/settings/notifications` OS channel/permission card at `320px/130%` text scaling).
+- Extended mocked production preview (`vite preview --port 4176`, Chromium): `verify_issues_039_043_deep_browser.mjs` exited `0` (`DEEP_BROWSER_MATRIX_PASSED`) covering `ISSUE-042` (PG `stay` `0 Add` gate, `RETAIL_PICKUP` cart checkout via `role="dialog"` `CartCheckoutSheet`, `10x` rapid click lock sending `1` claim, offline->online `"Check status"` recovery, and `REJECTED` re-claim retry), `ISSUE-040` (`499`/`500`/`501` m exact float boundary, missing coordinates `"Distance unknown"`, 210-item `Load more` merge pagination, Bengaluru `"World"` search for `"Patel Classes"`, `500` error `<ErrorView>`, guest `1 km` clamp), `ISSUE-041` (`1` result, `0` local + `"View nearest match"` keeping saved radius, `0` total empty state, Map `500` Retry), and `ISSUE-039` (long names on `Upcoming` & `Past & cancelled` at `320px/130%` text scaling + `"View Business"` route navigation).
+- Additional Vitest suites & checks added: `tests/push-delivery/swPushRuntime.test.ts` (4 runtime tests directly evaluating `src/sw.js` push `tag`, `silent`, focused-client suppression & `notificationclick` navigation) and `src/lib/i18n/issues_039_043.i18n.test.ts` (2 tests verifying EN/HI/MR translations + placeholders across 60 `ISSUE-039..043` keys and 0 `dayno_you_are` callers); `npx cap copy android` & `npx cap copy ios` synced built web assets.
+- **2026-12-15 live staging + production deployment:** Pre-apply production backup (`stryt-prod-backup-2026-12-15-issue039_043`, `107/107` tables, `2,183` rows, checksums verified) and pre/post snapshots taken (`supabase/snapshots/2026-12-15_pre_20261215.sql` -> `2026-12-15_post_20261215.sql`). Migrations `20261215100000`, `20261215110000`, and `20261215120000` (1 cm spherical boundary tolerance for exact 500 m Haversine parity) + Edge Function `send-push` applied cleanly to **staging (`laswruzdyqehziyupmdm`)** and **production (`gnswxlfmcwyhmzlfipql`)** (`supabase/APPLY_LOG.md`). Five rolled-back SQL verification suites (`issue_042_*`, `issue_040_*`, `discovery_reach`, `release_issue_001_011_gaps`, `daily_customer_numbers`) passed on both environments; live-staging Playwright E2E (`booking-accept`, `booking-reschedule-paid`, `discovery-safety`, `map-basemap`, `notifications-authorized`) passed `8/8` (`1.8m`); `npm run check-migrations` passed with **`0` missing objects and `0` critical body drift** (`391` repo / `393` live functions).
+- Still open: `npm run check-policy-grants` (requires direct Postgres `DATABASE_URL` URI), physical-device Android/iOS push sound verification across app states (`ISSUE-043`), full desktop/mobile Playwright audit specs (`audit:mobile`, `audit:desktop`, `flows/*`), and owner live production smoke checks.

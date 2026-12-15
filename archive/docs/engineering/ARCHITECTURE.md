@@ -607,8 +607,9 @@ flowchart TD
 ### 8.2 Unified Push Notification Delivery Engine
 
 Notifications originate from database triggers and are delivered through dual channels:
-- **Mobile Native:** Handled via `@capacitor/push-notifications` connecting directly to Firebase Cloud Messaging (FCM) and Apple Push Notification Service (APNs).
-- **Web PWA:** Managed via custom service worker (`src/sw.js`) utilizing the Web Push API and VAPID keys.
+- **Mobile Native:** Handled via `@capacitor/push-notifications` connecting directly to Firebase Cloud Messaging (FCM v1) and Apple Push Notification Service (APNs via `AppDelegate.swift` + `capacitor.config.ts`). On Android (`stryt_default` / `stryt_silent`), `NotificationChannelSettingsPlugin.java` reads channel state without recreating muted channels and opens OS notification settings when denied/muted.
+- **Web PWA:** Managed via custom service worker (`src/sw.js`) utilizing the Web Push API, per-notification `tag` isolation (`type:id`), focused-window suppression to avoid double OS popups alongside realtime, and the server-provided `silent` flag.
+- **Foreground Alert & Sound Gating (`src/lib/notificationAlerts.ts`):** `AlertDeduplicator` suppresses exact realtime+push duplicates for the same notification ID without collapsing distinct events, while `shouldMuteForegroundAlertSound` respects `Asia/Kolkata` quiet hours and silent preferences before playing the subtle Web Audio chime.
 - **Deep-Link Navigation Routing:** Push taps trigger the `push-nav` window event or service worker `NAVIGATE` message, gracefully routing the user into the target screen via `usePartNavigation()` without full app reloads.
 - **OS Tray Auto-Clear:** Focusing the app automatically executes `clearDeliveredNotifications()`, clearing stale notifications from the system notification shade.
 

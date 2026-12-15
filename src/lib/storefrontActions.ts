@@ -50,6 +50,15 @@ export function configuredOperatingModel(
   }
 }
 
+export function isCommerceBusiness(
+  b: Pick<Business, "operatingModel" | "packageKey" | "categoryName" | "subCategory" | "categoryId" | "catalog">,
+): boolean {
+  const pkgKey = resolvePackage(b);
+  const pkg = BUSINESS_PACKAGES[pkgKey];
+  const model = b.operatingModel ?? configuredOperatingModel(pkgKey, Boolean(b.catalog?.length && !pkg.bookingsDefault));
+  return model === "RETAIL_COMMERCE" || model === "FOOD_DINING_TAKEAWAY" || model === "RETAIL_SHOWROOM";
+}
+
 export function resolveStorefrontActions(
   b: Business,
   t: (key: string) => string

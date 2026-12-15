@@ -2,6 +2,8 @@ package in.stryt.app;
 
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.webkit.WebView;
@@ -25,6 +27,7 @@ public class MainActivity extends BridgeActivity {
         // Must run before super.onCreate() — that's when Capacitor's Bridge
         // collects registered plugins.
         registerPlugin(BatteryOptimizationPlugin.class);
+        registerPlugin(NotificationChannelSettingsPlugin.class);
         super.onCreate(savedInstanceState);
         lockTextSize();
         createNotificationChannels();
@@ -62,6 +65,12 @@ public class MainActivity extends BridgeActivity {
                     CHANNEL_ID,
                     "STRYT Notifications",
                     NotificationManager.IMPORTANCE_HIGH);
+            channel.setSound(
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                    new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build());
             channel.enableVibration(true);
             manager.createNotificationChannel(channel);
 

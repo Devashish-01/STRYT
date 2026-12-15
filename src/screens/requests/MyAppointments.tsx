@@ -1,7 +1,8 @@
 import { termsFromBusiness, type DeliveryTerms } from "@/lib/deliveryTerms";
 import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { AppBar, EmptyState, SafeImg, PullToRefreshIndicator } from "@/components/common";
+import { AppBar, EmptyState, PullToRefreshIndicator } from "@/components/common";
+import { BookingAppointmentCard } from "@/components/appointments/BookingAppointmentCard";
 import { NoAppointmentsIllustration } from "@/components/illustrations";
 import { appointmentService, businessService, providerService } from "@/services";
 import { useQueryWithRealtime } from "@/hooks/useApi";
@@ -11,24 +12,20 @@ import { useApp } from "@/store";
 import type { AppointmentRecord, CatalogItem } from "@/types";
 import { AppointmentSheet, type BookingPackage } from "@/components/AppointmentSheet";
 import { evaluateProviderAvailability, DEFAULT_WORKING_HOURS } from "@/utils/availability";
-import { Calendar, Image as ImageIcon, X as XIcon, CheckCircle2, RotateCcw, CalendarClock, CreditCard, Plus, Store, Star, MapPin, ChevronRight } from "@/components/Icons";
+import { Plus, Store, ChevronRight } from "@/components/Icons";
 import { PaymentSheet } from "@/components/PaymentSheet";
 import TargetReviewSheet from "@/components/TargetReviewSheet";
-import { PaymentStatusCard } from "@/components/PaymentStatusCard";
 import { PhotoPreviewModal } from "@/components/appointments/PhotoPreviewModal";
-import { CancelAttributionNote } from "@/components/appointments/CancelAttributionNote";
 import { CompactOrderCard } from "@/components/appointments/CompactOrderCard";
-import { amountDue, isAutoOrderNote, summarizeLines } from "@/lib/orderLines";
 import { isLiveOrder, isOrderActivity } from "@/lib/orderLists";
+import { summarizeLines } from "@/lib/orderLines";
 import { loadDismissedCards, persistDismissedCards } from "@/lib/dismissedCards";
-import { APPOINTMENT_STATUS_BADGE } from "@/lib/statusBadges";
 import { haptics } from "@/lib/haptics";
 import { resolvePackage, BUSINESS_PACKAGES, PACKAGE_KEYS, type BusinessPackageKey } from "@/lib/businessPackages";
 import { useI18n } from "@/lib/i18n";
-import { formatDate, formatOrderDateTime } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { errorMessage } from "@/lib/errorMessage";
-import { DayNumberBadge } from "@/components/DayNumberBadge";
-import { formatDayNo, indiaBusinessDate } from "@/lib/dayNumber";
+import { indiaBusinessDate } from "@/lib/dayNumber";
 
 // A booking counts as "upcoming" while it is still live (in progress). Once completed, delivered, or cancelled, it moves to Past.
 function isUpcoming(a: AppointmentRecord): boolean {
@@ -424,207 +421,29 @@ export default function MyAppointments() {
 
                 const busy = cancelling === apt.id || loadingTarget === apt.id;
                 const payable = isPayable(apt.status);
-                const pastDueUnpaid = false;
                 return (
-                  <div key={apt.id} className="card col gap-10 queue-row-enter" style={{ padding: 14, border: pastDueUnpaid ? "1px solid var(--amber-300)" : undefined }}>
-                    {apt.dayNo && apt.businessDate === indiaBusinessDate() && (
-                      <div className="small semi" style={{ color: "var(--brand-700)" }}>
-                        {tf("dayno_you_are", { n: formatDayNo(apt.dayNo) })}
-                      </div>
-                    )}
-                    <DayNumberBadge
-                      dayNo={apt.businessDate === indiaBusinessDate() ? apt.dayNo : undefined}
-                      daySeq={apt.businessDate === indiaBusinessDate() ? apt.daySeq : undefined}
-                      orderCode={apt.orderCode}
-                      size="sm"
-                    />
-                    <div className="row between center-v">
-                      <div>
-                        <div className="bold small" style={{ color: "var(--ink-900)" }}>{apt.targetName}</div>
-                        <div className="tiny muted row gap-4 center-v" style={{ marginTop: 2 }}>
-                          <Calendar size={12} color="var(--brand-600)" />{" "}
-                          {apt.isAsap
-                            ? `${t("dlv_asap_tag")} · ${formatOrderDateTime(apt.createdAtISO || apt.scheduledForISO, lang, t)}`
-                            : `${formatAppointmentDate(apt, lang, t)} at ${apt.timeLabel}`}
-                        </div>
-                        {apt.isAsap && apt.status === "PENDING" && Date.now() - new Date(apt.createdAtISO).getTime() >= 15 * 60_000 && (
-                          <div className="tiny semi" style={{ marginTop: 3, color: "var(--amber-700)", lineHeight: 1.4 }}>
-                            {t("dlv_asap_still_waiting")}
-                          </div>
-                        )}
-                        {pastDueUnpaid && (
-                          <div className="tiny semi row gap-4 center-v" style={{ marginTop: 3, color: "var(--amber-700)" }}>
-                            {t("date_passed_payment_pending")}
-                          </div>
-                        )}
-                      </div>
-                      <div className="col gap-4" style={{ alignItems: "flex-end" }}>
-                        <span
-                          className={`badge ${apt.status === "PENDING" && apt.isOutOfRange ? "badge-amber" : APPOINTMENT_STATUS_BADGE[apt.status].cls}`}
-                          style={{ fontSize: 10, padding: "3px 9px" }}
-                        >
-                          {apt.status === "PENDING" && apt.isOutOfRange
-                            ? "Out of radius · Pending"
-                            : APPOINTMENT_STATUS_BADGE[apt.status].label}
-                        </span>
-                        {payable && (
-                          <span
-                            className={`badge ${apt.paymentStatus === "PAID" ? "badge-green" : "badge-gray"}`}
-                            style={{ fontSize: 9, padding: "2px 7px" }}
-                          >
-                            {apt.paymentStatus === "PAID" ? t("paid_status") : t("unpaid_status")}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {apt.isOutOfRange && apt.status === "PENDING" && (
-                      <div className="row gap-6 center-v" style={{ background: "var(--amber-50)", padding: "6px 10px", borderRadius: 8 }}>
-                        <MapPin size={13} color="var(--amber-800)" />
-                        <span className="tiny" style={{ color: "var(--amber-800)" }}>
-                          Out-of-radius request — awaiting confirmation from {apt.targetName}.
-                        </span>
-                      </div>
-                    )}
-
-                    {(apt.packageName || apt.notes || apt.photoUrl) && (
-                      <div className="col gap-6" style={{ background: "var(--ink-50)", padding: 10, borderRadius: 10 }}>
-                        {apt.packageName && (
-                          <div className="tiny semi" style={{ color: "var(--brand-700)" }}>
-                            📦 {apt.packageName}{apt.packagePrice ? ` • ₹${apt.packagePrice}` : ""}
-                            {(apt.partySize ?? 1) > 1 ? ` • 👥 ${apt.partySize} spots` : ""}
-                          </div>
-                        )}
-                        {apt.notes && !isAutoOrderNote(apt.notes, false) && (
-                          <div className="tiny" style={{ color: "var(--ink-700)" }}>
-                            📝 <strong>{t("your_note_label")}</strong> {apt.notes}
-                          </div>
-                        )}
-                        {apt.photoUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setPreviewPhoto(apt.photoUrl!)}
-                            className="row gap-6 center-v"
-                            style={{ background: "none", border: "none", color: "var(--brand-700)", cursor: "pointer", fontSize: 12, fontWeight: 600, padding: 0 }}
-                          >
-                            <ImageIcon size={14} /> {t("view_reference_photo")}
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    <CancelAttributionNote apt={apt} viewpoint="CUSTOMER" />
-
-                    {/* Payment status — inline strip instead of nested card */}
-                    {payable && apt.paymentStatus && apt.paymentStatus !== "UNPAID" && (
-                      <div style={{ background: "var(--ink-50)", border: "1px solid var(--line)", borderRadius: 10, padding: "8px 10px" }}>
-                        <PaymentStatusCard
-                          variant="inline"
-                          paymentStatus={apt.paymentStatus}
-                          paymentMethod={apt.paymentMethod}
-                          paymentAmount={apt.paymentAmount}
-                          paymentReference={apt.paymentReference}
-                          claimantName="You"
-                          viewerIsPayer
-                        />
-                      </div>
-                    )}
-                    {payable && (!apt.paymentStatus || apt.paymentStatus === "UNPAID" || apt.paymentStatus === "REJECTED") && (
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm row gap-6 center"
-                        style={{ fontSize: 12, padding: "6px 14px", alignSelf: "flex-start" }}
-                        disabled={loadingPay === apt.id}
-                        onClick={() => openPay(apt)}
-                      >
-                        <CreditCard size={13} />
-                        {loadingPay === apt.id ? t("loading_ellipsis") : apt.paymentStatus === "REJECTED" ? t("retry_payment") : apt.packagePrice ? tf("pay_amount", { amount: amountDue(apt) }) : t("pay_now")}
-                      </button>
-                    )}
-
-                    {/* Stuck unpaid card (payable, past its slot, still owed): a
-                        subtle local-only dismiss. Does NOT cancel/modify the
-                        booking — just hides it on this device. */}
-                    {isDismissible(apt) && (
-                      <button
-                        type="button"
-                        className="tiny semi"
-                        style={{ alignSelf: "flex-start", color: "var(--ink-400)", background: "none", border: "none", cursor: "pointer", padding: "2px 0", textDecoration: "underline" }}
-                        onClick={() => dismissCard(apt)}
-                      >
-                        {t("dismiss_word")}
-                      </button>
-                    )}
-
-                    {apt.status === "ACCEPTED" && apt.responseNote && (
-                      <div className="card row gap-10 center-v" style={{ padding: 10, background: "var(--green-100)", border: "1px solid var(--green-500)", borderRadius: 10 }}>
-                        <CheckCircle2 size={18} color="var(--green-500)" style={{ flexShrink: 0 }} />
-                        <div>
-                          <div className="bold tiny" style={{ color: "var(--green-700)" }}>{t("confirmed_word")}</div>
-                          <div className="tiny" style={{ color: "var(--green-600)", marginTop: 1, fontStyle: "italic" }}>{tf("message_quoted", { note: apt.responseNote })}</div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Actions */}
-                    <div className="row gap-8" style={{ borderTop: "1px solid var(--line)", paddingTop: 10, marginTop: 2 }}>
-                      {tab === "UPCOMING" ? (
-                        canCustomerModify(apt) ? (
-                          <>
-                            <button
-                              type="button"
-                              className="btn btn-outline grow btn-sm row gap-4 center"
-                              style={{ color: "var(--red-600)", borderColor: "var(--red-100)" }}
-                              disabled={busy}
-                              onClick={() => setCancelConfirm(apt)}
-                            >
-                              <XIcon size={14} /> {cancelling === apt.id ? t("cancelling_ellipsis") : t("cancel_action")}
-                            </button>
-                            {/* An "as soon as possible" order has no later slot to move to — cancel it and order again. */}
-                            {!apt.isAsap && (
-                              <button
-                                type="button"
-                                // Tonal, not solid: "Pay" is the card's one primary action, and two solid purple buttons competed.
-                                className="btn grow btn-sm row gap-4 center"
-                                style={{ background: "var(--brand-50)", color: "var(--brand-700)", border: "1px solid var(--brand-200)", boxShadow: "none" }}
-                                disabled={busy}
-                                onClick={() => openRebook(apt, "RESCHEDULE")}
-                              >
-                                <CalendarClock size={14} /> {loadingTarget === apt.id ? t("opening_ellipsis") : t("reschedule_word")}
-                              </button>
-                            )}
-                          </>
-                        ) : null
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn btn-primary grow btn-sm row gap-4 center"
-                          disabled={busy}
-                          onClick={() => openRebook(apt, "AGAIN")}
-                        >
-                          <RotateCcw size={14} /> {loadingTarget === apt.id ? t("opening_ellipsis") : t("book_again")}
-                        </button>
-                      )}
-                      {apt.status === "COMPLETED" && (
-                        <button
-                          type="button"
-                          className="btn btn-outline btn-sm row gap-4 center"
-                          style={{ color: "var(--amber-600)", borderColor: "var(--amber-300)" }}
-                          onClick={() => setReviewingApt(apt)}
-                        >
-                          <Star size={14} color="var(--amber-500)" weight="fill" /> Rate & Review
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        style={{ fontSize: 12 }}
-                        onClick={() => nav(`/${apt.targetType.toLowerCase()}/${apt.targetId}`)}
-                      >
-                        {apt.targetType === "BUSINESS" ? t("view_shop") : t("view_profile")}
-                      </button>
-                    </div>
-                  </div>
+                  <BookingAppointmentCard
+                    key={apt.id}
+                    apt={apt}
+                    dateDisplay={formatAppointmentDate(apt, lang, t)}
+                    todayBusinessDate={indiaBusinessDate()}
+                    tab={tab}
+                    payable={payable}
+                    canModify={canCustomerModify(apt)}
+                    isDismissible={isDismissible(apt)}
+                    busy={busy}
+                    cancelling={cancelling === apt.id}
+                    openingTarget={loadingTarget === apt.id}
+                    loadingPay={loadingPay === apt.id}
+                    onPay={(a) => openPay(a)}
+                    onCancel={(a) => setCancelConfirm(a)}
+                    onReschedule={(a) => openRebook(a, "RESCHEDULE")}
+                    onBookAgain={(a) => openRebook(a, "AGAIN")}
+                    onReview={(a) => setReviewingApt(a)}
+                    onDismiss={(a) => dismissCard(a)}
+                    onPreviewPhoto={(url) => setPreviewPhoto(url)}
+                    onNavigateProfile={(route) => nav(route)}
+                  />
                 );
               })
             )}
@@ -684,6 +503,8 @@ export default function MyAppointments() {
           depositPercent={payDepositPercent}
           vocabulary={vocabForRow(payingApt)}
           onPaid={refetch}
+          onViewStatus={() => { setPayingApt(null); setPayBizUpiId(null); }}
+          onOpenSupport={() => { setPayingApt(null); setPayBizUpiId(null); nav("/support?tab=contact"); }}
           onClose={() => { setPayingApt(null); setPayBizUpiId(null); }}
         />
       )}

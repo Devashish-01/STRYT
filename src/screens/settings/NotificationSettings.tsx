@@ -1,12 +1,18 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppBar } from "@/components/common";
 import { SettingsSection, SettingsToggleRow } from "@/components/settings";
-import { Moon, Volume2, Store, FileText, Tag, Megaphone, Bell } from "@/components/Icons";
+import { Moon, Volume2, Store, FileText, Tag, Megaphone, Bell, CheckCircle2, AlertTriangle, Settings } from "@/components/Icons";
 import { useApp } from "@/store";
 import { userService } from "@/services";
 import RadiusSelector from "@/components/RadiusSelector";
 import { useViewerRadius } from "@/hooks/useViewerRadius";
 import { useI18n } from "@/lib/i18n";
+import {
+  getPushDeliveryStatus,
+  openNativeNotificationSettings,
+  registerPush,
+  type PushDeliveryStatus,
+} from "@/lib/pushNotifications";
 
 /**
  * Everything about what you get told, and how loudly. Split out of the old
@@ -22,6 +28,34 @@ export default function NotificationSettings() {
 
   const { radiusKm, setRadiusKm } = useViewerRadius();
   const { t } = useI18n();
+  const [deliveryStatus, setDeliveryStatus] = useState<PushDeliveryStatus | null>(null);
+  const [enablingPush, setEnablingPush] = useState(false);
+
+  const refreshDeliveryStatus = useCallback(() => {
+    void getPushDeliveryStatus().then((status) => setDeliveryStatus(status)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshDeliveryStatus();
+    const onFocus = () => refreshDeliveryStatus();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [refreshDeliveryStatus]);
+
+  async function handleEnablePush() {
+    if (!user.id || enablingPush) return;
+    setEnablingPush(true);
+    try {
+      await registerPush(user.id, { requestPermission: true });
+      refreshDeliveryStatus();
+    } finally {
+      setEnablingPush(false);
+    }
+  }
   const [silent, setSilent] = useState(user.notifSilent === true);
   const [quiet, setQuiet] = useState(user.notifQuietHours === true);
   const [digestPush, setDigestPush] = useState(user.notifDigestPush === true);
@@ -77,6 +111,60 @@ export default function NotificationSettings() {
           label={t("search_radius")}
           description={t("settings_radius_desc")}
         />
+
+        {deliveryStatus && (
+          <SettingsSection title={t("notif_delivery_section")}>
+            <div className="row between center-v gap-10" style={{ padding: "12px 14px" }}>
+              <div className="row gap-10 center-v" style={{ minWidth: 0 }}>
+                {deliveryStatus.permission === "granted" && !deliveryStatus.channelBlocked && !deliveryStatus.channelSilent ? (
+                  <CheckCircle2 size={18} color="var(--green-600)" style={{ flexShrink: 0 }} />
+                ) : (
+                  <AlertTriangle size={18} color="var(--amber-600)" style={{ flexShrink: 0 }} />
+                )}
+                <div className="col" style={{ gap: 2, minWidth: 0 }}>
+                  <span className="small semi" style={{ color: "var(--ink-900)" }}>
+                    {deliveryStatus.permission === "unsupported"
+                      ? t("notif_status_unsupported")
+                      : deliveryStatus.channelBlocked
+                        ? (deliveryStatus.platform === "web" ? t("notif_status_denied_web") : t("notif_status_channel_blocked"))
+                        : deliveryStatus.channelSilent
+                          ? t("notif_status_muted_channel")
+                          : deliveryStatus.permission === "granted"
+                            ? t("notif_status_granted_sound")
+                            : deliveryStatus.permission === "denied"
+                              ? (deliveryStatus.platform === "web" ? t("notif_status_denied_web") : t("notif_status_channel_blocked"))
+                              : t("notif_status_prompt")}
+                  </span>
+                  {(deliveryStatus.permission === "denied" || deliveryStatus.channelBlocked || deliveryStatus.channelSilent) && (
+                    <span className="tiny muted">{t("notif_open_settings_hint")}</span>
+                  )}
+                </div>
+              </div>
+              {deliveryStatus.canRequestPermission && deliveryStatus.permission === "prompt" && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  style={{ flexShrink: 0 }}
+                  disabled={enablingPush}
+                  onClick={handleEnablePush}
+                >
+                  {t("notif_enable_btn")}
+                </button>
+              )}
+              {deliveryStatus.canOpenNativeSettings && (deliveryStatus.permission === "denied" || deliveryStatus.channelBlocked || deliveryStatus.channelSilent) && (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm row gap-4 center-v"
+                  style={{ flexShrink: 0 }}
+                  onClick={() => void openNativeNotificationSettings()}
+                >
+                  <Settings size={13} />
+                  <span>{t("notif_open_device_settings_btn")}</span>
+                </button>
+              )}
+            </div>
+          </SettingsSection>
+        )}
 
         <SettingsSection title="What you're told about">
           <SettingsToggleRow

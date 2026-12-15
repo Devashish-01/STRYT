@@ -206,3 +206,27 @@ Applied sequentially via Supabase Management API `/database/migrations` (`NOTIFY
 **Post-apply production checks (`gnswxlfmcwyhmzlfipql`):**
 - All 11 rolled-back SQL test files (`listing_contact_guard`, `discovery_reach`, `follow_request_notice`, `close_unused_rpcs_and_map_table`, `blocking_and_unsolicited_notices`, `authorship_and_comment_rules`, `client_write_guards`, `abuse_limits`, `verified_identifier_lookup`, `queue_idle_close`, `release_issue_001_011_gaps`) raised their expected `ALL_*_PASSED` markers.
 - `npm run check-migrations`: exit `0`, **`0` missing objects, `0` critical body drift** across `391` repo / `393` live functions.
+
+
+---
+
+## Batch 2026-12-15 — `ISSUE-039`–`043` Service Walk-In Claims, Boundary-Exact Distance Search & `send-push` (`20261215100000`–`20261215120000`)
+
+- **Pre-apply backup (`gnswxlfmcwyhmzlfipql`, outside repo):** `stryt-prod-backup-2026-12-15-issue039_043` (`taken_at: 2026-12-15 16:47:42.071126+00`, `107` tables, `2,183` rows, `876 KB`, restore drill `107/107` tables restored with matching checksums).
+- **Pre/Post production schema snapshots:** [pre-apply snapshot](./snapshots/2026-12-15_pre_20261215.sql) -> [post-apply snapshot](./snapshots/2026-12-15_post_20261215.sql) (`249` migration ledger rows, secret scan clean).
+
+| Migration | Staging version | Production version | SHA-256 | Rollback |
+|---|---|---|---|---|
+| `20261215100000_service_walkin_payment_and_claim_idempotency` | `20261215164930` | `20261215165700` | `4fe69bdf01999c82c8ea0ccdb56dd575384a0b0fd2d97fbd4e2045ef208e5614` | `supabase/rollbacks/20261215100000_service_walkin_payment_and_claim_idempotency.rollback.sql` |
+| `20261215110000_search_radius_distance_order` | `20261215164933` | `20261215165702` | `43ef7feb3e8b19b604cdb7b46a48e4c5d7b51cd76eedd7430064728015db3463` | `supabase/rollbacks/20261215110000_search_radius_distance_order.rollback.sql` |
+| `20261215120000_search_radius_boundary_precision` | `20261215165330` | `20261215165705` | `45b0a771e89143b35d119af2f72755f43740efd9ad1db16f916ee41cbb199fb1` | `supabase/rollbacks/20261215120000_search_radius_boundary_precision.rollback.sql` |
+
+- **Edge Function redeploy (`ISSUE-043`):** `send-push` deployed cleanly to **staging (`laswruzdyqehziyupmdm`)** and **production (`gnswxlfmcwyhmzlfipql`)** (`--no-verify-jwt --use-api`).
+- **Verification after apply (both staging & production via rolled-back SQL suites + `NOTIFY pgrst, 'reload schema'`):**
+  - `supabase/tests/issue_042_service_payment_claims.test.sql`: **`ALL_ISSUE_042_CHECKS_PASSED`** (staging + prod).
+  - `supabase/tests/issue_040_search_distance_order.test.sql`: **`ALL_ISSUE_040_CHECKS_PASSED`** (staging + prod).
+  - `supabase/tests/discovery_reach.test.sql`: **`ALL_DISCOVERY_REACH_CHECKS_PASSED`** (staging + prod).
+  - `supabase/tests/release_issue_001_011_gaps.test.sql`: **`ALL_ISSUE_001_011_GAP_CHECKS_PASSED`** (staging + prod).
+  - `supabase/tests/daily_customer_numbers.test.sql`: **`ALL_DAILY_NUMBER_CHECKS_PASSED`** (staging + prod).
+  - Live staging Chromium E2E (`playwright.e2e.config.ts` against `build:staging`): `booking-accept.spec.ts`, `booking-reschedule-paid.spec.ts`, `discovery-safety.spec.ts`, `map-basemap.spec.ts`, `notifications-authorized.spec.ts` -> **`8 passed`** (`1.8m`).
+  - `npm run check-migrations`: exit `0`, **`0` missing objects, `0` critical body drift** across `391` repo / `393` live functions on production `gnswxlfmcwyhmzlfipql`.

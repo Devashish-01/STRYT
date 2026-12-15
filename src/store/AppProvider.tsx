@@ -117,7 +117,11 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
     refreshBadges: refreshNotifBadges,
     liveAlert: liveNotification,
     dismissLiveAlert: dismissLiveNotification,
-  } = useNotificationBadges(isAuthed);
+  } = useNotificationBadges(isAuthed, {
+    notifSilent: user.notifSilent,
+    notifQuietHours: user.notifQuietHours,
+    timezone: user.timezone,
+  });
   const [profileReady, setProfileReady] = useState(false);
   const [profileLoadError, setProfileLoadError] = useState(false);
 

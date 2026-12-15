@@ -14,7 +14,7 @@ import type { CatalogItem } from "@/types";
  * instead of a second hand-rolled copy.
  */
 export function BizCatalogGrid({
-  catalog, cart, add, isOwner, isGuest, bizTheme, bookingsOn = true, onOpenPhoto, onBook,
+  catalog, cart, add, isOwner, isGuest, bizTheme, bookingsOn = true, canOrder = true, onOpenPhoto, onBook,
 }: {
   catalog: CatalogItem[];
   cart: Record<string, number>;
@@ -26,6 +26,7 @@ export function BizCatalogGrid({
    *  the per-item CTA regardless of bizTheme.catalogItemCta.show when false.
    *  Defaults true so callers that don't have the concept yet are unaffected. */
   bookingsOn?: boolean;
+  canOrder?: boolean;
   onOpenPhoto: (item: CatalogItem) => void;
   onBook: (item: CatalogItem) => void;
 }) {
@@ -60,7 +61,7 @@ export function BizCatalogGrid({
                   onClick={() => onBook(item)}
                 >{bizTheme.catalogItemCta.label}</button>
               )}
-              {!isGuest && !isOwner && bizTheme.showCartStepper && item.stockStatus !== "OUT_OF_STOCK" && (
+              {!isGuest && !isOwner && canOrder && bizTheme.showCartStepper && item.stockStatus !== "OUT_OF_STOCK" && (
                 qty === 0 ? (
                   <button
                     className="btn btn-sm btn-block"

@@ -15,8 +15,10 @@ import {
   RotateCcw,
   Star,
   Store,
+  User,
   X,
 } from "@/components/Icons";
+import { getBookingTargetPresentation } from "@/components/appointments/bookingPresentation";
 import { OrderLines } from "@/components/OrderLines";
 import { PaymentStatusCard } from "@/components/PaymentStatusCard";
 import { CancelAttributionNote } from "@/components/appointments/CancelAttributionNote";
@@ -60,6 +62,7 @@ export function CompactOrderCard({
   const { t, tf, lang } = useI18n();
 
   const isDelivery = apt.fulfillmentType === "DELIVERY";
+  const pres = getBookingTargetPresentation(apt);
   const isOrder = isOrderActivity(apt);
   const isCompleted = apt.status === "COMPLETED";
   const isCancelled = apt.status === "CANCELLED" || apt.status === "REJECTED";
@@ -238,15 +241,16 @@ export function CompactOrderCard({
             gap: 12,
           }}
         >
-        {/* Left: Avatar with icon badge (hidden when titleMode="items" inside a single shop's Mine tab) */}
+        {/* Left: Avatar with shape & icon distinction (circle+User for provider, rounded-square+Store for business) */}
         {titleMode === "target" && (
           <div style={{ position: "relative", flexShrink: 0 }}>
             <SafeImg
               src={apt.targetAvatar}
               variant="avatar"
-              style={{ width: 42, height: 42, borderRadius: 12 }}
+              style={{ width: 42, height: 42, borderRadius: pres.isProvider ? "50%" : 12 }}
             />
             <div
+              aria-hidden="true"
               style={{
                 position: "absolute",
                 bottom: -2,
@@ -260,9 +264,10 @@ export function CompactOrderCard({
                 alignItems: "center",
                 justifyContent: "center",
                 boxShadow: "0 1px 3px rgba(0,0,0,0.15)",
+                color: pres.isProvider ? "var(--brand-700)" : "var(--ink-700)",
               }}
             >
-              {isDelivery ? "🛍️" : "📅"}
+              {isDelivery ? "🛍️" : pres.isProvider ? <User size={10} /> : <Store size={10} />}
             </div>
           </div>
         )}
@@ -369,11 +374,11 @@ export function CompactOrderCard({
                 }}
                 onClick={(e) => {
                   e.stopPropagation();
-                  nav(`/${apt.targetType.toLowerCase()}/${apt.targetId}`);
+                  nav(pres.profileRoute);
                 }}
               >
-                <Store size={12} />
-                <span>{apt.targetType === "BUSINESS" ? t("view_shop") : t("view_profile")}</span>
+                {pres.isProvider ? <User size={12} /> : <Store size={12} />}
+                <span>{t(pres.viewActionKey)}</span>
                 <ChevronRight size={12} />
               </button>
             )}

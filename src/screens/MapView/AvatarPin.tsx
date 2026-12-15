@@ -24,7 +24,7 @@ export const MIN_TAP_PX = 44;
  *
  * Already meets the 44pt minimum tap target at its default size.
  */
-export function AvatarPin({ photo, name, tone, fallback: Fallback, size = MIN_TAP_PX, badge, shape = "circle" }: {
+export function AvatarPin({ photo, name, tone, fallback: Fallback, size = MIN_TAP_PX, badge, shape = "circle", selected = false }: {
   photo?: string | null;
   name?: string | null;
   tone: RingTone;
@@ -40,6 +40,7 @@ export function AvatarPin({ photo, name, tone, fallback: Fallback, size = MIN_TA
    *  (circular avatar) apart — a shape signal that survives having a photo,
    *  unlike ring color alone. */
   shape?: "circle" | "square";
+  selected?: boolean;
 }) {
   const [broken, setBroken] = useState(false);
   const showPhoto = !!photo && !broken;
@@ -49,7 +50,10 @@ export function AvatarPin({ photo, name, tone, fallback: Fallback, size = MIN_TA
       <div
         style={{
           width: size, height: size, borderRadius: radius, padding: 2.5,
-          boxShadow: "0 2px 10px rgba(0,0,0,0.35)",
+          boxShadow: selected
+            ? "0 0 0 3px #fff, 0 0 0 6px var(--brand-600), 0 6px 18px rgba(0,0,0,0.4)"
+            : "0 2px 10px rgba(0,0,0,0.35)",
+          transform: selected ? "scale(1.14)" : undefined,
           background: RING_BACKGROUND[tone],
           transition: "box-shadow 0.2s ease, transform 0.2s ease",
         }}

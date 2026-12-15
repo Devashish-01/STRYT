@@ -58,6 +58,7 @@ import { appointmentService } from "@/services/engagement/appointmentService";
 import type { AppointmentRecord, CatalogItem, MyQueueEntry, Story } from "@/types";
 import { distanceLabel, inr, formatOrderDateTime } from "@/lib/format";
 import { isOrderActivity, myDealsOrderUrl } from "@/lib/orderLists";
+import { canOfferWalkInCatalogPay, listPendingPaymentClaimDrafts, resolveWalkInPaymentOperation } from "@/lib/paymentClaims";
 import { displayName as safeName } from "@/lib/publicName";
 import { pushRecentlyViewed } from "@/lib/recentlyViewed";
 import { MAX_QUEUE_PARTY_SIZE, isQueuePayable } from "@/lib/queueMath";
@@ -374,6 +375,14 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           ((q.paymentStatus ?? "UNPAID") === "UNPAID" || q.paymentStatus === "REJECTED")
       ) ?? null
     : null;
+  const walkInEligible = canOfferWalkInCatalogPay(b);
+  const customPayEligible = paymentsOn && (!b.status || b.status === "ACTIVE") && b.ownerEnabled !== false;
+  const canExposePayAction =
+    !isGuest &&
+    showCustomerActions &&
+    (Boolean(payableApt || payableQueue || walkInEligible || customPayEligible) || (isOwner && preview));
+  const pendingDrafts = !isGuest && !isOwner ? listPendingPaymentClaimDrafts(user?.id, b.id) : [];
+  const unresolvedDraft = pendingDrafts[0] ?? null;
 
   type MineRow =
     | { kind: "appointment"; ts: number; apt: AppointmentRecord }
@@ -500,10 +509,14 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   }
 
   function handlePayAction() {
+    if (isOwner && preview) {
+      showToast(t("pay_preview_disabled"));
+      return;
+    }
     if (payableApt) setPayingApt(payableApt);
     else if (payableQueue) setPayingQueueTokenId(payableQueue.tokenId);
-    else if (catalogOn && b!.catalog.length > 0) setWalkInPaying(true);
-    else setCustomPaying(true);
+    else if (walkInEligible) setWalkInPaying(true);
+    else if (customPayEligible) setCustomPaying(true);
   }
 
   const manageBase = `/business/${encodeURIComponent(b.id)}/manage`;
@@ -516,7 +529,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   const openBusinessPostComposer = () => nav("/community/new", { state: sellerRouteState });
 
   const place = [b.addressLine1, b.city].filter(Boolean).join(", ");
-  const showDistance = (!isOwner || preview) && b.distanceKm > 0;
+  const showDistance = (!isOwner || preview) && b.distanceKm != null;
   const locationLine = place
     ? `${place}${showDistance ? ` · ${distanceLabel(b.distanceKm, t)}` : ""}`
     : b.city || undefined;
@@ -784,7 +797,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     following,
     onToggleFollow: () => toggleFollow("BUSINESS", b.id, b.name),
     onMessage: () => void handleStartChat(),
-    thirdAction: !isGuest && showCustomerActions && (paymentsOn || payableApt || payableQueue)
+    thirdAction: canExposePayAction
       ? {
           label: payableApt || payableQueue
             ? resolveStorefrontPayLabel({
@@ -795,11 +808,45 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
             : t("sf_ig_pay_short"),
           icon: <Wallet size={15} />,
           tone: "brand" as const,
-          active: Boolean(payableApt || payableQueue),
+          active: Boolean(payableApt || payableQueue || unresolvedDraft),
           onClick: handlePayAction,
         }
       : undefined,
     conversionCta,
+  };
+
+  const renderUnresolvedPaymentBanner = (padded: boolean) => {
+    if (!unresolvedDraft) return null;
+    const reopen = () => {
+      if (unresolvedDraft.operation === "BOOKING_PAYMENT" && unresolvedDraft.appointmentId) {
+        const match = (myAppointments ?? []).find((a) => a.id === unresolvedDraft.appointmentId);
+        if (match) {
+          setPayingApt(match);
+          return;
+        }
+      }
+      if (unresolvedDraft.operation === "QUEUE_PAYMENT" && payableQueue) {
+        setPayingQueueTokenId(payableQueue.tokenId);
+        return;
+      }
+      if (unresolvedDraft.operation === "CUSTOM_PAYMENT" && customPayEligible) {
+        setCustomPaying(true);
+        return;
+      }
+      if (walkInEligible) {
+        setWalkInPaying(true);
+      }
+    };
+    return (
+      <div className={padded ? "page-pad" : undefined} style={padded ? { paddingTop: 10, paddingBottom: 0 } : { marginBottom: 12 }}>
+        <div role="status" className="card row gap-10 center-v between" style={{ padding: 12, background: "var(--amber-50)", border: "1px solid var(--amber-300)" }}>
+          <span className="tiny semi" style={{ color: "var(--amber-900)" }}>{t("pay_banner_pending_recovery")}</span>
+          <button type="button" className="btn btn-primary btn-xs" style={{ flexShrink: 0 }} onClick={reopen}>
+            {t("pay_action_check_status")}
+          </button>
+        </div>
+      </div>
+    );
   };
 
   const renderLiveQueueBanner = (padded: boolean) => {
@@ -971,12 +1018,13 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
               isGuest={isGuest}
               bizTheme={bizTheme}
               bookingsOn={bookingsOn}
+              canOrder={canOrder}
               onOpenPhoto={(item) => setViewingPhotos({ photos: [{ url: item.image, caption: item.name }], startIndex: 0 })}
               onBook={(item) => { setSchedulingPkg({ id: item.id, name: item.name, price: item.salePrice ?? item.price }); setScheduling(true); }}
             />
           ) : b.catalog.map((item) => {
             const qty = cart[item.id] ?? 0;
-            const showStepperGap = !isGuest && !isOwner && bizTheme.showCartStepper;
+            const showStepperGap = !isGuest && !isOwner && canOrder && bizTheme.showCartStepper;
             return (
               <div
                 key={item.id}
@@ -1032,7 +1080,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                     style={{ width: 92, height: 84, borderRadius: 12, cursor: "pointer" }}
                     onClick={() => setViewingPhotos({ photos: [{ url: item.image, caption: item.name }], startIndex: 0 })}
                   />
-                  {isGuest || isOwner || !bizTheme.showCartStepper ? null : qty === 0 ? (
+                  {isGuest || isOwner || !canOrder || !bizTheme.showCartStepper ? null : qty === 0 ? (
                     <button
                       type="button"
                       className="btn btn-sm"
@@ -1547,10 +1595,11 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
 
         <div
           className="screen-scroll"
-          style={{ paddingBottom: !isOwner && cartCount > 0 ? "calc(96px + var(--safe-area-bottom))" : 24 }}
+          style={{ paddingBottom: !isOwner && canOrder && cartCount > 0 ? "calc(96px + var(--safe-area-bottom))" : 24 }}
         >
           <BusinessHeaderCard {...headerProps} />
 
+          {renderUnresolvedPaymentBanner(true)}
           {renderLiveQueueBanner(true)}
 
           {postsOn && <ProfileHighlights
@@ -1603,6 +1652,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           </div>
 
           <div className="pf-desktop-right">
+            {renderUnresolvedPaymentBanner(false)}
             {renderLiveQueueBanner(false)}
 
             {postsOn && <ProfileHighlights
@@ -1649,7 +1699,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
 
       {footer}
 
-      {!isOwner && cartCount > 0 && (
+      {!isOwner && canOrder && cartCount > 0 && (
         <div className="storefront-cart-bar">
           <button
             type="button"
@@ -1689,7 +1739,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
         />
       )}
 
-      {cartSheet && (
+      {cartSheet && canOrder && (
         <CartCheckoutSheet
           businessId={b.id}
           businessName={b.name}
@@ -1698,9 +1748,13 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           total={cartTotal}
           summary={cartSummary()}
           items={cartLineItems()}
+          canBuyInPlace={paymentsOn && sfActions.isCommerce && sfActions.canPickup}
+          canPickupLater={sfActions.isCommerce && sfActions.canPickup}
           onSchedule={() => { setCartSheet(false); checkout(); }}
           onDelivery={sfActions.canDeliver ? () => { setCartSheet(false); checkout(true); } : undefined}
           onPaid={() => { setCart({}); refetchMyAppointments(); }}
+          onViewStatus={() => nav("/appointments")}
+          onOpenSupport={() => nav("/support?tab=contact")}
           onClose={() => setCartSheet(false)}
         />
       )}
@@ -1711,37 +1765,47 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           businessUpiId={b.upiId ?? null}
           businessName={b.name}
           onPaid={refetchMyAppointments}
+          onViewStatus={() => nav("/appointments")}
+          onOpenSupport={() => nav("/support?tab=contact")}
           onClose={() => setPayingApt(null)}
         />
       )}
       {payingQueueTokenId && (
         <QueuePaymentSheet
           tokenId={payingQueueTokenId}
+          businessId={b.id}
           businessName={b.name}
           businessUpiId={b.upiId ?? null}
           dayNo={myQueueEntries?.find((q) => q.tokenId === payingQueueTokenId)?.dayNo}
           onPaid={refetchMyQueues}
+          onViewStatus={() => nav("/queues")}
+          onOpenSupport={() => nav("/support?tab=contact")}
           onClose={() => setPayingQueueTokenId(null)}
         />
       )}
-      {paymentsOn && walkInPaying && (
+      {walkInEligible && walkInPaying && (
         <WalkInPaySheet
           targetId={b.id}
           businessName={b.name}
           businessUpiId={b.upiId ?? null}
           catalog={b.catalog}
-          initialCart={cart}
+          operation={resolveWalkInPaymentOperation(b)}
+          initialCart={unresolvedDraft?.items?.length ? Object.fromEntries(unresolvedDraft.items.map((it) => [it.catalogItemId, it.quantity])) : cart}
           onPaid={refetchMyAppointments}
+          onViewStatus={() => nav("/appointments")}
+          onOpenSupport={() => nav("/support?tab=contact")}
           onClose={() => setWalkInPaying(false)}
         />
       )}
-      {paymentsOn && customPaying && (
+      {customPayEligible && customPaying && (
         <CustomPaySheet
           targetType="BUSINESS"
           targetId={b.id}
           targetName={b.name}
           targetUpiId={b.upiId ?? null}
-          onPaid={() => {}}
+          onPaid={refetchMyAppointments}
+          onViewStatus={() => nav("/appointments")}
+          onOpenSupport={() => nav("/support?tab=contact")}
           onClose={() => setCustomPaying(false)}
         />
       )}

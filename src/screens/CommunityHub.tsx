@@ -1,4 +1,4 @@
-import { haversineKm } from "@/lib/geocode";
+import { haversineExactKm } from "@/lib/geocode";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Plus, MapPin, ArrowLeft, RefreshCw, Check, Ticket, CheckCircle2, Search, X } from "@/components/Icons";
@@ -223,7 +223,7 @@ export default function CommunityHub() {
       if (postFilter !== "ALL" && row.type !== postFilter) return false;
       const lat = Number(row.lat), lng = Number(row.lng);
       if (!user.lat || !user.lng || !Number.isFinite(lat) || !Number.isFinite(lng)) return true;
-      return haversineKm(user.lat, user.lng, lat, lng) <= currentRadiusKm();
+      return haversineExactKm(user.lat, user.lng, lat, lng) <= currentRadiusKm();
     },
   });
 

@@ -71,7 +71,7 @@ registerRoute(
 
 // ── Web push ────────────────────────────────────────────────────────────────
 self.addEventListener("push", function (event) {
-  let data = { title: "STRYT", body: "You have a new notification", url: "/", type: "SYSTEM" };
+  let data = { title: "STRYT", body: "You have a new notification", url: "/", type: "SYSTEM", silent: false };
   try {
     data = { ...data, ...event.data.json() };
   } catch {
@@ -79,6 +79,7 @@ self.addEventListener("push", function (event) {
   }
 
   const deepLink = data.url || data.deepLink || "/";
+  const isSilent = Boolean(data.silent);
   const payload = {
     id: data.id,
     title: data.title,
@@ -87,33 +88,41 @@ self.addEventListener("push", function (event) {
     type: data.type || "SYSTEM",
     entity_type: data.entity_type,
     entity_id: data.entity_id,
+    silent: isSilent,
   };
 
   event.waitUntil(
-    Promise.all([
-      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
-        for (const c of cs) {
-          if (c.url.includes(self.location.origin)) {
-            c.postMessage({ ...payload, event: "PUSH_RECEIVED" });
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
+      let hasFocusedClient = false;
+      for (const c of cs) {
+        if (c.url.includes(self.location.origin)) {
+          if (c.focused && c.visibilityState === "visible") {
+            hasFocusedClient = true;
           }
+          c.postMessage({ ...payload, event: "PUSH_RECEIVED" });
         }
-      }),
-      self.registration.showNotification(data.title, {
+      }
+      // Avoid duplicate OS popup while the app tab itself is focused & visible
+      // (the in-app banner handles foreground presentation + dedup cleanly).
+      if (hasFocusedClient) return Promise.resolve();
+
+      return self.registration.showNotification(data.title, {
         body: data.body,
         // PNG, not SVG — several browsers silently drop SVG notification icons.
         icon: "/icon-192.png",
         badge: "/icon-192.png",
-        // Group bursts by type, except distinct follow requests (/followers) so one
-        // requester's notification never overwrites another's in the browser tray.
-        tag: data.type && deepLink === "/followers" && data.id
-          ? `${data.type}:${data.id}`
+        // Scope unique notifications by `${type}:${id}` so distinct events never overwrite each other
+        // while exact replays coalesce cleanly and id-less bursts still coalesce by type.
+        tag: data.type && data.id
+          ? `${data.type}:${String(data.id)}`
           : data.type || "STRYT",
-        renotify: true, // still alerts (sound/vibrate) when a tagged banner updates
-        vibrate: [200, 100, 200],
+        silent: isSilent,
+        renotify: !isSilent && !data.id,
+        vibrate: isSilent ? undefined : [200, 100, 200],
         requireInteraction: false,
         data: { deepLink, type: data.type || "SYSTEM" },
-      }),
-    ])
+      });
+    })
   );
 });
 

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { ComponentType } from "react";
+import { useNavigate } from "react-router-dom";
 import { Store, Briefcase, Mountains, Trophy, Binoculars, MapPin as MapPinIcon } from "@/components/Icons";
 import { useApp } from "@/store";
 import { evaluateProviderAvailability } from "@/utils/availability";
 import { displayName as safeName } from "@/lib/publicName";
-import { inr, pedestrianDistanceLabel } from "@/lib/format";
+import { distanceLabel, inr, pedestrianDistanceLabel } from "@/lib/format";
+import { hasValidCoordinates, type PartitionedSearchResults, type SearchListingItem } from "@/lib/searchResults";
 import { useI18n } from "@/lib/i18n";
 import { AvatarPin, type RingTone } from "./AvatarPin";
 import { pinColors } from "./mapIcons";
@@ -26,6 +28,8 @@ interface Row {
   title: string;
   sub: string;
   distanceKm: number | null;
+  hasCoords: boolean;
+  bucket?: "local" | "farther" | "unknown";
   lat: number;
   lng: number;
   photo?: string | null;
@@ -36,6 +40,15 @@ interface Row {
    *  differentiates them — omitted (defaults to circle) for everything else. */
   shape?: "circle" | "square";
   onOpen?: () => void;
+}
+
+export interface MapSearchCarouselContext {
+  query: string;
+  radiusLabel: string;
+  isWorld: boolean;
+  hasOrigin: boolean;
+  partitioned: PartitionedSearchResults;
+  onPanToNearestFarther?: () => void;
 }
 
 const SCROLL_SETTLE_MS = 150;
@@ -56,7 +69,7 @@ export function MapCarousel({
   centerLat, centerLng, loading, failed, onRetry,
   businesses, providers, requests, stories, places,
   selected, onSelect, onEaseTo, onStoryClick,
-  isListView,
+  isListView, searchContext,
 }: {
   centerLat: number;
   centerLng: number;
@@ -74,9 +87,11 @@ export function MapCarousel({
   onEaseTo: (lat: number, lng: number) => void;
   onStoryClick: (stories: Story[], idx: number) => void;
   isListView?: boolean;
+  searchContext?: MapSearchCarouselContext | null;
 }) {
+  const nav = useNavigate();
   const { viewedStories } = useApp();
-  const { t } = useI18n();
+  const { t, tf } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const settleTimerRef = useRef<number | null>(null);
@@ -84,12 +99,66 @@ export function MapCarousel({
 
   function selectRow(r: Row) {
     if (r.kind === "story") return;
+    if (!r.hasCoords) {
+      if (r.kind === "business") nav(`/business/${r.id}`);
+      else if (r.kind === "provider") nav(`/provider/${r.id}`);
+      return;
+    }
     lastSyncedKeyRef.current = r.key;
     onSelect({ kind: r.kind, id: r.id });
     onEaseTo(r.lat, r.lng);
   }
 
   const rows = useMemo<Row[]>(() => {
+    if (searchContext) {
+      const toSearchRow = (item: SearchListingItem, bucket: "local" | "farther" | "unknown"): Row => {
+        if (item.kind === "business") {
+          const b = item.business;
+          const isOpen = item.isOpenNow;
+          const validCoords = hasValidCoordinates(b.lat, b.lng);
+          return {
+            key: `b:${b.id}`,
+            kind: "business",
+            id: b.id,
+            title: b.name,
+            sub: b.subCategory || b.categoryName || t("nav_business"),
+            distanceKm: item.distanceKm ?? null,
+            hasCoords: validCoords,
+            bucket,
+            lat: validCoords ? b.lat : 0,
+            lng: validCoords ? b.lng : 0,
+            photo: b.coverImage,
+            tone: isOpen ? "open" : "closed",
+            fallback: Store,
+            shape: "square",
+          };
+        }
+        const p = item.provider;
+        const isOpen = item.isOpenNow;
+        const validCoords = hasValidCoordinates(p.lat, p.lng);
+        return {
+          key: `p:${p.id}`,
+          kind: "provider",
+          id: p.id,
+          title: safeName(p.displayName, "Local provider"),
+          sub: p.subCategory || p.categoryName || "Provider",
+          distanceKm: item.distanceKm ?? null,
+          hasCoords: validCoords,
+          bucket,
+          lat: validCoords ? p.lat : 0,
+          lng: validCoords ? p.lng : 0,
+          photo: p.avatar,
+          tone: isOpen ? "available" : "unavailable",
+          fallback: Briefcase,
+        };
+      };
+      return [
+        ...searchContext.partitioned.local.map((x) => toSearchRow(x, "local")),
+        ...searchContext.partitioned.farther.map((x) => toSearchRow(x, "farther")),
+        ...searchContext.partitioned.unknown.map((x) => toSearchRow(x, "unknown")),
+      ];
+    }
+
     const out: Row[] = [];
     if (businesses.length > 0) {
       for (const b of businesses) {
@@ -103,6 +172,7 @@ export function MapCarousel({
           title: b.name,
           sub: b.subCategory || b.categoryName || "Local Shop",
           distanceKm: dist,
+          hasCoords: true,
           lat: b.lat,
           lng: b.lng,
           photo: b.coverImage,
@@ -124,6 +194,7 @@ export function MapCarousel({
           title: safeName(p.displayName, "Local provider"),
           sub: p.subCategory || p.categoryName || "Provider",
           distanceKm: dist,
+          hasCoords: true,
           lat: p.lat,
           lng: p.lng,
           photo: p.avatar,
@@ -143,6 +214,7 @@ export function MapCarousel({
           title: r.title,
           sub: r.budgetMax ? inr(r.budgetMax) : r.categoryName || "Request",
           distanceKm: dist,
+          hasCoords: true,
           lat: r.lat,
           lng: r.lng,
         });
@@ -161,6 +233,7 @@ export function MapCarousel({
           title: s.authorName || "Local story",
           sub: "Story",
           distanceKm: dist,
+          hasCoords: true,
           lat: s.lat,
           lng: s.lng,
           photo: s.authorAvatar,
@@ -180,6 +253,7 @@ export function MapCarousel({
           title: pl.name,
           sub: pl.category.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase()),
           distanceKm: dist,
+          hasCoords: true,
           lat: pl.lat,
           lng: pl.lng,
           photo: pl.coverImage,
@@ -190,7 +264,7 @@ export function MapCarousel({
     }
     out.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
     return out;
-  }, [businesses, providers, requests, stories, places, centerLat, centerLng, viewedStories, onStoryClick]);
+  }, [searchContext, businesses, providers, requests, stories, places, centerLat, centerLng, viewedStories, onStoryClick, t]);
 
   function isColumnLayout(container: HTMLElement): boolean {
     return getComputedStyle(container).flexDirection.startsWith("column");
@@ -243,11 +317,21 @@ export function MapCarousel({
       <div className={`map-carousel${isListView ? " is-list-view" : ""}`}>
         <div className="map-carousel__card map-carousel__card--empty map-glass-panel">
           <span style={{ fontSize: 22 }}>🗺️</span>
-          <span className="tiny semi">{loading ? t("map_searching") : failed ? t("map_load_failed") : t("map_carousel_empty")}</span>
+          <span className="tiny semi">
+            {loading
+              ? t("map_searching")
+              : failed
+                ? t("map_load_failed")
+                : searchContext
+                  ? tf("search_no_results", { query: searchContext.query })
+                  : t("map_carousel_empty")}
+          </span>
           {!loading && failed && (
             <button type="button" className="btn btn-secondary btn-sm" onClick={onRetry}>{t("retry")}</button>
           )}
-          {!loading && !failed && <span className="tiny muted">{t("map_carousel_empty_hint")}</span>}
+          {!loading && !failed && (
+            <span className="tiny muted">{searchContext ? t("search_no_results_hint") : t("map_carousel_empty_hint")}</span>
+          )}
         </div>
       </div>
     );
@@ -255,6 +339,29 @@ export function MapCarousel({
 
   return (
     <div className={`map-carousel${isListView ? " is-list-view" : ""}`} ref={containerRef} onScroll={handleScroll}>
+      {searchContext && searchContext.hasOrigin && !searchContext.isWorld && searchContext.partitioned.local.length === 0 && (
+        <div className="map-carousel__card map-glass-panel" style={{ minWidth: 210, cursor: "default" }} role="status">
+          <div className="col gap-4" style={{ alignItems: "flex-start", textAlign: "left" }}>
+            <span className="tiny semi" style={{ color: "var(--ink-800)" }}>
+              {tf("search_no_matches_within", { radius: searchContext.radiusLabel })}
+            </span>
+            {searchContext.partitioned.farther.length > 0 && (
+              <span className="tiny muted">
+                {tf("search_farther_away_count", { count: searchContext.partitioned.farther.length })}
+              </span>
+            )}
+            {searchContext.onPanToNearestFarther && (
+              <button
+                type="button"
+                className="btn btn-outline btn-xs"
+                onClick={searchContext.onPanToNearestFarther}
+              >
+                {t("map_pan_to_nearest")}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
       {rows.map((r) => {
         const isSelected = !!selected && selected.kind === r.kind && selected.id === r.id;
         return (
@@ -281,7 +388,11 @@ export function MapCarousel({
               <span className="map-carousel__info">
                 <span className="map-carousel__title">{r.title}</span>
                 <span className="map-carousel__sub ellipsis">
-                  {r.distanceKm != null ? pedestrianDistanceLabel(r.distanceKm, t) : r.sub}
+                  {searchContext
+                    ? (r.distanceKm != null
+                        ? `${distanceLabel(r.distanceKm, t)}${r.bucket === "farther" ? ` · ${t("map_search_farther_badge")}` : ""}`
+                        : distanceLabel(undefined, t))
+                    : (r.distanceKm != null ? pedestrianDistanceLabel(r.distanceKm, t) : r.sub)}
                 </span>
               </span>
             </div>

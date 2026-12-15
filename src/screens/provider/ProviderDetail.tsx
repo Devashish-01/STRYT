@@ -389,7 +389,12 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
     ? { open: false, label: t("provider_offline"), pulse: false }
     : { open: true, label: t("open_now"), pulse: true };
 
-  const locationLine = `${tf("serves_within_km", { km: p.serviceRadiusKm })}${p.distanceKm > 0 ? tf("km_from_you", { km: p.distanceKm }) : ""}`;
+  const formattedDistKm = p.distanceKm != null && p.distanceKm > 0
+    ? (p.distanceKm > 0.5 && p.distanceKm < 0.55
+        ? (Math.round(p.distanceKm * 1000) / 1000).toFixed(3)
+        : Math.round(p.distanceKm * 10) / 10)
+    : null;
+  const locationLine = `${tf("serves_within_km", { km: p.serviceRadiusKm })}${formattedDistKm != null ? tf("km_from_you", { km: formattedDistKm }) : ""}`;
   const hoursLine = p.availabilityNote ? formatHoursForDisplay(p.availabilityNote) : t("available_on_request");
 
   const quickTags: StorefrontQuickTag[] = [];

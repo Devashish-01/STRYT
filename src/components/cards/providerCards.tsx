@@ -100,7 +100,7 @@ export function ProviderCard({
           </div>
 
           <div className="row gap-8 tiny muted center-v" style={{ marginTop: 6 }}>
-            <span className="row gap-4 center-v"><MapPin size={12} /> {distanceLabel(p.distanceKm)}</span>
+            <span className="row gap-4 center-v"><MapPin size={12} /> {distanceLabel(p.distanceKm, t)}</span>
             <span className="tabular-nums" style={{ color: "var(--green-700)", fontWeight: 700 }}>
               {tf("card_starting_from", { amount: inr(p.startingPrice) })}
             </span>

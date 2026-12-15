@@ -161,4 +161,24 @@ describe("CompactOrderCard unified receipt & timestamp", () => {
     );
     expect(html).toContain("Track in My Deals");
   });
+
+  it("renders circular avatar and View provider action for past provider appointments", () => {
+    const html = renderToStaticMarkup(
+      createElement(CompactOrderCard, {
+        apt: makeOrder({
+          targetType: "PROVIDER",
+          targetId: "prov-9",
+          targetName: "Meera Electricals Pro",
+          fulfillmentType: "IN_STORE",
+          items: undefined,
+          packageName: "Fan Regulator Replacement",
+          packagePrice: 250,
+        }),
+        defaultExpanded: true,
+      })
+    );
+    expect(html).toContain("border-radius:50%");
+    expect(html).toContain("View provider");
+    expect(html).not.toContain("View Business");
+  });
 });

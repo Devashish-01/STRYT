@@ -1,12 +1,12 @@
 import RecentHatsNotifications from "@/components/RecentHatsNotifications";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams, type NavigateFunction, type NavigateOptions } from "react-router-dom";
-import { Store, Briefcase, MessageSquareText, FileText, HandshakeIcon, Tag, Bell, Users, PartyPopper, Megaphone, MapPin, MessageCircle, Flag, Search, BadgeCheck, Clock, Package, Heart, Sparkles, CheckCircle2, ChartBar, At, Mountains, Star, Ticket, Wallet, Shield } from "@/components/Icons";
+import { Store, Briefcase, MessageSquareText, FileText, HandshakeIcon, Tag, Bell, Users, PartyPopper, Megaphone, MapPin, MessageCircle, Flag, Search, BadgeCheck, Clock, Package, Heart, Sparkles, CheckCircle2, ChartBar, At, Mountains, Star, Ticket, Wallet, Shield, Settings } from "@/components/Icons";
 import { notificationService, appointmentService, deliveryService, bulkService, locationService, customPaymentService, walletService, requestService } from "@/services";
 import { openCalendarEvent } from "@/lib/calendarExport";
 import { NOTIFICATION_PAGE_SIZE, type NotifScope } from "@/services/engagement/notificationService";
 import { useQueryWithRealtime, invalidateQueryCacheByPrefix } from "@/hooks/useApi";
-import { clearDeliveredNotifications } from "@/lib/pushNotifications";
+import { clearDeliveredNotifications, getPushDeliveryStatus, type PushDeliveryStatus } from "@/lib/pushNotifications";
 import { ListSkeleton, ErrorView } from "@/components/states";
 import { AppBar, EmptyState, PullToRefreshIndicator } from "@/components/common";
 import { NoNotificationsIllustration } from "@/components/illustrations";
@@ -184,10 +184,12 @@ export default function Notifications() {
     }
     return list;
   }, [options, t]);
+  const [pushStatus, setPushStatus] = useState<PushDeliveryStatus | null>(null);
   // Once the user opens Notifications, any queued OS tray banners have been seen — clear them here rather than
   // blindly wiping the tray whenever any screen enters foreground.
   useEffect(() => {
     void clearDeliveredNotifications();
+    void getPushDeliveryStatus().then((s) => setPushStatus(s)).catch(() => {});
   }, []);
 
   const { data: breakdown } = useQueryWithRealtime(
@@ -416,33 +418,67 @@ export default function Notifications() {
         title={t("notifications")}
         subtitle={subtitle}
         right={
-          hasUnread ? (
+          <div className="row gap-4 center-v">
+            {hasUnread && (
+              <button
+                className="tiny semi"
+                // 44px minimum touch target — it used to be text-height only, next to the back button (NOTIF-7).
+                style={{ color: "var(--brand-700)", minHeight: 44, padding: "0 10px", background: "none", border: "none" }}
+                onClick={() => {
+                  const unreadIds = visible.filter((n) => !n.isRead).map((n) => n.id);
+                  unreadIds.forEach((id) => locallyReadRef.current.add(id));
+                  setItems((p) => p.map((n) => ({ ...n, isRead: true })));
+                  setOlder((p) => p.map((n) => ({ ...n, isRead: true })));
+                  invalidateBadges();
+                  notificationService.markAllRead(scope).catch(() => {
+                    if (currentScope.current !== scopeKey) return;
+                    const unread = new Set(unreadIds);
+                    unreadIds.forEach((id) => locallyReadRef.current.delete(id));
+                    setItems((p) => p.map((n) => unread.has(n.id) ? { ...n, isRead: false } : n));
+                    setOlder((p) => p.map((n) => unread.has(n.id) ? { ...n, isRead: false } : n));
+                    refetch();
+                    showToast("Couldn't mark all as read — try again");
+                  });
+                }}
+              >
+                {t("mark_all_read")}
+              </button>
+            )}
             <button
-              className="tiny semi"
-              // 44px minimum touch target — it used to be text-height only, next to the back button (NOTIF-7).
-              style={{ color: "var(--brand-700)", minHeight: 44, padding: "0 10px", background: "none", border: "none" }}
-              onClick={() => {
-                const unreadIds = visible.filter((n) => !n.isRead).map((n) => n.id);
-                unreadIds.forEach((id) => locallyReadRef.current.add(id));
-                setItems((p) => p.map((n) => ({ ...n, isRead: true })));
-                setOlder((p) => p.map((n) => ({ ...n, isRead: true })));
-                invalidateBadges();
-                notificationService.markAllRead(scope).catch(() => {
-                  if (currentScope.current !== scopeKey) return;
-                  const unread = new Set(unreadIds);
-                  unreadIds.forEach((id) => locallyReadRef.current.delete(id));
-                  setItems((p) => p.map((n) => unread.has(n.id) ? { ...n, isRead: false } : n));
-                  setOlder((p) => p.map((n) => unread.has(n.id) ? { ...n, isRead: false } : n));
-                  refetch();
-                  showToast("Couldn't mark all as read — try again");
-                });
-              }}
+              type="button"
+              className="icon-btn"
+              aria-label={t("notif_delivery_section")}
+              style={{ width: 40, height: 40, color: "var(--ink-700)" }}
+              onClick={() => nav("/settings/notifications")}
             >
-              {t("mark_all_read")}
+              <Settings size={18} />
             </button>
-          ) : undefined
+          </div>
         }
       />
+      {pushStatus && (pushStatus.permission === "denied" || pushStatus.channelBlocked || pushStatus.channelSilent || pushStatus.permission === "prompt") && (
+        <div style={{ padding: "8px 16px 0", flexShrink: 0 }}>
+          <div className="card card-condensed row between center-v gap-8" style={{ padding: "8px 12px", background: "var(--amber-50)", borderColor: "var(--amber-200)" }}>
+            <span className="tiny semi" style={{ color: "var(--amber-900)" }}>
+              {pushStatus.channelBlocked
+                ? t("notif_status_channel_blocked")
+                : pushStatus.channelSilent
+                  ? t("notif_status_muted_channel")
+                  : pushStatus.permission === "denied"
+                    ? (pushStatus.platform === "web" ? t("notif_status_denied_web") : t("notif_status_channel_blocked"))
+                    : t("notif_status_prompt")}
+            </span>
+            <button
+              type="button"
+              className="btn btn-outline btn-xs"
+              style={{ flexShrink: 0, whiteSpace: "nowrap" }}
+              onClick={() => nav("/settings/notifications")}
+            >
+              {t("notif_enable_btn")}
+            </button>
+          </div>
+        </div>
+      )}
       {user.id && (
         <div className="hscroll" style={{ flexShrink: 0, gap: 8, padding: "8px 16px" }}>
           <button type="button" className="chip" onClick={() => setRecentRequested(true)}>Last 12 hours</button>

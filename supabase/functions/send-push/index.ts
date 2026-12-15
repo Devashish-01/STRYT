@@ -281,8 +281,14 @@ Deno.serve(async (req: Request) => {
         // `type` lets the service worker group/tag notifications so a burst
         // of the same kind coalesces instead of stacking dozens of banners.
         const notification = JSON.stringify({
-          id: notificationId, title, body, url: deepLink || "/", type: type || "SYSTEM",
-          entity_type: entityType, entity_id: entityId,
+          id: notificationId,
+          title,
+          body,
+          url: deepLink || "/",
+          type: type || "SYSTEM",
+          entity_type: entityType,
+          entity_id: entityId,
+          silent: Boolean(silent),
         });
         await Promise.all(
           subs.map(async (s: { endpoint: string; p256dh: string; auth: string }) => {
@@ -360,7 +366,12 @@ Deno.serve(async (req: Request) => {
                             ...(silent ? {} : { sound: "default", default_sound: true }),
                             channel_id: silent ? "stryt_silent" : "stryt_default",
                             notification_priority: silent ? "PRIORITY_LOW" : "PRIORITY_HIGH",
-                            ...(isDigest ? { tag: "stryt_recent_digest" } : {}),
+                            visibility: "PRIVATE",
+                            tag: isDigest
+                              ? "stryt_recent_digest"
+                              : notificationId
+                                ? `notif_${String(notificationId)}`
+                                : undefined,
                           },
                         },
                         apns: {

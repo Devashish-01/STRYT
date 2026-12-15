@@ -55,6 +55,9 @@ const config: CapacitorConfig = {
       skipNativeAuth: false,
       providers: ['google.com', 'phone'],
     },
+    PushNotifications: {
+      presentationOptions: ['badge', 'sound', 'alert'],
+    },
     CapacitorUpdater: {
       // Self-hosted OTA updates for JS/CSS/HTML changes — no new APK/Play Store
       // release needed for pure web-bundle fixes. Manifest + zip live in the

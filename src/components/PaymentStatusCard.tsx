@@ -53,7 +53,7 @@ export function PaymentStatusCard({
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="tiny semi" style={{ color: "var(--amber-700)" }}>Waiting for confirmation</div>
             <div className="tiny muted">
-              Claimed via {paymentMethod}{!hideAmount && paymentAmount ? ` · ${inr(paymentAmount)}` : ""}
+              Awaiting business verification{paymentMethod ? ` · Claimed via ${paymentMethod}` : ""}{!hideAmount && paymentAmount ? ` · ${inr(paymentAmount)}` : ""}
             </div>
           </div>
         </div>
@@ -66,7 +66,7 @@ export function PaymentStatusCard({
         <div className="grow">
           <div className="tiny semi" style={{ color: "var(--amber-700)" }}>Waiting for confirmation</div>
           <div className="tiny muted">
-            Claimed via {paymentMethod}{paymentAmount ? ` · ${inr(paymentAmount)}` : ""}
+            Awaiting business verification{paymentMethod ? ` · Claimed via ${paymentMethod}` : ""}{paymentAmount ? ` · ${inr(paymentAmount)}` : ""}
           </div>
         </div>
       </div>

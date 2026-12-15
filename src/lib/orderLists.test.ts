@@ -18,6 +18,26 @@ describe("isLiveOrder", () => {
     expect(isLiveOrder(order({ fulfillmentType: "DELIVERY", status: "PENDING", scheduledForISO: minutesFromNow(-3) }), NOW)).toBe(true);
   });
 
+  it("keeps live bookings with PENDING_CONFIRM payment claims visible in Upcoming lists", () => {
+    expect(
+      isLiveOrder(order({ scheduledForISO: minutesFromNow(-1), status: "ACCEPTED", paymentStatus: "PENDING_CONFIRM" }), NOW),
+    ).toBe(true);
+    expect(
+      isLiveOrder(order({ scheduledForISO: minutesFromNow(-1), status: "ACCEPTED", paymentStatus: "PAID" }), NOW),
+    ).toBe(false);
+  });
+
+  it("classifies walkin_service outside Store Orders while keeping retail walkin_cart inside", () => {
+    expect(
+      isOrderActivity({
+        fulfillmentType: "IN_STORE",
+        packageId: "walkin_service",
+        targetPackageKey: "generic",
+        items: [{ catalogItemId: "ci_mk_9333_p1", name: "8-Ball Pool Table", price: 175, quantity: 1 }],
+      }),
+    ).toBe(false);
+  });
+
   it("never lists a finished or cancelled order, delivery or not", () => {
     for (const status of ["COMPLETED", "CANCELLED", "REJECTED", "NO_SHOW"] as const) {
       expect(isLiveOrder(order({ status, fulfillmentType: "DELIVERY" }), NOW), status).toBe(false);

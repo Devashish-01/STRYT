@@ -471,6 +471,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -523,6 +524,7 @@ export type Database = {
           cash_collected_at?: string | null
           cash_outstanding_amount?: number | null
           cash_settled_at?: string | null
+          client_claim_id?: string | null
           created_at?: string | null
           customer_avatar?: string | null
           customer_name?: string | null
@@ -574,6 +576,7 @@ export type Database = {
           cash_collected_at?: string | null
           cash_outstanding_amount?: number | null
           cash_settled_at?: string | null
+          client_claim_id?: string | null
           created_at?: string | null
           customer_avatar?: string | null
           customer_name?: string | null
@@ -6345,6 +6348,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -6396,6 +6400,7 @@ export type Database = {
       appointment_claim_payment: {
         Args: {
           p_amount?: number
+          p_client_claim_id?: string
           p_id: string
           p_method: string
           p_reference?: string
@@ -6406,6 +6411,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -6462,6 +6468,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -6538,6 +6545,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -6612,6 +6620,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -6662,8 +6671,10 @@ export type Database = {
       }
       appointment_create_walk_in_payment: {
         Args: {
+          p_client_claim_id?: string
           p_items?: Json
           p_method: string
+          p_operation?: string
           p_package_name: string
           p_package_price: number
           p_reference?: string
@@ -6675,6 +6686,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -6736,6 +6748,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -6792,6 +6805,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -6848,6 +6862,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -6904,6 +6919,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -8106,6 +8122,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null
@@ -9464,6 +9481,7 @@ export type Database = {
           cash_collected_at: string | null
           cash_outstanding_amount: number | null
           cash_settled_at: string | null
+          client_claim_id: string | null
           created_at: string | null
           customer_avatar: string | null
           customer_name: string | null

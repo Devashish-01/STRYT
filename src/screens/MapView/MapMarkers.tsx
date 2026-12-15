@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { useMemo, type ComponentType } from "react";
 import { useNavigate } from "react-router-dom";
 import { Marker, Popup } from "react-map-gl/maplibre";
 import { Rating } from "@/components/common";
@@ -15,6 +15,7 @@ import type { RequestPost } from "@/types";
 import { displayName as safeName } from "@/lib/publicName";
 import { inr, distanceLabel } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
+import { deconflictMarkerPositions } from "./mapSearchHelpers";
 
 // react-map-gl separates <Popup> from <Marker> (no nested-children-opens-
 // on-click like react-leaflet) — one "which pin is selected" state drives a
@@ -47,16 +48,17 @@ const PLACE_CATEGORY_ICON: Record<PlaceCategory, ComponentType<{ size?: number |
 };
 
 /** AvatarPin wired into a map <Marker> — center-anchored, since a circle (unlike a teardrop) sits directly on its point rather than pointing down at it. */
-function AvatarMarker({ lng, lat, label, onClick, badge, ...avatar }: {
+function AvatarMarker({ lng, lat, label, onClick, badge, selected, ...avatar }: {
   lng: number; lat: number; label: string; onClick: () => void;
   photo?: string | null; name?: string | null; tone: RingTone;
   fallback?: ComponentType<{ size?: number | string; color?: string }>;
   badge?: string | null;
+  selected?: boolean;
 }) {
   return (
-    <Marker longitude={lng} latitude={lat} anchor="center" onClick={onClick}>
-      <span role="button" aria-label={label} style={{ display: "block" }}>
-        <AvatarPin {...avatar} badge={badge} />
+    <Marker longitude={lng} latitude={lat} anchor="center" style={{ zIndex: selected ? 12 : 1 }} onClick={onClick}>
+      <span role="button" aria-label={label} aria-pressed={selected} style={{ display: "block" }}>
+        <AvatarPin {...avatar} badge={badge} selected={selected} />
       </span>
     </Marker>
   );
@@ -118,30 +120,52 @@ export function MapMarkers({
     ? filteredPlaces.find((pl) => pl.id === selected.id) : undefined;
   const selectedPoint = selectedBusiness ?? selectedProvider ?? selectedRequest ?? selectedPlace;
 
+  // Separate overlapping venue/provider markers into a deterministic micro-ring
+  // so every listing at identical coordinates stays individually tappable.
+  const pinCoords = useMemo(() => {
+    const inputs: { kind: "business" | "provider"; id: string; lat: number; lng: number }[] = [];
+    if (layers.business) {
+      for (const b of filteredBusinesses) {
+        inputs.push({ kind: "business", id: b.id, lat: b.lat, lng: b.lng });
+      }
+    }
+    if (layers.provider) {
+      for (const p of filteredProviders) {
+        inputs.push({ kind: "provider", id: p.id, lat: p.lat, lng: p.lng });
+      }
+    }
+    return deconflictMarkerPositions(inputs);
+  }, [layers.business, layers.provider, filteredBusinesses, filteredProviders]);
+
+  const popupCoords = useMemo(() => {
+    if (!selectedPoint || !selected) return null;
+    if (selected.kind === "business" || selected.kind === "provider") {
+      return pinCoords.get(`${selected.kind}:${selected.id}`) ?? { lat: selectedPoint.lat as number, lng: selectedPoint.lng as number };
+    }
+    return { lat: selectedPoint.lat as number, lng: selectedPoint.lng as number };
+  }, [selectedPoint, selected, pinCoords]);
+
   return (
     <>
       {/* Businesses — the shop's own cover photo in a ring, open now = brand,
           closed = grey. No photo yet: a Store glyph, not a blank circle. */}
       {layers.business && filteredBusinesses.map((b) => {
         const isBizOpen = evaluateProviderAvailability(b.hours, b.isAvailableNow, b.availableUntil).isOpenNow;
-        // Was reading `(b as any).queueLength` — not a real field on Business,
-        // so the "N queue" variant was permanently dead behind an unsafe cast.
-        // A real per-business queue count needs queueOwnerState(), which is
-        // one settings+tokens fetch per business — not cheap to run for every
-        // pin on screen, so this stays the plain open/closed signal until a
-        // real count is threaded through cheaply.
         const badgeText = isBizOpen ? "🟢 Open" : null;
+        const pos = pinCoords.get(`business:${b.id}`);
+        const isSelected = selected?.kind === "business" && selected.id === b.id;
         return (
           <AvatarMarker
             key={b.id}
-            lng={b.lng}
-            lat={b.lat}
+            lng={pos?.lng ?? b.lng}
+            lat={pos?.lat ?? b.lat}
             photo={b.coverImage}
             name={b.name}
             tone={isBizOpen ? "open" : "closed"}
             fallback={Store}
             label={b.name}
             badge={badgeText}
+            selected={isSelected}
             onClick={() => onSelect({ kind: "business", id: b.id })}
           />
         );
@@ -151,17 +175,20 @@ export function MapMarkers({
       {layers.provider && filteredProviders.map((p) => {
         const isOpen = evaluateProviderAvailability(p.availabilityNote, p.isAvailableNow, p.availableUntil).isOpenNow;
         const badgeText = isOpen ? "⚡ Free" : null;
+        const pos = pinCoords.get(`provider:${p.id}`);
+        const isSelected = selected?.kind === "provider" && selected.id === p.id;
         return (
           <AvatarMarker
             key={p.id}
-            lng={p.lng}
-            lat={p.lat}
+            lng={pos?.lng ?? p.lng}
+            lat={pos?.lat ?? p.lat}
             photo={p.avatar}
             name={safeName(p.displayName, "Local provider")}
             tone={isOpen ? "available" : "unavailable"}
             fallback={Briefcase}
             label={safeName(p.displayName, "Local provider")}
             badge={badgeText}
+            selected={isSelected}
             onClick={() => onSelect({ kind: "provider", id: p.id })}
           />
         );
@@ -208,10 +235,10 @@ export function MapMarkers({
         );
       })}
 
-      {selectedPoint && (
+      {selectedPoint && popupCoords && (
         <Popup
-          longitude={selectedPoint.lng as number}
-          latitude={selectedPoint.lat as number}
+          longitude={popupCoords.lng}
+          latitude={popupCoords.lat}
           anchor="bottom"
           // 40 clears the OLD teardrop (anchor="bottom", 40px tall, so the geo
           // point sits at its tip and the popup needs the pin's full height of

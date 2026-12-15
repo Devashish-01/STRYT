@@ -3,6 +3,12 @@ import { getSupabase, currentUserId, hasSupabaseEnv } from "@/lib/supabaseClient
 import { chatService } from "@/services/engagement/chatService";
 import { notificationService, classifyNotificationScope, type ClassifiedNotifScope } from "@/services/engagement/notificationService";
 import { invalidateQueryCacheByPrefix } from "@/hooks/useApi";
+import {
+  AlertDeduplicator,
+  playForegroundNotificationSound,
+  shouldMuteForegroundAlertSound,
+  type AlertSoundPreferences,
+} from "@/lib/notificationAlerts";
 
 export interface LiveNotificationAlert {
   id: string;
@@ -14,10 +20,10 @@ export interface LiveNotificationAlert {
   entityId?: string;
   /** Distinguishes simultaneous alerts that share text/link (e.g. two follow requests with the same display name). */
   dedupKey?: string;
+  silent?: boolean;
 }
 
 const ALERT_TTL_MS = 5500;
-const DEDUP_WINDOW_MS = 4500;
 
 export function normalizeAlert(raw: {
   id?: string | null;
@@ -31,6 +37,7 @@ export function normalizeAlert(raw: {
   entity_id?: string | null;
   metadata?: Record<string, unknown> | null;
   followRequesterId?: string | null;
+  silent?: boolean | null;
 }): LiveNotificationAlert | null {
   const title = (raw.title ?? "").trim();
   const body = (raw.body ?? "").trim();
@@ -58,6 +65,7 @@ export function normalizeAlert(raw: {
     scope: classified.scope,
     entityId: "id" in classified ? classified.id : undefined,
     dedupKey: requesterId ? `requester:${requesterId}` : undefined,
+    silent: raw.silent === true,
   };
 }
 
@@ -66,14 +74,15 @@ export function normalizeAlert(raw: {
  * Personal, Business, Provider, Delivery) and surfaces a live foreground
  * notification banner whenever a new notification or push arrives.
  */
-export function useNotificationBadges(isAuthed: boolean) {
+export function useNotificationBadges(isAuthed: boolean, soundPrefs: AlertSoundPreferences = {}) {
   const [chatUnread, setChatUnread] = useState(0);
   const [notifUnread, setNotifUnread] = useState(0);
   const [liveAlert, setLiveAlert] = useState<LiveNotificationAlert | null>(null);
 
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const seenIdsRef = useRef<Set<string>>(new Set());
-  const recentFingerprintsRef = useRef<Map<string, number>>(new Map());
+  const deduplicatorRef = useRef(new AlertDeduplicator());
+  const soundPrefsRef = useRef(soundPrefs);
+  soundPrefsRef.current = soundPrefs;
 
   const dismissLiveAlert = useCallback(() => {
     if (dismissTimerRef.current !== null) {
@@ -85,32 +94,21 @@ export function useNotificationBadges(isAuthed: boolean) {
 
   const surfaceAlert = useCallback((alert: LiveNotificationAlert | null) => {
     if (!alert) return;
-    if (seenIdsRef.current.has(alert.id)) return;
-
-    const fingerprint = `${alert.type}|${alert.title}|${alert.body}|${alert.deepLink}|${alert.dedupKey ?? ""}`;
-    const now = Date.now();
-    for (const [k, ts] of recentFingerprintsRef.current.entries()) {
-      if (now - ts > DEDUP_WINDOW_MS) recentFingerprintsRef.current.delete(k);
-    }
-    const lastTs = recentFingerprintsRef.current.get(fingerprint);
-    if (lastTs !== undefined && now - lastTs < DEDUP_WINDOW_MS) return;
-
-    seenIdsRef.current.add(alert.id);
-    if (seenIdsRef.current.size > 100) {
-      const oldest = seenIdsRef.current.values().next().value;
-      if (oldest) seenIdsRef.current.delete(oldest);
-    }
-    recentFingerprintsRef.current.set(fingerprint, now);
+    if (!deduplicatorRef.current.accept(alert)) return;
 
     // Don't float a banner while already standing on the Notifications inbox itself.
     if (typeof window !== "undefined" && window.location.pathname === "/notifications") return;
 
+    const isMuted = Boolean(alert.silent) || shouldMuteForegroundAlertSound(soundPrefsRef.current);
     setLiveAlert(alert);
-    try {
-      if (typeof navigator !== "undefined" && (navigator.userActivation?.hasBeenActive ?? true)) {
-        navigator.vibrate?.(18);
-      }
-    } catch { /* unsupported */ }
+    playForegroundNotificationSound(isMuted);
+    if (!isMuted) {
+      try {
+        if (typeof navigator !== "undefined" && (navigator.userActivation?.hasBeenActive ?? true)) {
+          navigator.vibrate?.(18);
+        }
+      } catch { /* unsupported */ }
+    }
 
     if (dismissTimerRef.current !== null) clearTimeout(dismissTimerRef.current);
     dismissTimerRef.current = setTimeout(() => setLiveAlert(null), ALERT_TTL_MS);
@@ -128,6 +126,7 @@ export function useNotificationBadges(isAuthed: boolean) {
     if (!isAuthed || !hasSupabaseEnv) {
       setNotifUnread(0);
       setChatUnread(0);
+      deduplicatorRef.current.clear();
       dismissLiveAlert();
       return;
     }

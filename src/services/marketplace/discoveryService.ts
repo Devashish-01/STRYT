@@ -3,7 +3,7 @@ import { getSupabase, currentUserId } from "@/lib/supabaseClient";
 import { cursorToRange, toPage, throwIfError } from "@/lib/supabasePage";
 import { toCamel } from "@/lib/caseMap";
 import type { Business, Provider, Place } from "@/types";
-import { haversineKm } from "@/lib/geocode";
+import { hasValidCoordinates, computeExactDistanceKm } from "@/lib/searchResults";
 import { clampRadiusForViewer } from "@/lib/guestMode";
 import { currentRadiusKm } from "@/lib/viewerRadius";
 import { normalizeSearchText } from "@/lib/searchText";
@@ -37,6 +37,17 @@ const DEFAULT_LNG = config.defaultLocation.lng;
 // Browsing feeds are bounded by the viewer's radius alone. A listing's own reach (broadcast_radius /
 // service_radius_km) governs bookings and lead matching, and lets a typed search find it from farther away.
 
+export interface UnifiedSearchPage {
+  businesses: Page<Business>;
+  providers: Page<Provider>;
+  hasOrigin: boolean;
+  radiusKm: number;
+  rawBizCount: number;
+  rawProvCount: number;
+  lastRawBiz?: Business;
+  lastRawProv?: Provider;
+}
+
 /**
  * The radius a query should use: the caller's, else the app-wide setting. Clamped LAST so neither can widen a
  * guest past 1 km, including a setting left behind by an earlier signed-in session on this device.
@@ -46,10 +57,14 @@ function resolveViewerRadius(explicit: number | undefined): number {
   return clampRadiusForViewer(radius) ?? radius;
 }
 
-function withDistance<T extends { lat?: number; lng?: number; distanceKm?: number }>(row: T, userLat: number, userLng: number): T {
+function withDistance<T extends { lat?: number; lng?: number; distanceKm?: number }>(
+  row: T,
+  userLat?: number,
+  userLng?: number,
+): T {
   return {
     ...row,
-    distanceKm: (row.lat && row.lng) ? haversineKm(userLat, userLng, row.lat, row.lng) : 0,
+    distanceKm: computeExactDistanceKm(userLat, userLng, row.lat, row.lng),
   };
 }
 
@@ -223,10 +238,9 @@ export const discoveryService = {
     const { data, error } = await sb.from("places").select("*").eq("status", "ACTIVE").limit(200);
     throwIfError(error);
     const rows = await visibleMarketplaceEntries(toCamel<Place[]>(data ?? []));
-    if (!p.lat || !p.lng) return rows;
-    const userLat = p.lat, userLng = p.lng;
-    const withDist = rows.map((r) => ({ ...r, distanceKm: (r.lat && r.lng) ? haversineKm(userLat, userLng, r.lat, r.lng) : Infinity }));
-    return p.radius ? withDist.filter((r) => r.distanceKm <= p.radius!) : withDist;
+    if (!hasValidCoordinates(p.lat, p.lng)) return rows;
+    const withDist = rows.map((r) => ({ ...r, distanceKm: computeExactDistanceKm(p.lat, p.lng, r.lat, r.lng) }));
+    return p.radius ? withDist.filter((r) => r.distanceKm != null && r.distanceKm <= p.radius!) : withDist;
   },
 
   async getPlace(id: string): Promise<Place | undefined> {
@@ -249,7 +263,7 @@ export const discoveryService = {
     if (!data) return undefined;
     const b = toCamel<Business>(data);
     if (!(await visibleMarketplaceEntries([b])).length) return undefined;
-    b.distanceKm = (lat && lng && b.lat && b.lng) ? haversineKm(lat, lng, b.lat, b.lng) : 0;
+    b.distanceKm = computeExactDistanceKm(lat, lng, b.lat, b.lng);
     return b;
   },
 
@@ -264,7 +278,7 @@ export const discoveryService = {
     if (!data) return undefined;
     const prov = toCamel<Provider>(data);
     if (!(await visibleMarketplaceEntries([prov])).length) return undefined;
-    prov.distanceKm = (lat && lng && prov.lat && prov.lng) ? haversineKm(lat, lng, prov.lat, prov.lng) : 0;
+    prov.distanceKm = computeExactDistanceKm(lat, lng, prov.lat, prov.lng);
     return prov;
   },
 
@@ -272,41 +286,86 @@ export const discoveryService = {
     q: string,
     opts: { lat?: number; lng?: number; radius?: number; bizCursor?: string | null; provCursor?: string | null } = {}
   ): Promise<{ businesses: Page<Business>; providers: Page<Provider> }> {
+    const res = await this._runSearch(q, opts);
+    return { businesses: res.businesses, providers: res.providers };
+  },
+
+  async searchUnified(
+    q: string,
+    opts: {
+      lat?: number;
+      lng?: number;
+      radius?: number;
+      bizCursor?: string | null;
+      provCursor?: string | null;
+      limit?: number;
+    } = {}
+  ): Promise<UnifiedSearchPage> {
+    return this._runSearch(q, { ...opts, defaultLimit: opts.limit ?? 100 });
+  },
+
+  async _runSearch(
+    q: string,
+    opts: {
+      lat?: number;
+      lng?: number;
+      radius?: number;
+      bizCursor?: string | null;
+      provCursor?: string | null;
+      defaultLimit?: number;
+    } = {}
+  ): Promise<UnifiedSearchPage> {
     const sb = getSupabase();
     // PostgREST .or() takes a `,`-delimited list of `column.op.value`
     // conditions — a raw `,` `(` or `)` in user input could inject an extra
     // condition (e.g. break the status=ACTIVE/deleted_at-is-null intent) or
     // surface suspended/deleted listings (Security Audit M-2). Strip the
     // filter metacharacters before building the %term% pattern.
-    const safeQ = q.replace(/[,()]/g, "").trim();
+    const safeQ = normalizeSearchText(q.replace(/[,()]/g, ""));
+    const radiusKm = resolveViewerRadius(opts.radius);
+    const hasCoords = hasValidCoordinates(opts.lat, opts.lng);
+    if (!safeQ) {
+      return {
+        businesses: { data: [], page: { next_cursor: null, has_more: false } },
+        providers: { data: [], page: { next_cursor: null, has_more: false } },
+        hasOrigin: hasCoords,
+        radiusKm,
+        rawBizCount: 0,
+        rawProvCount: 0,
+      };
+    }
+
+    const uid = await currentUserId();
+    const isSignedIn = Boolean(uid);
+    const maxLimit = opts.defaultLimit != null ? (isSignedIn ? Math.min(Math.max(opts.defaultLimit, 1), 100) : Math.min(Math.max(opts.defaultLimit, 1), 25)) : undefined;
     const escapedQ = safeQ.replace(/[\\%_]/g, (m) => `\\${m}`);
     const term = `%${escapedQ}%`;
-    const { from: bizFrom, to: bizTo, limit: bizLimit } = cursorToRange(opts.bizCursor);
-    const { from: provFrom, to: provTo, limit: provLimit } = cursorToRange(opts.provCursor);
+    const { from: bizFrom, to: bizTo, limit: bizLimit } = cursorToRange(opts.bizCursor, maxLimit);
+    const { from: provFrom, to: provTo, limit: provLimit } = cursorToRange(opts.provCursor, maxLimit);
 
-    const hasCoords = opts.lat != null && opts.lng != null;
+    const refLat = hasCoords ? opts.lat! : undefined;
+    const refLng = hasCoords ? opts.lng! : undefined;
+
     // With a location (or signed-in even before a saved pin is set), search runs in the database (20260986 +
-    // 20261214200000): bounded by radius when coords exist, punctuation-stripped, and matching what listings sell.
-    if (hasCoords || Boolean(await currentUserId())) {
+    // 20261214200000 + 20261215110000): bounded by radius when coords exist, sorted local-first by exact distance.
+    if (hasCoords || isSignedIn) {
       const args = {
         in_q: safeQ,
-        in_lat: hasCoords ? opts.lat! : undefined,
-        in_lng: hasCoords ? opts.lng! : undefined,
-        in_radius_km: resolveViewerRadius(opts.radius),
+        in_lat: refLat,
+        in_lng: refLng,
+        in_radius_km: radiusKm,
       };
       const [bizRpc, provRpc] = await Promise.all([
         sb.rpc("search_businesses_nearby", { ...args, in_limit: bizLimit, in_offset: bizFrom }),
         sb.rpc("search_providers_nearby", { ...args, in_limit: provLimit, in_offset: provFrom }),
       ]);
       if (!bizRpc.error && !provRpc.error) {
-        const refLat = hasCoords ? opts.lat! : DEFAULT_LAT;
-        const refLng = hasCoords ? opts.lng! : DEFAULT_LNG;
-        const bizRows = toCamel<Business[]>(bizRpc.data ?? []).map((b) => ({
+        const rawBizRows = toCamel<Business[]>(bizRpc.data ?? []).map((b) => ({
           ...withDistance(b, refLat, refLng),
           coverImage: getRelatableBusinessCover(b),
           gallery: getRelatableBusinessGallery(b),
         }));
-        const provRows = toCamel<Provider[]>(provRpc.data ?? []).map((p) => ({
+        const rawProvRows = toCamel<Provider[]>(provRpc.data ?? []).map((p) => ({
           ...withDistance(p, refLat, refLng),
           avatar: getRelatableProviderAvatar(p),
         }));
@@ -316,14 +375,23 @@ export const discoveryService = {
           data: rows,
           page: { next_cursor: rows.length === limit ? String(from + limit) : null, has_more: rows.length === limit },
         });
-        const businesses = pageOf(bizRows, bizFrom, bizLimit);
-        const providers = pageOf(provRows, provFrom, provLimit);
+        const businesses = pageOf(rawBizRows, bizFrom, bizLimit);
+        const providers = pageOf(rawProvRows, provFrom, provLimit);
         // Keep cursors based on the unfiltered server pages.
         [businesses.data, providers.data] = await Promise.all([
           visibleMarketplaceEntries(businesses.data),
           visibleMarketplaceEntries(providers.data),
         ]);
-        return { businesses, providers };
+        return {
+          businesses,
+          providers,
+          hasOrigin: hasCoords,
+          radiusKm,
+          rawBizCount: rawBizRows.length,
+          rawProvCount: rawProvRows.length,
+          lastRawBiz: rawBizRows[rawBizRows.length - 1],
+          lastRawProv: rawProvRows[rawProvRows.length - 1],
+        };
       }
       // Only a database without these functions gets the plain filter below; any other failure is a failed search,
       // not a different, unbounded result list.
@@ -338,20 +406,39 @@ export const discoveryService = {
     throwIfError(bizRes.error);
     throwIfError(provRes.error);
 
-    const userLat = opts.lat ?? DEFAULT_LAT;
-    const userLng = opts.lng ?? DEFAULT_LNG;
+    const rawBizCamel = toCamel<Business[]>(bizRes.data ?? []).map((b) => ({
+      ...withDistance(b, refLat, refLng),
+      coverImage: getRelatableBusinessCover(b),
+      gallery: getRelatableBusinessGallery(b),
+    }));
+    const rawProvCamel = toCamel<Provider[]>(provRes.data ?? []).map((prov) => ({
+      ...withDistance(prov, refLat, refLng),
+      avatar: getRelatableProviderAvatar(prov),
+    }));
 
     const bizPage = toPage<Business>(bizRes.data, bizRes.count, bizFrom, bizLimit);
     bizPage.data = (await visibleMarketplaceEntries(bizPage.data)).map((b) => ({
-      ...withDistance(b, userLat, userLng),
+      ...withDistance(b, refLat, refLng),
       coverImage: getRelatableBusinessCover(b),
       gallery: getRelatableBusinessGallery(b),
     }));
 
     const provPage = toPage<Provider>(provRes.data, provRes.count, provFrom, provLimit);
-    provPage.data = (await visibleMarketplaceEntries(provPage.data)).map((prov) => ({ ...withDistance(prov, userLat, userLng), avatar: getRelatableProviderAvatar(prov) }));
+    provPage.data = (await visibleMarketplaceEntries(provPage.data)).map((prov) => ({
+      ...withDistance(prov, refLat, refLng),
+      avatar: getRelatableProviderAvatar(prov),
+    }));
 
-    return { businesses: bizPage, providers: provPage };
+    return {
+      businesses: bizPage,
+      providers: provPage,
+      hasOrigin: hasCoords,
+      radiusKm,
+      rawBizCount: rawBizCamel.length,
+      rawProvCount: rawProvCamel.length,
+      lastRawBiz: rawBizCamel[rawBizCamel.length - 1],
+      lastRawProv: rawProvCamel[rawProvCamel.length - 1],
+    };
   },
 
   /** Save a search term so the user is notified when a new nearby listing matches it. */

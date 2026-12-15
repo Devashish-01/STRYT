@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ChevronDown, MapPin, Search, X } from "@/components/Icons";
 import { forwardGeocode, type GeoPlace } from "@/lib/geocode";
 import { discoveryService } from "@/services";
+import type { UnifiedSearchPage } from "@/services/marketplace/discoveryService";
 import { distanceLabel } from "@/lib/format";
+import { errorMessage } from "@/lib/errorMessage";
 import { normalizeSearchText } from "@/lib/searchText";
+import { hasValidCoordinates, partitionSearchListings } from "@/lib/searchResults";
 import { useI18n } from "@/lib/i18n";
 
 /** A shop or provider search hit, trimmed to what the dropdown and the map need. */
@@ -18,167 +21,307 @@ export interface ShopResult {
   distanceKm?: number;
 }
 
-const DEBOUNCE_MS = 300;
-const MIN_QUERY_LEN = 2;
+export interface MapSearchState {
+  query: string;
+  submitted: boolean;
+  loading: boolean;
+  error: string | null;
+  result: UnifiedSearchPage | null;
+  fitSeq: number;
+}
 
-/**
- * The map's search box — finds SHOPS/PEOPLE and AREAS from one input.
- *
- * It used to be location-only (forwardGeocode), which meant a search box
- * sitting on a screen covered in shop pins couldn't find a shop by name — a
- * dead end that sent people back out to Explore. MAP_SNAPCHAT_STYLE_PLAN.md
- * §3 (Phase D). No new backend: `discoveryService.search()` already exists
- * and is what the Search screen itself uses.
- *
- * The two result kinds do different things when picked (§3): an AREA moves
- * the map to browse from; a SHOP moves the map to where it actually is. Both
- * are "take me there" — picking a shop deliberately does NOT navigate to its
- * detail page, so searching from the map keeps you on the map. That's for
- * this phase; once the carousel exists (Phase B/C) picking a shop should also
- * select it there.
- */
+const DEBOUNCE_MS = 300;
+const MIN_SUGGESTION_LEN = 2;
+
 export function SearchBar({
-  centerLat, centerLng, onPickArea, onPickShop, onResultsVisibleChange,
-  areaLabel, onOpenAreaPicker,
+  centerLat,
+  centerLng,
+  radiusKm,
+  onPickArea,
+  onPickShop,
+  onSearchStateChange,
+  onResultsVisibleChange,
+  retrySeq = 0,
+  areaLabel,
+  onOpenAreaPicker,
 }: {
-  /** Where to search shops/people FROM — the current map center, not the user's saved location. */
   centerLat: number;
   centerLng: number;
+  radiusKm: number;
   onPickArea: (area: GeoPlace) => void;
-  onPickShop: (item: ShopResult) => void;
-  /** Lets the map parent hide filter chips / SearchThisArea while results are open. */
+  onPickShop: (item: ShopResult, activeResult: UnifiedSearchPage | null, activeQuery: string) => void;
+  onSearchStateChange?: (state: MapSearchState) => void;
   onResultsVisibleChange?: (visible: boolean) => void;
-  /** Current area name, shown in a compact trigger chip alongside the search
-   *  input — the fastest path to relocating (GPS or a nearby-area tap, one
-   *  sheet, one more tap) instead of typing. Omitted entirely when there's no
-   *  handler, so a caller that doesn't wire it up (there is none today, but
-   *  keeps this component honestly optional) renders exactly as before. */
+  retrySeq?: number;
   areaLabel?: string;
   onOpenAreaPicker?: () => void;
 }) {
   const nav = useNavigate();
   const { t, tf } = useI18n();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [debounced, setDebounced] = useState("");
+  const [activeQuery, setActiveQuery] = useState("");
+  const [submitted, setSubmitted] = useState(false);
   const [areaResults, setAreaResults] = useState<GeoPlace[]>([]);
   const [shopResults, setShopResults] = useState<ShopResult[]>([]);
   const [searching, setSearching] = useState(false);
-  // Outside-tap dismiss closes the panel without clearing the query — reset
-  // when the debounced query changes so a new keystroke reopens results.
   const [panelDismissed, setPanelDismissed] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [lastResult, setLastResult] = useState<UnifiedSearchPage | null>(null);
   const [searchAttempt, setSearchAttempt] = useState(0);
 
-  // Same 300ms debounce convention as the full Search screen — a keystroke
-  // must not fire a Supabase query AND a geocode lookup on every character.
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(normalizeSearchText(query)), DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [query]);
+  const debounceTimerRef = useRef<number | null>(null);
+  const reqSeqRef = useRef(0);
+  const fitSeqRef = useRef(0);
+  const submittedRef = useRef(false);
+  submittedRef.current = submitted;
+  const onSearchStateChangeRef = useRef(onSearchStateChange);
+  onSearchStateChangeRef.current = onSearchStateChange;
+  const lastResultRef = useRef(lastResult);
+  lastResultRef.current = lastResult;
 
-  useEffect(() => {
-    setPanelDismissed(false);
-  }, [debounced]);
-
-  useEffect(() => {
-    let active = true;
-    if (debounced.length < MIN_QUERY_LEN) {
-      setAreaResults([]);
-      setShopResults([]);
-      setSearching(false);
-      setSearchError(null);
-      return;
+  const cancelDebounce = useCallback(() => {
+    if (debounceTimerRef.current != null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
     }
-    setSearching(true);
-    setSearchError(null);
+  }, []);
 
-    Promise.allSettled([
-      forwardGeocode(debounced),
-      discoveryService.search(debounced, { lat: centerLat, lng: centerLng }),
-    ])
-      .then(([geoSettled, discSettled]) => {
-        if (!active) return;
-        let hasAnySuccess = false;
+  const runSearch = useCallback(
+    async (rawTerm: string, opts: { isSubmit: boolean; keepSuggestionsOpen: boolean }) => {
+      const normalized = normalizeSearchText(rawTerm);
+      if (!normalized || (!opts.isSubmit && normalized.length < MIN_SUGGESTION_LEN)) {
+        reqSeqRef.current += 1;
+        setAreaResults([]);
+        setShopResults([]);
+        setSearching(false);
+        setSearchError(null);
+        setLastResult(null);
+        onSearchStateChangeRef.current?.({
+          query: "",
+          submitted: false,
+          loading: false,
+          error: null,
+          result: null,
+          fitSeq: fitSeqRef.current,
+        });
+        return;
+      }
 
-        if (geoSettled.status === "fulfilled") {
-          hasAnySuccess = true;
-          setAreaResults(geoSettled.value.slice(0, 4));
-        } else {
-          setAreaResults([]);
-        }
+      const seq = ++reqSeqRef.current;
+      const nextFitSeq = opts.isSubmit ? ++fitSeqRef.current : fitSeqRef.current;
+      setSearching(true);
+      setSearchError(null);
+      if (!opts.keepSuggestionsOpen) setPanelDismissed(true);
 
-        if (discSettled.status === "fulfilled") {
-          hasAnySuccess = true;
-          const shops = discSettled.value;
-          const combined: ShopResult[] = [
-            ...shops.businesses.data
-              .filter((b) => b.lat != null && b.lng != null)
-              .map((b): ShopResult => ({
-                kind: "business", id: b.id, name: b.name,
-                sub: b.subCategory || b.categoryName || t("nav_business"),
-                lat: b.lat!, lng: b.lng!, distanceKm: b.distanceKm,
-              })),
-            ...shops.providers.data
-              .filter((p) => p.lat != null && p.lng != null)
-              .map((p): ShopResult => ({
-                kind: "provider", id: p.id, name: p.displayName,
-                sub: p.categoryName || "Provider",
-                lat: p.lat!, lng: p.lng!, distanceKm: p.distanceKm,
-              })),
-          ]
-            .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
-            .slice(0, 5);
-          setShopResults(combined);
-        } else {
-          setShopResults([]);
-        }
-
-        if (!hasAnySuccess) {
-          setSearchError("Could not load search results");
-        }
-      })
-      .catch((err) => {
-        if (!active) return;
-        setSearchError(err?.message || "Could not load search results");
-      })
-      .finally(() => {
-        if (active) setSearching(false);
+      onSearchStateChangeRef.current?.({
+        query: normalized,
+        submitted: submittedRef.current || opts.isSubmit,
+        loading: true,
+        error: null,
+        result: lastResultRef.current?.hasOrigin != null ? lastResultRef.current : null,
+        fitSeq: nextFitSeq,
       });
 
-    return () => { active = false; };
-  }, [debounced, centerLat, centerLng, searchAttempt, t]);
+      const hasOrigin = hasValidCoordinates(centerLat, centerLng);
+      const [geoSettled, discSettled] = await Promise.allSettled([
+        opts.keepSuggestionsOpen && normalized.length >= MIN_SUGGESTION_LEN
+          ? forwardGeocode(normalized)
+          : Promise.resolve([] as GeoPlace[]),
+        discoveryService.searchUnified(normalized, {
+          lat: hasOrigin ? centerLat : undefined,
+          lng: hasOrigin ? centerLng : undefined,
+          radius: radiusKm,
+        }),
+      ]);
+
+      // Drop stale response if user typed more, resubmitted, or cleared meanwhile
+      if (seq !== reqSeqRef.current) return;
+
+      if (geoSettled.status === "fulfilled") {
+        setAreaResults(geoSettled.value.slice(0, 4));
+      } else {
+        setAreaResults([]);
+      }
+
+      if (discSettled.status === "fulfilled") {
+        const page = discSettled.value;
+        const partitioned = partitionSearchListings({
+          businesses: page.businesses.data,
+          providers: page.providers.data,
+          query: normalized,
+          radiusKm: page.radiusKm,
+          origin: hasOrigin ? { lat: centerLat, lng: centerLng } : undefined,
+          frontier: {
+            bizHasMore: page.businesses.page?.has_more ?? false,
+            provHasMore: page.providers.page?.has_more ?? false,
+            lastRawBiz: page.lastRawBiz,
+            lastRawProv: page.lastRawProv,
+          },
+        });
+
+        const combined: ShopResult[] = [...partitioned.local, ...partitioned.farther]
+          .filter((item) =>
+            item.kind === "business"
+              ? hasValidCoordinates(item.business.lat, item.business.lng)
+              : hasValidCoordinates(item.provider.lat, item.provider.lng),
+          )
+          .slice(0, 6)
+          .map((item): ShopResult =>
+            item.kind === "business"
+              ? {
+                  kind: "business",
+                  id: item.id,
+                  name: item.name,
+                  sub: item.business.subCategory || item.business.categoryName || t("nav_business"),
+                  lat: item.business.lat,
+                  lng: item.business.lng,
+                  distanceKm: item.distanceKm,
+                }
+              : {
+                  kind: "provider",
+                  id: item.id,
+                  name: item.name,
+                  sub: item.provider.subCategory || item.provider.categoryName || "Provider",
+                  lat: item.provider.lat,
+                  lng: item.provider.lng,
+                  distanceKm: item.distanceKm,
+                },
+          );
+
+        setShopResults(combined);
+        setLastResult(page);
+        setSearching(false);
+        setSearchError(null);
+        onSearchStateChangeRef.current?.({
+          query: normalized,
+          submitted: submittedRef.current || opts.isSubmit,
+          loading: false,
+          error: null,
+          result: page,
+          fitSeq: nextFitSeq,
+        });
+        return;
+      }
+
+      const msg = errorMessage(discSettled.reason, "Could not load search results");
+      setShopResults([]);
+      setSearching(false);
+      if (geoSettled.status !== "fulfilled" || geoSettled.value.length === 0) {
+        setSearchError(msg);
+      }
+      onSearchStateChangeRef.current?.({
+        query: normalized,
+        submitted: submittedRef.current || opts.isSubmit,
+        loading: false,
+        error: msg,
+        result: null,
+        fitSeq: nextFitSeq,
+      });
+    },
+    [centerLat, centerLng, radiusKm, t],
+  );
+
+  // Keep latest runSearch accessible to effect dependencies without triggering unwanted loops
+  const runSearchRef = useRef(runSearch);
+  runSearchRef.current = runSearch;
+
+  function handleQueryInput(nextVal: string) {
+    setQuery(nextVal);
+    cancelDebounce();
+    const normalized = normalizeSearchText(nextVal);
+    if (!normalized) {
+      clear();
+      return;
+    }
+    setPanelDismissed(false);
+    setSubmitted(false);
+    debounceTimerRef.current = window.setTimeout(() => {
+      setActiveQuery(normalized);
+      void runSearchRef.current(normalized, { isSubmit: false, keepSuggestionsOpen: true });
+    }, DEBOUNCE_MS);
+  }
+
+  // Re-run active query cleanly if search origin, radius, or external retry changes
+  useEffect(() => {
+    if (!activeQuery) return;
+    if (!submitted && activeQuery.length < MIN_SUGGESTION_LEN) return;
+    void runSearchRef.current(activeQuery, { isSubmit: false, keepSuggestionsOpen: !panelDismissed });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [centerLat, centerLng, radiusKm, searchAttempt, retrySeq]);
+
+  useEffect(() => () => cancelDebounce(), [cancelDebounce]);
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    cancelDebounce();
+    inputRef.current?.blur();
+    const normalized = normalizeSearchText(query);
+    if (!normalized) {
+      clear();
+      return;
+    }
+    setPanelDismissed(true);
+    setSubmitted(true);
+    setActiveQuery(normalized);
+    void runSearchRef.current(normalized, { isSubmit: true, keepSuggestionsOpen: false });
+  }
 
   function clear() {
+    cancelDebounce();
+    reqSeqRef.current += 1;
     setQuery("");
-    setDebounced("");
+    setActiveQuery("");
+    setSubmitted(false);
     setAreaResults([]);
     setShopResults([]);
+    setSearching(false);
     setPanelDismissed(false);
     setSearchError(null);
+    setLastResult(null);
+    onSearchStateChangeRef.current?.({
+      query: "",
+      submitted: false,
+      loading: false,
+      error: null,
+      result: null,
+      fitSeq: fitSeqRef.current,
+    });
   }
 
   function dismissPanel() {
     setPanelDismissed(true);
+    inputRef.current?.blur();
   }
 
   function pickArea(a: GeoPlace) {
-    onPickArea(a);
     clear();
+    inputRef.current?.blur();
+    onPickArea(a);
   }
 
   function pickShop(s: ShopResult) {
-    onPickShop(s);
-    clear();
+    cancelDebounce();
+    inputRef.current?.blur();
+    setPanelDismissed(true);
+    setSubmitted(true);
+    const keepText = normalizeSearchText(query) || s.name;
+    if (!query.trim()) setQuery(s.name);
+    setActiveQuery(keepText);
+    onPickShop(s, lastResult, keepText);
   }
 
+  const trimmedQuery = normalizeSearchText(query);
   const hasResults = areaResults.length > 0 || shopResults.length > 0;
-  const isSearchSettled = !searching && debounced.length >= MIN_QUERY_LEN;
+  const isSearchSettled = !searching && activeQuery.length >= MIN_SUGGESTION_LEN && activeQuery === trimmedQuery;
   const showZeroResults = isSearchSettled && !hasResults && !searchError;
-  const showError = isSearchSettled && !hasResults && searchError !== null;
+  const showError = !searching && activeQuery.length >= 1 && !hasResults && searchError !== null;
 
-  // The panel shows once there's something to show, search is in flight,
-  // or a settled search returned error or zero-results.
-  const showPanel = !panelDismissed && (hasResults || (searching && debounced.length >= MIN_QUERY_LEN) || showZeroResults || showError);
+  const showPanel =
+    !panelDismissed &&
+    !submitted &&
+    trimmedQuery.length >= MIN_SUGGESTION_LEN &&
+    (hasResults || searching || showZeroResults || showError);
 
   useEffect(() => {
     if (!showPanel) return;
@@ -208,18 +351,9 @@ export function SearchBar({
         <ArrowLeft size={20} />
       </button>
 
-      {/* ONE glass pill, not two side by side — relocating (area button) and
-          finding something (search field) used to be visually identical
-          floating chips, which read as "two search boxes, which one do I
-          use?" rather than one bar with a leading location control, the way
-          a single considered search field should. */}
       <div className="map-glass-panel map-search-unified">
         {onOpenAreaPicker && (
           <>
-            {/* The fast path: one tap opens LocationPickerSheet (GPS or a
-                tappable nearby-area list, no typing) instead of typing into
-                the field beside it. Truncated hard — this is a leading
-                control, not a place for a long name. */}
             <button
               type="button"
               className="map-search-unified__area"
@@ -233,31 +367,55 @@ export function SearchBar({
           </>
         )}
 
-        <div className="map-search-unified__field">
+        <form role="search" className="map-search-unified__field" onSubmit={handleSubmit}>
           <Search size={16} color="var(--ink-400)" style={{ flexShrink: 0 }} />
           <input
-            type="text"
+            ref={inputRef}
+            type="search"
+            enterKeyHint="search"
             className="map-search-unified__input"
             value={query}
+            aria-label={t("map_search_location_remotely")}
             placeholder={t("map_search_location_remotely")}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => handleQueryInput(e.target.value)}
+            onFocus={() => {
+              if (submitted && trimmedQuery.length >= MIN_SUGGESTION_LEN) {
+                setPanelDismissed(false);
+              }
+            }}
           />
+          {trimmedQuery.length > 0 && (
+            <button
+              type="submit"
+              aria-label={t("map_search_submit_aria")}
+              className="btn btn-primary btn-xs map-search-submit-btn"
+              style={{
+                flexShrink: 0,
+                minHeight: 34,
+                padding: "0 10px",
+                borderRadius: 999,
+                fontSize: 12,
+                fontWeight: 700,
+              }}
+            >
+              {t("search_word") || "Search"}
+            </button>
+          )}
           {query && (
             <button
+              type="button"
               onClick={clear}
-              aria-label="Clear search"
+              aria-label={t("search_clear_aria") || "Clear search"}
               className="icon-btn-sm"
-              style={{ flexShrink: 0 }}
+              style={{ flexShrink: 0, minWidth: 32, minHeight: 32 }}
             >
               <X size={14} />
             </button>
           )}
-        </div>
+        </form>
 
         {showPanel && (
           <>
-            {/* Full-screen tap-catcher — closes the results without clearing the
-                query (same pattern as MapFilterStrip's popover dismiss). */}
             <div
               onClick={dismissPanel}
               data-back-close=""
@@ -265,11 +423,21 @@ export function SearchBar({
               aria-hidden="true"
               style={{ position: "fixed", inset: 0, zIndex: 1009 }}
             />
-            <div className="map-glass-panel" style={{
-              position: "absolute", top: "100%", left: 0, right: 0, marginTop: 8,
-              borderRadius: 16, overflow: "hidden", zIndex: 1010,
-              maxHeight: "60vh", overflowY: "auto",
-            }}>
+            <div
+              className="map-glass-panel map-search-suggestions"
+              style={{
+                position: "absolute",
+                top: "100%",
+                left: 0,
+                right: 0,
+                marginTop: 8,
+                borderRadius: 16,
+                overflow: "hidden",
+                zIndex: 1010,
+                maxHeight: "min(48dvh, 340px)",
+                overflowY: "auto",
+              }}
+            >
               {shopResults.length > 0 && (
                 <div>
                   <div className="tiny semi muted" style={{ padding: "10px 16px 4px" }}>
@@ -278,6 +446,7 @@ export function SearchBar({
                   {shopResults.map((s, idx) => (
                     <button
                       key={`${s.kind}:${s.id}`}
+                      type="button"
                       onClick={() => pickShop(s)}
                       className="map-search-result-row"
                       style={{
@@ -286,7 +455,7 @@ export function SearchBar({
                     >
                       <div style={{ fontWeight: 600, fontSize: 13, color: "var(--ink-900)" }}>{s.name}</div>
                       <div style={{ fontSize: 11, color: "var(--ink-500)", marginTop: 2 }}>
-                        {s.sub}{s.distanceKm != null ? ` · ${distanceLabel(s.distanceKm, t)}` : ""}
+                        {s.sub} · {distanceLabel(s.distanceKm, t)}
                       </div>
                     </button>
                   ))}
@@ -301,15 +470,19 @@ export function SearchBar({
                   {areaResults.map((r, idx) => (
                     <button
                       key={idx}
+                      type="button"
                       onClick={() => pickArea(r)}
                       className="map-search-result-row"
                       style={{
-                        fontSize: 13, color: "var(--ink-800)",
+                        fontSize: 13,
+                        color: "var(--ink-800)",
                         borderBottom: idx < areaResults.length - 1 ? "1px solid rgba(226, 221, 240, 0.4)" : "none",
                       }}
                     >
                       <div style={{ fontWeight: 600, color: "var(--ink-900)" }}>{r.area}</div>
-                      <div style={{ fontSize: 11, color: "var(--ink-500)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.full}</div>
+                      <div style={{ fontSize: 11, color: "var(--ink-500)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {r.full}
+                      </div>
                     </button>
                   ))}
                 </div>
@@ -336,7 +509,7 @@ export function SearchBar({
               {showZeroResults && (
                 <div style={{ padding: "16px", textAlign: "center" }}>
                   <div style={{ fontSize: 13, color: "var(--ink-700)", fontWeight: 500 }}>
-                    {tf("search_no_results", { query: debounced })}
+                    {tf("search_no_results", { query: activeQuery })}
                   </div>
                   <div style={{ fontSize: 11, color: "var(--ink-500)", marginTop: 4 }}>
                     {t("search_no_results_hint")}
@@ -349,5 +522,4 @@ export function SearchBar({
       </div>
     </div>
   );
-
 }

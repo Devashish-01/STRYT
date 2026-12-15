@@ -61,7 +61,7 @@ export interface Business {
   pincode: string;
   lat: number;
   lng: number;
-  distanceKm: number;
+  distanceKm?: number;
   phone: string;
   email?: string;
   showPhonePublicly?: boolean;
@@ -245,7 +245,7 @@ export interface Provider {
   avatar: string;
   lat: number;
   lng: number;
-  distanceKm: number;
+  distanceKm?: number;
   serviceRadiusKm: number;
   startingPrice: number;
   availabilityNote: string;

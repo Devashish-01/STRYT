@@ -4,6 +4,7 @@ import { notificationService } from "@/services/engagement/notificationService";
 import type { AppointmentRecord, AppointmentStatus, PaymentMethod, CancelledBy } from "@/types";
 import { errorCode, errorMessage } from "@/lib/errorMessage";
 import { linesFromRows } from "@/lib/orderLines";
+import { sanitizePaymentDiagnostic, type WalkInPaymentOperation } from "@/lib/paymentClaims";
 import { isTerminalAppointment } from "@/lib/machines/appointment";
 import { isExcludedMarketplaceEntry, MARKETPLACE_UNAVAILABLE, RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
 import { businessService } from "@/services/marketplace/businessService";
@@ -242,6 +243,85 @@ function rowToRecord(r: any): AppointmentRecord {
 // oldest first via created_at), so a shop and a customer see what was ordered.
 const ITEMS_EMBED = "items:appointment_items(catalog_item_id,item_name,unit_price,quantity,created_at)";
 
+const KNOWN_CLAIM_CODES = [
+  "PICKUP_NOT_OFFERED",
+  "SERVICE_PAYMENT_NOT_OFFERED",
+  "PAYMENTS_NOT_ENABLED",
+  "CATALOG_NOT_ENABLED",
+  "OWNER_CANNOT_SELF_PAY",
+  "PAYMENT_ALREADY_CLAIMED",
+  "PAYMENT_QUOTE_MISMATCH",
+  "PRICE_CHANGED",
+  "INSUFFICIENT_STOCK",
+  "ITEM_UNAVAILABLE",
+  "ITEM_NOT_FOUND",
+  "INVALID_QUANTITY",
+  "INVALID_AMOUNT",
+  "INVALID_METHOD",
+  "INVALID_OPERATION",
+  "INVALID_TRANSITION",
+  "TARGET_UNAVAILABLE",
+  "TARGET_NOT_FOUND",
+  "APPOINTMENT_NOT_FOUND",
+  "PROFILE_NOT_FOUND",
+  "NOT_CUSTOMER",
+  "UNAUTHENTICATED",
+  "CLAIM_CONFLICT",
+] as const;
+
+export class PaymentClaimRpcError extends Error {
+  rpcCode?: string;
+  status?: number;
+  constructor(message: string, rpcCode?: string, status?: number) {
+    super(message);
+    this.name = "PaymentClaimRpcError";
+    this.rpcCode = rpcCode;
+    this.status = status;
+  }
+}
+
+function buildPaymentClaimError(err: unknown, fallback: string): PaymentClaimRpcError {
+  const raw = sanitizePaymentDiagnostic(err);
+  const status =
+    err && typeof err === "object" && "status" in err && typeof (err as { status: unknown }).status === "number"
+      ? (err as { status: number }).status
+      : undefined;
+  const matchedCode = KNOWN_CLAIM_CODES.find((code) => new RegExp(`\\b${code}\\b`, "i").test(raw));
+  if (!matchedCode && /Seller feature payments is turned off/i.test(raw)) {
+    return new PaymentClaimRpcError("Digital or walk-in payments aren't enabled for this business right now.", "PAYMENTS_NOT_ENABLED", status);
+  }
+  if (!matchedCode && /Seller feature catalog is turned off/i.test(raw)) {
+    return new PaymentClaimRpcError("Itemized selection isn't enabled for this business right now.", "CATALOG_NOT_ENABLED", status);
+  }
+  const friendlyByCode: Record<string, string> = {
+    PICKUP_NOT_OFFERED: "Counter pickup is not offered by this business.",
+    SERVICE_PAYMENT_NOT_OFFERED: "Walk-in service payment is not available for this business right now.",
+    PAYMENTS_NOT_ENABLED: "Payments aren't enabled for this business right now.",
+    CATALOG_NOT_ENABLED: "Itemized selection isn't enabled for this business right now.",
+    OWNER_CANNOT_SELF_PAY: "Owners cannot submit payment claims on their own listing.",
+    PAYMENT_ALREADY_CLAIMED: "A payment claim has already been submitted for this booking.",
+    PAYMENT_QUOTE_MISMATCH: "The payment quote changed. Please refresh and check the latest amount.",
+    PRICE_CHANGED: "Prices were updated recently. Review the total before trying again.",
+    INSUFFICIENT_STOCK: "An item in your order just sold out — please update the selection and try again.",
+    ITEM_UNAVAILABLE: "An item in your selection is currently unavailable.",
+    ITEM_NOT_FOUND: "One of the selected items is no longer listed. Please refresh and try again.",
+    INVALID_QUANTITY: "Please choose valid quantities (1 to 99).",
+    INVALID_AMOUNT: "Please enter a valid positive amount.",
+    INVALID_METHOD: "Please choose UPI or Cash.",
+    INVALID_OPERATION: "Invalid payment claim operation.",
+    INVALID_TRANSITION: "This booking can no longer accept a payment claim.",
+    TARGET_UNAVAILABLE: "This business is unavailable right now.",
+    TARGET_NOT_FOUND: "Business not found.",
+    APPOINTMENT_NOT_FOUND: "Booking not found.",
+    PROFILE_NOT_FOUND: "Please finish signing in before submitting a payment report.",
+    NOT_CUSTOMER: "Only the booking customer can submit this payment claim.",
+    UNAUTHENTICATED: "Sign in to pay.",
+    CLAIM_CONFLICT: "This payment attempt belongs to a different booking.",
+  };
+  const safeMessage = matchedCode ? friendlyByCode[matchedCode] : (status ? raw || fallback : fallback);
+  return new PaymentClaimRpcError(safeMessage || fallback, matchedCode, status);
+}
+
 /** Resolve the owning user of the target so the owner can see the booking. */
 export async function resolveTargetOwner(targetType: "PROVIDER" | "BUSINESS", targetId: string): Promise<string | null> {
   const sb = getSupabase();
@@ -414,6 +494,12 @@ export const appointmentService = {
       if (/DELIVERY_NOT_OFFERED/i.test(msg)) {
         throw new Error("Home delivery is not offered for this service. Please choose store visit.");
       }
+      if (/PICKUP_NOT_OFFERED/i.test(msg)) {
+        throw new Error("Pickup orders are not offered for this business. Please book a visit instead.");
+      }
+      if (/TARGET_UNAVAILABLE/i.test(msg)) {
+        throw new Error("This business is temporarily unavailable for new bookings.");
+      }
       if (/DELIVERY_IN_PROGRESS/i.test(msg)) {
         throw new Error("Your order is already on its way, so it can't be changed here. Please contact the shop or your rider.");
       }
@@ -466,6 +552,32 @@ export const appointmentService = {
       throw new Error(msg || "Couldn't book the appointment. Please try again.");
     }
 
+  },
+
+  async getById(id: string): Promise<AppointmentRecord | null> {
+    const uid = await currentUserId();
+    if (!uid || !id) return null;
+    const { data, error } = await getSupabase()
+      .from("appointments")
+      .select(`*, ${ITEMS_EMBED}`)
+      .eq("id", id)
+      .eq("customer_user_id", uid)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? rowToRecord(data) : null;
+  },
+
+  async findByClientClaimId(clientClaimId: string): Promise<AppointmentRecord | null> {
+    const uid = await currentUserId();
+    if (!uid || !clientClaimId) return null;
+    const { data, error } = await getSupabase()
+      .from("appointments")
+      .select(`*, ${ITEMS_EMBED}`)
+      .eq("customer_user_id", uid)
+      .eq("client_claim_id", clientClaimId)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? rowToRecord(data) : null;
   },
 
   async listForCustomer(customerId: string): Promise<AppointmentRecord[]> {
@@ -616,6 +728,7 @@ export const appointmentService = {
     method: PaymentMethod,
     amount?: number | null,
     reference?: string | null,
+    clientClaimId?: string | null,
   ): Promise<AppointmentRecord | undefined> {
     const uid = await currentUserId();
     if (uid) {
@@ -626,6 +739,7 @@ export const appointmentService = {
           p_method: method,
           p_amount: amount ?? undefined,
           p_reference: reference ?? undefined,
+          p_client_claim_id: clientClaimId ?? undefined,
         });
         if (error) throw error;
         if (data) {
@@ -633,11 +747,11 @@ export const appointmentService = {
           return record;
         }
       } catch (e) {
-        throw new Error(errorMessage(e, "Couldn't record the payment. Please try again."));
+        throw buildPaymentClaimError(e, "Couldn't record the payment. Please try again.");
       }
     }
 
-    throw new Error("Couldn’t confirm the payment claim. Sign in and try again.");
+    throw new PaymentClaimRpcError("Couldn’t confirm the payment claim. Sign in and try again.", "UNAUTHENTICATED", 401);
   },
 
   /**
@@ -858,14 +972,13 @@ export const appointmentService = {
     method: PaymentMethod;
     reference?: string | null;
     items?: AppointmentRecord["items"];
+    operation?: WalkInPaymentOperation;
+    clientClaimId?: string | null;
   }): Promise<AppointmentRecord> {
     const uid = await currentUserId();
-    if (!uid) throw new Error("Sign in to pay.");
+    if (!uid) throw new PaymentClaimRpcError("Sign in to pay.", "UNAUTHENTICATED", 401);
 
     const sb = getSupabase();
-    // Cast: appointment_create_walk_in_payment isn't in the generated schema
-    // types yet — a typegen gap until the migration is applied and types are
-    // regenerated (same pattern as businessAccessService.checkAccess).
     const { data, error } = await sb.rpc("appointment_create_walk_in_payment", {
       p_target_id: payload.targetId,
       p_package_name: payload.packageName,
@@ -873,12 +986,11 @@ export const appointmentService = {
       p_method: payload.method,
       p_reference: payload.reference ?? undefined,
       p_items: toRpcItems(payload.items),
+      p_operation: payload.operation ?? "RETAIL_PICKUP",
+      p_client_claim_id: payload.clientClaimId ?? undefined,
     });
     if (error) {
-      if (/INSUFFICIENT_STOCK/i.test(error.message || "")) {
-        throw new Error("An item in this order just sold out — please update the cart and try again.");
-      }
-      throw new Error(error.message || "Couldn't record the payment. Please try again.");
+      throw buildPaymentClaimError(error, "Couldn't record the payment. Please try again.");
     }
     const record = rowToRecord(data);
     return record;

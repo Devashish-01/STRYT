@@ -426,7 +426,7 @@ export async function nearbyAreas(lat: number, lng: number): Promise<GeoPlace[]>
   return results;
 }
 
-export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+export function haversineExactKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6371; // Earth's radius in km
   const dLat = (lat2 - lat1) * Math.PI / 180;
   const dLng = (lng2 - lng1) * Math.PI / 180;
@@ -435,5 +435,9 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
     Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
     Math.sin(dLng / 2) * Math.sin(dLng / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return Math.round(R * c * 10) / 10;
+  return R * c;
+}
+
+export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  return Math.round(haversineExactKm(lat1, lng1, lat2, lng2) * 10) / 10;
 }

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Copy, CheckCircle2, Banknote, QrCode, AlertCircle } from "@/components/Icons";
 import { QRCodeSVG } from "qrcode.react";
 import { useApp } from "@/store";
@@ -29,6 +29,11 @@ interface PaymentMethodPanelProps {
   cashTitle?: string;
   cashBody?: string;
   claiming: boolean;
+  initialMethod?: PaymentMethod;
+  initialReference?: string;
+  onReferenceChange?: (reference: string) => void;
+  disabled?: boolean;
+  hideSubmitButton?: boolean;
   onSubmit: (method: PaymentMethod, reference: string | null) => void;
 }
 
@@ -40,12 +45,24 @@ interface PaymentMethodPanelProps {
 export function PaymentMethodPanel({
   businessUpiId, businessName, amount, txnNote,
   cashTitle = "Pay in cash", cashBody = "Hand over the cash, then tap below. The business confirms they received it before it counts as paid.",
-  claiming, onSubmit,
+  claiming, initialMethod, initialReference = "", onReferenceChange, disabled = false, hideSubmitButton = false, onSubmit,
 }: PaymentMethodPanelProps) {
   const { showToast } = useApp();
   const hasUpi = !!businessUpiId;
-  const [method, setMethod] = useState<PaymentMethod>(hasUpi ? "UPI" : "CASH");
-  const [reference, setReference] = useState("");
+  const [method, setMethod] = useState<PaymentMethod>(() => initialMethod ?? (hasUpi ? "UPI" : "CASH"));
+  const [reference, setReference] = useState(initialReference);
+
+  useEffect(() => {
+    if (initialReference && !reference) {
+      setReference(initialReference);
+    }
+  }, [initialReference, reference]);
+
+  useEffect(() => {
+    if (initialMethod && hasUpi) {
+      setMethod(initialMethod);
+    }
+  }, [initialMethod, hasUpi]);
 
   const upiBase = hasUpi
     ? `upi://pay?pa=${encodeURIComponent(businessUpiId!)}&pn=${encodeURIComponent(businessName)}${amount ? `&am=${amount.toFixed(2)}` : ""}&cu=INR&tn=${encodeURIComponent(txnNote)}`
@@ -57,8 +74,10 @@ export function PaymentMethodPanel({
         <div className="row gap-10" style={{ marginBottom: 20 }}>
           {(["UPI", "CASH"] as PaymentMethod[]).map((m) => (
             <button
+              type="button"
               key={m}
               className="grow"
+              disabled={claiming || disabled}
               style={{
                 padding: "12px 0",
                 borderRadius: 14,
@@ -102,8 +121,10 @@ export function PaymentMethodPanel({
               <div className="semi small" style={{ marginTop: 2 }}>{businessUpiId}</div>
             </div>
             <button
+              type="button"
               className="icon-btn"
               style={{ width: 36, height: 36 }}
+              aria-label="Copy UPI ID"
               onClick={async () => { const ok = await copyText(businessUpiId!); showToast(ok ? "UPI ID copied" : "Couldn't copy"); }}
             ><Copy size={15} /></button>
           </div>
@@ -140,19 +161,26 @@ export function PaymentMethodPanel({
               className="input"
               placeholder="e.g. 423187654321"
               value={reference}
-              onChange={(e) => setReference(e.target.value)}
+              disabled={claiming || disabled}
+              onChange={(e) => {
+                setReference(e.target.value);
+                onReferenceChange?.(e.target.value);
+              }}
             />
             <div className="tiny muted" style={{ marginTop: 4 }}>Helps the business match your payment quickly.</div>
           </div>
 
-          <button
-            className="btn btn-green btn-block"
-            style={{ height: 48, fontSize: 15, fontWeight: 700 }}
-            disabled={claiming}
-            onClick={() => onSubmit("UPI", reference.trim() || null)}
-          >
-            <CheckCircle2 size={18} style={{ display: "inline", marginRight: 8 }} />{claiming ? "Submitting…" : "I have paid"}
-          </button>
+          {!hideSubmitButton && (
+            <button
+              type="button"
+              className="btn btn-green btn-block"
+              style={{ height: 48, fontSize: 15, fontWeight: 700 }}
+              disabled={claiming || disabled}
+              onClick={() => onSubmit("UPI", reference.trim() || null)}
+            >
+              <CheckCircle2 size={18} style={{ display: "inline", marginRight: 8 }} />{claiming ? "Submitting…" : "I have paid"}
+            </button>
+          )}
         </div>
       )}
 
@@ -163,14 +191,17 @@ export function PaymentMethodPanel({
             <div className="semi" style={{ fontSize: 16 }}>{cashTitle}</div>
             <div className="tiny muted center" style={{ maxWidth: 220, lineHeight: 1.6 }}>{cashBody}</div>
           </div>
-          <button
-            className="btn btn-block"
-            style={{ background: "var(--green-600)", color: "var(--white)", fontWeight: 700, height: 48, fontSize: 15 }}
-            disabled={claiming}
-            onClick={() => onSubmit("CASH", null)}
-          >
-            <CheckCircle2 size={18} style={{ display: "inline", marginRight: 8 }} />{claiming ? "Sending…" : "I've paid in cash"}
-          </button>
+          {!hideSubmitButton && (
+            <button
+              type="button"
+              className="btn btn-block"
+              style={{ background: "var(--green-600)", color: "var(--white)", fontWeight: 700, height: 48, fontSize: 15 }}
+              disabled={claiming || disabled}
+              onClick={() => onSubmit("CASH", null)}
+            >
+              <CheckCircle2 size={18} style={{ display: "inline", marginRight: 8 }} />{claiming ? "Sending…" : "I've paid in cash"}
+            </button>
+          )}
         </div>
       )}
     </>

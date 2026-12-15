@@ -22,7 +22,8 @@ import type { Layer as MapLayer } from "./mapIcons";
 import { meIconHtml } from "./mapIcons";
 import { locateWithCalibration } from "@/lib/mapLocate";
 import { RecenterButton, MapEventsController } from "./MapControllers";
-import { SearchBar } from "./SearchBar";
+import { SearchBar, type MapSearchState, type ShopResult } from "./SearchBar";
+import type { UnifiedSearchPage } from "@/services/marketplace/discoveryService";
 
 
 import GuestRadiusNotice from "@/components/GuestRadiusNotice";
@@ -30,7 +31,7 @@ import LocationPickerSheet from "@/components/LocationPickerSheet";
 import { GUEST_RADIUS_KM } from "@/lib/guestMode";
 import { useViewerRadius } from "@/hooks/useViewerRadius";
 import { MapMarkers, type Selected } from "./MapMarkers";
-import { MapCarousel } from "./MapCarousel";
+import { MapCarousel, type MapSearchCarouselContext } from "./MapCarousel";
 import { MapSheet, type MapSheetDetent } from "./MapSheet";
 import MapBottomDock from "./MapBottomDock";
 import { NEXT_DETENT } from "./sheetDetent";
@@ -47,7 +48,9 @@ import { loadMapboxStyle, makeMapboxTransformRequest } from "./mapboxFallback";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import { useMapViewport } from "./useMapViewport";
 import { mapRadiusBounds, isValidLatLng } from "./mapRadiusBounds";
-import { mapCameraPadding } from "./mapCameraPadding";
+import { mapCameraPadding, mapSearchCameraPadding } from "./mapCameraPadding";
+import { computeLocalMatchesBounds } from "./mapSearchHelpers";
+import { formatSearchRadius, hasValidCoordinates, partitionSearchListings } from "@/lib/searchResults";
 import { track, EVENTS } from "@/lib/analytics";
 import { paletteFor, retintFor } from "./mapPalette";
 import { RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
@@ -237,6 +240,17 @@ export default function MapView() {
   // "half"/"full" = the list (old "list" state) at two different heights.
   const [sheetDetent, setSheetDetent] = useState<MapSheetDetent>("peek");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mapSearch, setMapSearch] = useState<MapSearchState>({
+    query: "",
+    submitted: false,
+    loading: false,
+    error: null,
+    result: null,
+    fitSeq: 0,
+  });
+  const preSearchFilterRef = useRef<ResultFilter | null>(null);
+  const lastFittedSeqRef = useRef(0);
+  const [searchRetrySeq, setSearchRetrySeq] = useState(0);
   useEffect(() => {
     localStorage.setItem("settings_map_filter", resultFilter);
   }, [resultFilter]);
@@ -557,19 +571,85 @@ export default function MapView() {
   const mapStories = (nearbyStories ?? []).filter((s) => s.lat && s.lng);
   const places     = (nearbyPlaces ?? []).filter((pl) => pl.lat && pl.lng);
 
-  const filteredBusinesses = businesses.filter((b) => {
+  const isQueryActive = Boolean(mapSearch.query);
+  const hasSearchOrigin = hasValidCoordinates(centerLat, centerLng);
+  const searchPartitioned = useMemo(() => {
+    if (!isQueryActive) return null;
+    return partitionSearchListings({
+      businesses: mapSearch.result?.businesses.data ?? [],
+      providers: mapSearch.result?.providers.data ?? [],
+      query: mapSearch.query,
+      radiusKm: searchRadiusKm,
+      origin: hasSearchOrigin ? { lat: centerLat, lng: centerLng } : undefined,
+      openOnly: availOnly,
+      frontier: {
+        bizHasMore: mapSearch.result?.businesses.page?.has_more ?? false,
+        provHasMore: mapSearch.result?.providers.page?.has_more ?? false,
+        lastRawBiz: mapSearch.result?.lastRawBiz,
+        lastRawProv: mapSearch.result?.lastRawProv,
+      },
+    });
+  }, [isQueryActive, mapSearch.result, mapSearch.query, searchRadiusKm, hasSearchOrigin, centerLat, centerLng, availOnly]);
+
+  // Fit local search matches with HUD padding only after explicit Go/Enter/Search submission,
+  // never redefining the search origin or saved radius and never zooming out on farther-only hits.
+  useEffect(() => {
+    if (!isQueryActive || !mapSearch.submitted || mapSearch.loading) return;
+    if (mapSearch.fitSeq <= lastFittedSeqRef.current) return;
+    lastFittedSeqRef.current = mapSearch.fitSeq;
+    const localPts = (searchPartitioned?.local ?? [])
+      .map((item) => (item.kind === "business" ? item.business : item.provider))
+      .filter((pt) => hasValidCoordinates(pt.lat, pt.lng));
+    const bounds = computeLocalMatchesBounds(localPts);
+    const map = mapRef.current?.getMap();
+    if (!bounds || !map) return;
+    suppressViewportMoveRef.current = true;
+    map.fitBounds(bounds, { padding: mapSearchCameraPadding(), duration: 600 });
+    map.once("moveend", () => { suppressViewportMoveRef.current = false; });
+  }, [isQueryActive, mapSearch.submitted, mapSearch.loading, mapSearch.fitSeq, searchPartitioned]);
+
+  const browseBusinesses = businesses.filter((b) => {
     if (!b.lat || !b.lng) return false;
     if (!availOnly) return true;
     const evalRes = evaluateProviderAvailability(b.hours, b.isAvailableNow, b.availableUntil);
     return evalRes.isOpenNow;
   });
 
-  const filteredProviders = providers.filter((p) => {
+  const browseProviders = providers.filter((p) => {
     if (!p.lat || !p.lng) return false;
     if (!availOnly) return true;
     const evalRes = evaluateProviderAvailability(p.availabilityNote, p.isAvailableNow, p.availableUntil);
     return evalRes.isOpenNow;
   });
+
+  const searchedBusinesses = useMemo(() => {
+    if (!searchPartitioned) return [];
+    const seen = new Set<string>();
+    const out: typeof businesses = [];
+    for (const item of [...searchPartitioned.local, ...searchPartitioned.farther]) {
+      if (item.kind !== "business") continue;
+      if (!hasValidCoordinates(item.business.lat, item.business.lng) || seen.has(item.id)) continue;
+      seen.add(item.id);
+      out.push(item.business);
+    }
+    return out;
+  }, [searchPartitioned]);
+
+  const searchedProviders = useMemo(() => {
+    if (!searchPartitioned) return [];
+    const seen = new Set<string>();
+    const out: typeof providers = [];
+    for (const item of [...searchPartitioned.local, ...searchPartitioned.farther]) {
+      if (item.kind !== "provider") continue;
+      if (!hasValidCoordinates(item.provider.lat, item.provider.lng) || seen.has(item.id)) continue;
+      seen.add(item.id);
+      out.push(item.provider);
+    }
+    return out;
+  }, [searchPartitioned]);
+
+  const filteredBusinesses = isQueryActive ? searchedBusinesses : browseBusinesses;
+  const filteredProviders = isQueryActive ? searchedProviders : browseProviders;
 
   const nearbyRequests = requests.filter((r) => {
     if (!r.lat || !r.lng) return false;
@@ -577,23 +657,119 @@ export default function MapView() {
     return distanceKm(centerLat, centerLng, r.lat, r.lng) <= searchRadiusKm;
   });
 
-  // Gated the same way the old sheet's props were: a layer that's off isn't
-  // just hidden on the map, it's excluded from the carousel and the filter
-  // chip's counts too — switching to "Shops" means providers/requests/stories
-  // weren't fetched into these lists at all, not merely filtered out below.
-  const shownBusinesses = layers.business ? filteredBusinesses : [];
-  const shownProviders = layers.provider ? filteredProviders : [];
-  const shownRequests = layers.request ? nearbyRequests : [];
-  const shownStories = layers.story ? mapStories : [];
-  const shownPlaces = layers.place ? places : [];
-  const resultCounts: Record<ResultFilter, number> = {
-    all: shownBusinesses.length + shownProviders.length + shownRequests.length + shownStories.length,
-    business: shownBusinesses.length,
-    provider: shownProviders.length,
-    request: shownRequests.length,
-    story: shownStories.length,
-    place: shownPlaces.length,
-  };
+  // During active search, unrelated layers (requests, stories, places, heatmap) are cleared so
+  // only matching venues & providers render; clearing search restores previous layers.
+  const shownBusinesses = (isQueryActive || layers.business) && resultFilter !== "provider" ? filteredBusinesses : [];
+  const shownProviders = (isQueryActive || layers.provider) && resultFilter !== "business" ? filteredProviders : [];
+  const shownRequests = !isQueryActive && layers.request ? nearbyRequests : [];
+  const shownStories = !isQueryActive && layers.story ? mapStories : [];
+  const shownPlaces = !isQueryActive && layers.place ? places : [];
+  const resultCounts: Record<ResultFilter, number> = isQueryActive
+    ? {
+        all: filteredBusinesses.length + filteredProviders.length,
+        business: filteredBusinesses.length,
+        provider: filteredProviders.length,
+        request: 0,
+        story: 0,
+        place: 0,
+      }
+    : {
+        all: shownBusinesses.length + shownProviders.length + shownRequests.length + shownStories.length,
+        business: shownBusinesses.length,
+        provider: shownProviders.length,
+        request: shownRequests.length,
+        story: shownStories.length,
+        place: shownPlaces.length,
+      };
+
+  const markerLayers = useMemo<Record<MapLayer, boolean>>(
+    () => isQueryActive
+      ? {
+          business: resultFilter !== "provider",
+          provider: resultFilter !== "business",
+          request: false,
+          story: false,
+          place: false,
+        }
+      : layers,
+    [isQueryActive, resultFilter, layers],
+  );
+
+  const mapSearchContext = useMemo<MapSearchCarouselContext | null>(() => {
+    if (!isQueryActive || !searchPartitioned) return null;
+    const filteredPartitioned =
+      resultFilter === "business"
+        ? {
+            ...searchPartitioned,
+            local: searchPartitioned.local.filter((i) => i.kind === "business"),
+            farther: searchPartitioned.farther.filter((i) => i.kind === "business"),
+            unknown: searchPartitioned.unknown.filter((i) => i.kind === "business"),
+            allOrdered: searchPartitioned.allOrdered.filter((i) => i.kind === "business"),
+          }
+        : resultFilter === "provider"
+          ? {
+              ...searchPartitioned,
+              local: searchPartitioned.local.filter((i) => i.kind === "provider"),
+              farther: searchPartitioned.farther.filter((i) => i.kind === "provider"),
+              unknown: searchPartitioned.unknown.filter((i) => i.kind === "provider"),
+              allOrdered: searchPartitioned.allOrdered.filter((i) => i.kind === "provider"),
+            }
+          : searchPartitioned;
+
+    const firstFarther = filteredPartitioned.farther.find((item) => {
+      const pt = item.kind === "business" ? item.business : item.provider;
+      return hasValidCoordinates(pt.lat, pt.lng);
+    });
+    return {
+      query: mapSearch.query,
+      radiusLabel: formatSearchRadius(searchRadiusKm, t("radius_world_label")),
+      isWorld,
+      hasOrigin: hasSearchOrigin,
+      partitioned: filteredPartitioned,
+      onPanToNearestFarther: firstFarther
+        ? () => {
+            const pt = firstFarther.kind === "business" ? firstFarther.business : firstFarther.provider;
+            setSelected({ kind: firstFarther.kind, id: firstFarther.id });
+            easeToPoint(pt.lat, pt.lng);
+          }
+        : undefined,
+    };
+  }, [isQueryActive, searchPartitioned, resultFilter, mapSearch.query, searchRadiusKm, isWorld, hasSearchOrigin, t]);
+
+  function handleSearchStateChange(nextState: MapSearchState) {
+    setMapSearch((prev) => {
+      if (!prev.query && nextState.query) {
+        if (resultFilter !== "all" && resultFilter !== "business" && resultFilter !== "provider") {
+          preSearchFilterRef.current = resultFilter;
+          setResultFilter("all");
+        }
+      } else if (prev.query && !nextState.query) {
+        if (preSearchFilterRef.current) {
+          setResultFilter(preSearchFilterRef.current);
+          preSearchFilterRef.current = null;
+        }
+        setSelected(null);
+      }
+      return nextState;
+    });
+  }
+
+  function handlePickSingleShop(item: ShopResult, activeResult: UnifiedSearchPage | null, activeQuery: string) {
+    if (resultFilter !== "all" && resultFilter !== item.kind) {
+      if (preSearchFilterRef.current == null) preSearchFilterRef.current = resultFilter;
+      setResultFilter("all");
+    }
+    setMapSearch((prev) => ({
+      ...prev,
+      query: activeQuery,
+      submitted: true,
+      loading: false,
+      error: null,
+      result: activeResult ?? prev.result,
+    }));
+    setSelected({ kind: item.kind, id: item.id });
+    easeToPoint(item.lat, item.lng);
+  }
 
   const brandColor = useMemo(() => resolveToken("--brand-600", "#7c2fe8"), []);
   // Ring shows the area the RESULTS came from, so a user who has panned away
@@ -607,23 +783,23 @@ export default function MapView() {
   const selectedCoords = useMemo(() => {
     if (!selected) return null;
     if (selected.kind === "business") {
-      const b = businesses.find((x) => x.id === selected.id);
+      const b = filteredBusinesses.find((x) => x.id === selected.id);
       return b && b.lat && b.lng ? { lat: b.lat, lng: b.lng } : null;
     }
     if (selected.kind === "provider") {
-      const p = providers.find((x) => x.id === selected.id);
+      const p = filteredProviders.find((x) => x.id === selected.id);
       return p && p.lat && p.lng ? { lat: p.lat, lng: p.lng } : null;
     }
-    if (selected.kind === "request") {
+    if (!isQueryActive && selected.kind === "request") {
       const r = requests.find((x) => x.id === selected.id);
       return r && r.lat && r.lng ? { lat: r.lat, lng: r.lng } : null;
     }
-    if (selected.kind === "place") {
+    if (!isQueryActive && selected.kind === "place") {
       const pl = places.find((x) => x.id === selected.id);
       return pl && pl.lat && pl.lng ? { lat: pl.lat, lng: pl.lng } : null;
     }
     return null;
-  }, [selected, businesses, providers, requests, places]);
+  }, [selected, isQueryActive, filteredBusinesses, filteredProviders, requests, places]);
 
   const compassLineGeoJSON = useMemo<GeoJSON.Feature<GeoJSON.LineString> | null>(() => {
     if (!selectedCoords) return null;
@@ -647,7 +823,7 @@ export default function MapView() {
   // describing shops that are no longer even shown.
   const heatPurpleRgb = useMemo(() => hexToRgb(resolveToken("--brand-500", "#8b47f5")), []);
   const heatAmberRgb = useMemo(() => hexToRgb(resolveToken("--accent-400", "#ffba2b")), []);
-  const showHeat = shownBusinesses.length >= HEAT_MIN_BUSINESSES;
+  const showHeat = !isQueryActive && shownBusinesses.length >= HEAT_MIN_BUSINESSES;
   // Plain, not memoized — shownBusinesses is itself a fresh array every
   // render (same as resultCounts above), so a useMemo here would never
   // actually stabilize; mapping it is cheap enough not to need to.
@@ -694,9 +870,12 @@ export default function MapView() {
           <SearchBar
             centerLat={centerLat}
             centerLng={centerLng}
+            radiusKm={searchRadiusKm}
             onPickArea={(place) => flyToPlace(place.lat, place.lng)}
-            onPickShop={(shop) => flyToPlace(shop.lat, shop.lng)}
+            onPickShop={handlePickSingleShop}
+            onSearchStateChange={handleSearchStateChange}
             onResultsVisibleChange={setSearchOpen}
+            retrySeq={searchRetrySeq}
             areaLabel={area}
             onOpenAreaPicker={() => setAreaPickerOpen(true)}
           />
@@ -943,11 +1122,11 @@ export default function MapView() {
         )}
 
         <MapMarkers
-          layers={layers}
+          layers={markerLayers}
           filteredBusinesses={filteredBusinesses}
           filteredProviders={filteredProviders}
-          nearbyRequests={nearbyRequests}
-          mapStories={mapStories}
+          nearbyRequests={shownRequests}
+          mapStories={shownStories}
           filteredPlaces={shownPlaces}
           onStoryClick={(stories, idx) => setStoryViewer({ stories, idx })}
           selected={selected}
@@ -1034,9 +1213,16 @@ export default function MapView() {
           <MapCarousel
             centerLat={centerLat}
             centerLng={centerLng}
-            loading={bizLoading || provLoading}
-            failed={!!(bizError || provError)}
-            onRetry={() => { refetchBiz(); refetchProv(); }}
+            loading={isQueryActive ? mapSearch.loading : (bizLoading || provLoading)}
+            failed={isQueryActive ? Boolean(mapSearch.error) : !!(bizError || provError)}
+            onRetry={() => {
+              if (isQueryActive) {
+                setSearchRetrySeq((n) => n + 1);
+              } else {
+                refetchBiz();
+                refetchProv();
+              }
+            }}
             businesses={shownBusinesses}
             providers={shownProviders}
             requests={shownRequests}
@@ -1047,6 +1233,7 @@ export default function MapView() {
             onEaseTo={easeToPoint}
             onStoryClick={(stories, idx) => setStoryViewer({ stories, idx })}
             isListView={sheetDetent !== "peek"}
+            searchContext={mapSearchContext}
           />
         </MapSheet>
       )}

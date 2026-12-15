@@ -1,6 +1,28 @@
 import { getSupabase } from "@/lib/supabaseClient";
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { track, EVENTS } from "@/lib/analytics";
+
+interface NotificationChannelSettingsPluginInterface {
+  getDeliveryStatus(): Promise<{
+    appNotificationsEnabled: boolean;
+    channelExists: boolean;
+    channelImportance?: number;
+    channelBlocked: boolean;
+    channelSilent: boolean;
+  }>;
+  openNotificationSettings(): Promise<void>;
+}
+
+const NotificationChannelSettings = registerPlugin<NotificationChannelSettingsPluginInterface>("NotificationChannelSettings");
+
+export interface PushDeliveryStatus {
+  platform: "android" | "ios" | "web";
+  permission: "granted" | "denied" | "prompt" | "unsupported";
+  channelBlocked: boolean;
+  channelSilent: boolean;
+  canRequestPermission: boolean;
+  canOpenNativeSettings: boolean;
+}
 
 function loadNativePush() {
   // Capacitor's plugin proxy exposes callable properties for any method,
@@ -135,6 +157,7 @@ export async function registerPush(userId: string, options: { requestPermission?
               type: String(data.type ?? "SYSTEM"),
               entity_type: typeof data.entity_type === "string" ? data.entity_type : undefined,
               entity_id: typeof data.entity_id === "string" ? data.entity_id : undefined,
+              silent: data.silent === true || data.silent === "true",
             };
             // Android FCM hides OS banners while the app is foregrounded, so surface it to the in-app realtime bus.
             window.dispatchEvent(new CustomEvent("push-received", { detail: payload }));
@@ -279,4 +302,98 @@ export async function canOfferPushPermission(): Promise<boolean> {
       "serviceWorker" in navigator && "PushManager" in window && "Notification" in window &&
       Notification.permission === "default";
   } catch { return false; }
+}
+
+/**
+ * Inspects current OS permission and Android channel state read-only so
+ * NotificationSettings can guide the user without overriding muted channels.
+ */
+export async function getPushDeliveryStatus(): Promise<PushDeliveryStatus> {
+  if (Capacitor.isNativePlatform()) {
+    const plat = Capacitor.getPlatform() === "ios" ? "ios" : "android";
+    try {
+      const { PushNotifications } = await loadNativePush();
+      const { receive } = await PushNotifications.checkPermissions();
+      const perm = receive === "granted"
+        ? "granted"
+        : receive === "denied"
+          ? "denied"
+          : "prompt";
+      if (plat === "android") {
+        let appEnabled = perm === "granted";
+        let channelBlocked = false;
+        let channelSilent = false;
+        try {
+          const ch = await NotificationChannelSettings.getDeliveryStatus();
+          appEnabled = ch.appNotificationsEnabled;
+          channelBlocked = ch.channelBlocked;
+          channelSilent = ch.channelSilent;
+        } catch {
+          // Older APK binary without NotificationChannelSettingsPlugin
+        }
+        return {
+          platform: "android",
+          permission: !appEnabled && perm === "granted" ? "denied" : perm,
+          channelBlocked,
+          channelSilent,
+          canRequestPermission: perm === "prompt",
+          canOpenNativeSettings: true,
+        };
+      }
+      return {
+        platform: "ios",
+        permission: perm,
+        channelBlocked: false,
+        channelSilent: false,
+        canRequestPermission: perm === "prompt",
+        canOpenNativeSettings: false,
+      };
+    } catch {
+      return {
+        platform: plat,
+        permission: "unsupported",
+        channelBlocked: false,
+        channelSilent: false,
+        canRequestPermission: false,
+        canOpenNativeSettings: plat === "android",
+      };
+    }
+  }
+
+  const webSupported =
+    typeof window !== "undefined" &&
+    "Notification" in window &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window;
+  if (!webSupported) {
+    return {
+      platform: "web",
+      permission: "unsupported",
+      channelBlocked: false,
+      channelSilent: false,
+      canRequestPermission: false,
+      canOpenNativeSettings: false,
+    };
+  }
+  const webPerm = Notification.permission === "granted"
+    ? "granted"
+    : Notification.permission === "denied"
+      ? "denied"
+      : "prompt";
+  return {
+    platform: "web",
+    permission: webPerm,
+    channelBlocked: webPerm === "denied",
+    channelSilent: false,
+    canRequestPermission: webPerm === "prompt" && !import.meta.env.DEV && Boolean((import.meta as any).env?.VITE_VAPID_PUBLIC_KEY),
+    canOpenNativeSettings: false,
+  };
+}
+
+/** Opens the Android OS App Notification Settings screen when the user chooses to enable delivery or sound. */
+export async function openNativeNotificationSettings(): Promise<void> {
+  if (!Capacitor.isNativePlatform() || Capacitor.getPlatform() !== "android") return;
+  try {
+    await NotificationChannelSettings.openNotificationSettings();
+  } catch { /* older binary without native plugin */ }
 }

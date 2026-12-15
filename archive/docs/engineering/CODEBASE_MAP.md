@@ -307,8 +307,8 @@ A good template for an end-to-end flow.
 
 **`MapView/`** is a folder, not a file — entry is `index.tsx`, plus `AvatarPin`, `LocationPinDrop`,
 `MapCarousel`, `MapControllers`, `MapFilterStrip`, `MapMarkers`, `MapSheet`, `SearchBar`,
-`SearchThisArea`, `mapIcons.ts`, `mapPalette.ts`, `mapboxFallback.ts`, `useLocationPinDrop.ts`,
-`useMapViewport.ts`, `__tests__/`.
+`SearchThisArea`, `mapCameraPadding.ts`, `mapIcons.ts`, `mapPalette.ts`, `mapSearchHelpers.ts`,
+`mapboxFallback.ts`, `useLocationPinDrop.ts`, `useMapViewport.ts`, `__tests__/`.
 
 **auth/** `PhoneEntry`, `OtpVerify`, `TermsAccept`, `UserOnboard`, `DeletionPending`;
 **auth/onboard/** (`UserOnboard`'s beats) `BeatFrame`, `BeatHandle`, `BeatIdentity`, `BeatInterests`,
@@ -354,6 +354,8 @@ holds the files.
 | `business/PgSetupPanel.tsx` | PG occupancy type, target audience, meals/mess, amenities, due day, notice period, typical deposit, rules, UPI/QR & quick photo/room links |
 | `states.tsx` | `Skeleton`, `ListSkeleton`, `ErrorView` |
 | `AppointmentSheet.tsx` | Booking bottom-sheet (§8) |
+| `appointments/` | `BookingAppointmentCard.tsx`, `bookingPresentation.ts`, `CompactOrderCard.tsx` (distinct business/provider booking cards) |
+| `PaymentClaimStatusBanner.tsx`, `PaymentMethodPanel.tsx`, `PaymentStatusCard.tsx` | Accessible inline payment claim guidance (`Check status`, `Contact support`), UPI/Cash panels & status badges |
 | `ReviewSheet.tsx` | Write-a-review sheet |
 | `ReportSheet.tsx` | Report entity |
 | `ShareCard.tsx` | Shareable card modal |
@@ -376,7 +378,10 @@ holds the files.
 - **`src/lib/`** — `supabaseClient.ts`, `caseMap.ts`, `supabasePage.ts`, `apiClient.ts` (`ApiError`, `Page`),
   `auth.ts` (`tokenStore`), `geocode.ts` (`haversineKm`, reverse geocode), `alias.ts` (privacy alias),
   `i18n.ts` (context + `useI18n`; the provider is `i18n/I18nProvider.tsx`), `format.ts` (`inr`, `distanceLabel`,
-  `formatDate`), `notificationTone.ts`, `categoryTree.ts`, `deliveryStatus.ts`, `businessAccess.ts`
+  `formatDate`), `notificationTone.ts`, `notificationAlerts.ts` (quiet hours, `AlertDeduplicator`, foreground sound chime),
+  `paymentClaims.ts` (`createPaymentClaimEngine`, `resolveWalkInPaymentOperation`, `canOfferWalkInCatalogPay`, `classifyPaymentClaimError`, `sanitizePaymentDiagnostic`),
+  `searchResults.ts` (`computeExactDistanceKm`, `partitionSearchListings` monotone merge-frontier pagination),
+  `categoryTree.ts`, `deliveryStatus.ts`, `businessAccess.ts`
   (`useBusinessAccess`), `pinGateState.ts` (`resolveConsolePinGate` cold-reload PIN gate check), `openExternal.ts` (every external link; `tel:` is the one exception),
   `clipboard.ts`, `returnTo.ts`, `pushNotifications.ts`, `leafletIcon.ts`, `mock.ts`.
   `phone.ts` (normalise, format and check numbers; `contactNumberProblem` is the rule for listing numbers) and
@@ -508,7 +513,8 @@ MCP, or the migration that last defined it) — don't reconstruct from memory/su
 rewrite of `reschedule_appointment` this way silently dropped four guards (`is_walk_in` rejection, an
 optimistic-concurrency check, the "Rescheduled" note, notes truncation) that had to be restored in a
 follow-up migration once caught by a functional test.
-**Release `v1.0.107` additions (`2f3645a` – `19b1d0f`):**
+- **2026-12-15 (`ISSUE-039`–`043`):** Added `paymentClaims.ts` + `usePaymentClaimController.ts` + `PaymentClaimStatusBanner.tsx` (safe itemized walk-in service claims & lost-response reconciliation), `searchResults.ts` + `discoveryService.searchUnified` (exact unrounded `Within {radius}` / `Farther away` / `Distance unknown` sorting across merged results), `MapView/mapSearchHelpers.ts` (map query submit, deconflicted pins & bidirectional card<->pin sync), `BookingAppointmentCard.tsx` + `bookingPresentation.ts` (distinct business vs provider booking presentation), and `notificationAlerts.ts` + `NotificationChannelSettingsPlugin.java` + APNs/Web Push foreground/sound/channel hardening.
+- **Release `v1.0.107` additions (`2f3645a` – `19b1d0f`):**
 - **Hat navigation isolation & session teardown:** `src/lib/hatNavigation.ts`, `src/lib/accountSessionStorage.ts`, `src/lib/providerSignOut.ts`, `src/lib/nativeAppSettings.ts`, and `src/components/notifications/RecentHatsNotifications.tsx` (last 12h multi-hat login digest).
 - **Feature-first storefronts & startup location:** `src/lib/sellerFeatures.ts`, `src/components/common/SellerFeatureGuard.tsx`, `src/screens/provider/ProviderFeatures.tsx`, `src/lib/startupLocation.ts`, and `src/components/location/StartupLocation.tsx`.
 - **Category moderation & security hardening:** `src/components/business/ListingCategoryChangeStatus.tsx`, `src/components/admin/CategoryChangeQueue.tsx`, `listing_category_change_requests`, `follow_requests`, `20261205000100_protect_lead_identities.sql`, `20261205000200_fix_rating_reply_notification_access.sql`.

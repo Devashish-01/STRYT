@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Search as SearchIcon, X, TrendingUp, Clock, Bell } from "@/components/Icons";
+import { Search as SearchIcon, X, TrendingUp, Clock, Bell, MapPin } from "@/components/Icons";
 import { catalogService, discoveryService } from "@/services";
 import { useQuery } from "@/hooks/useApi";
 import { ListSkeleton, ErrorView } from "@/components/states";
@@ -10,7 +10,6 @@ import { EmptyState } from "@/components/common";
 import { NoResultsIllustration } from "@/components/illustrations";
 import { useApp } from "@/store";
 import { useI18n, englishStrings } from "@/lib/i18n";
-import { evaluateProviderAvailability } from "@/utils/availability";
 import type { Business, Provider } from "@/types";
 import { errorMessage } from "@/lib/errorMessage";
 import { track, EVENTS } from "@/lib/analytics";
@@ -19,8 +18,14 @@ import { useViewerRadius } from "@/hooks/useViewerRadius";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { normalizeSearchText } from "@/lib/searchText";
 import { nextWidenRadius } from "@/lib/widenRadius";
-import { formatRadius } from "@/lib/viewerRadius";
+import { GUEST_RADIUS_KM } from "@/lib/guestMode";
 import { WORLD_RADIUS_KM } from "@/utils/constants";
+import {
+  formatSearchRadius,
+  hasValidCoordinates,
+  partitionSearchListings,
+  type SearchListingItem,
+} from "@/lib/searchResults";
 
 const TREND_KEYS = ["search_trend_1", "search_trend_2", "search_trend_3", "search_trend_4", "search_trend_5", "search_trend_6"] as const;
 const RECENT_KEY = "stryt_recent_searches";
@@ -55,9 +60,16 @@ export default function Search() {
   const { user, showToast, isGuest } = useApp();
   const { t, tf } = useI18n();
   const { radiusKm, setRadiusKm } = useViewerRadius();
-  // Without a location the search is not bounded by distance, so there is no radius to show.
-  const hasLocation = !!(user.lat && user.lng);
-  const widerKm = !isGuest && hasLocation && radiusKm < WORLD_RADIUS_KM ? nextWidenRadius(radiusKm) ?? WORLD_RADIUS_KM : null;
+  const effectiveRadiusKm = isGuest ? Math.min(radiusKm, GUEST_RADIUS_KM) : radiusKm;
+  // Single authoritative search origin — never substitute a city centroid when missing.
+  const hasLocation = hasValidCoordinates(user.lat, user.lng);
+  const searchOrigin = useMemo(
+    () => (hasLocation ? { lat: user.lat!, lng: user.lng! } : undefined),
+    [hasLocation, user.lat, user.lng],
+  );
+  const originLat = searchOrigin?.lat;
+  const originLng = searchOrigin?.lng;
+  const widerKm = !isGuest && hasLocation && effectiveRadiusKm < WORLD_RADIUS_KM ? nextWidenRadius(effectiveRadiusKm) ?? WORLD_RADIUS_KM : null;
 
   // Debounce input so we don't hit the API on every keystroke.
   useEffect(() => {
@@ -66,13 +78,17 @@ export default function Search() {
   }, [q]);
 
   const query = debounced.toLowerCase();
+  const searchEpochKey = `${query}:${effectiveRadiusKm}:${hasLocation ? `${originLat!.toFixed(5)}:${originLng!.toFixed(5)}` : "noloc"}`;
+  const searchEpochRef = useRef(searchEpochKey);
+  searchEpochRef.current = searchEpochKey;
+
   const { data: leaves } = useQuery(() => catalogService.leaves(), [], "catalog:leaves");
   const { data: results, loading, error, refetch } = useQuery(
     () => (query
-      ? discoveryService.search(query, { lat: user.lat || undefined, lng: user.lng || undefined, radius: radiusKm })
+      ? discoveryService.searchUnified(query, { lat: originLat, lng: originLng, radius: effectiveRadiusKm })
       : Promise.resolve(null)),
-    [query, user.lat, user.lng, radiusKm],
-    query ? `search:${query}:${radiusKm}:${(user.lat ?? 0).toFixed(2)}:${(user.lng ?? 0).toFixed(2)}` : undefined
+    [query, originLat, originLng, effectiveRadiusKm],
+    query ? `search:${searchEpochKey}` : undefined,
   );
   const { data: savedSearches, refetch: refetchSaved } = useQuery(() => discoveryService.savedSearches(), [user.id], `search:saved:${user.id}`);
   const saved = savedSearches ?? [];
@@ -80,16 +96,32 @@ export default function Search() {
   const isSaved = saved.some(matchesQuery);
   const requireAuth = useRequireAuth();
 
-  // Load-more pagination — same extra/cursor/hasMore idiom used elsewhere,
-  // doubled since a search hits two independent entity feeds.
+  // Load-more pagination — advances whichever stream still has more rows,
+  // guarded by searchEpochRef so an in-flight response after radius/query change is discarded.
   const [extraBiz, setExtraBiz] = useState<Business[]>([]);
   const [bizCursor, setBizCursor] = useState<string | null>(null);
   const [bizHasMore, setBizHasMore] = useState(false);
+  const [lastRawBiz, setLastRawBiz] = useState<Business | undefined>(undefined);
   const [loadingMoreBiz, setLoadingMoreBiz] = useState(false);
   const [extraProv, setExtraProv] = useState<Provider[]>([]);
   const [provCursor, setProvCursor] = useState<string | null>(null);
   const [provHasMore, setProvHasMore] = useState(false);
+  const [lastRawProv, setLastRawProv] = useState<Provider | undefined>(undefined);
   const [loadingMoreProv, setLoadingMoreProv] = useState(false);
+
+  // Reset pagination immediately when query, radius, or origin changes (before new query settles)
+  useEffect(() => {
+    setExtraBiz([]);
+    setBizCursor(null);
+    setBizHasMore(false);
+    setLastRawBiz(undefined);
+    setLoadingMoreBiz(false);
+    setExtraProv([]);
+    setProvCursor(null);
+    setProvHasMore(false);
+    setLastRawProv(undefined);
+    setLoadingMoreProv(false);
+  }, [searchEpochKey]);
 
   // One search_performed per query. The typed text never leaves the device — only that there was one. Keyed on the
   // query, because a cached result and its revalidation arrive as two result sets for the same search.
@@ -110,16 +142,25 @@ export default function Search() {
     setExtraBiz([]);
     setBizCursor(results?.businesses.page?.next_cursor ?? null);
     setBizHasMore(results?.businesses.page?.has_more ?? false);
+    setLastRawBiz(results?.lastRawBiz);
     setExtraProv([]);
     setProvCursor(results?.providers.page?.next_cursor ?? null);
     setProvHasMore(results?.providers.page?.has_more ?? false);
+    setLastRawProv(results?.lastRawProv);
   }, [results]);
 
   async function loadMoreBiz() {
     if (!bizCursor || loadingMoreBiz || !query) return;
+    const epoch = searchEpochKey;
     setLoadingMoreBiz(true);
     try {
-      const next = await discoveryService.search(query, { lat: user.lat || undefined, lng: user.lng || undefined, radius: radiusKm, bizCursor });
+      const next = await discoveryService.searchUnified(query, {
+        lat: originLat,
+        lng: originLng,
+        radius: effectiveRadiusKm,
+        bizCursor,
+      });
+      if (searchEpochRef.current !== epoch) return;
       setExtraBiz((prev) => {
         const existingIds = new Set([...(results?.businesses.data ?? []).map((b) => b.id), ...prev.map((b) => b.id)]);
         const newItems = next.businesses.data.filter((b) => !existingIds.has(b.id));
@@ -127,17 +168,25 @@ export default function Search() {
       });
       setBizCursor(next.businesses.page?.next_cursor ?? null);
       setBizHasMore(next.businesses.page?.has_more ?? false);
+      if (next.lastRawBiz) setLastRawBiz(next.lastRawBiz);
     } catch {
-      showToast(t("catlist_load_more_failed"));
+      if (searchEpochRef.current === epoch) showToast(t("catlist_load_more_failed"));
     } finally {
-      setLoadingMoreBiz(false);
+      if (searchEpochRef.current === epoch) setLoadingMoreBiz(false);
     }
   }
   async function loadMoreProv() {
     if (!provCursor || loadingMoreProv || !query) return;
+    const epoch = searchEpochKey;
     setLoadingMoreProv(true);
     try {
-      const next = await discoveryService.search(query, { lat: user.lat || undefined, lng: user.lng || undefined, radius: radiusKm, provCursor });
+      const next = await discoveryService.searchUnified(query, {
+        lat: originLat,
+        lng: originLng,
+        radius: effectiveRadiusKm,
+        provCursor,
+      });
+      if (searchEpochRef.current !== epoch) return;
       setExtraProv((prev) => {
         const existingIds = new Set([...(results?.providers.data ?? []).map((p) => p.id), ...prev.map((p) => p.id)]);
         const newItems = next.providers.data.filter((p) => !existingIds.has(p.id));
@@ -145,28 +194,70 @@ export default function Search() {
       });
       setProvCursor(next.providers.page?.next_cursor ?? null);
       setProvHasMore(next.providers.page?.has_more ?? false);
+      if (next.lastRawProv) setLastRawProv(next.lastRawProv);
     } catch {
-      showToast(t("catlist_load_more_failed"));
+      if (searchEpochRef.current === epoch) showToast(t("catlist_load_more_failed"));
     } finally {
-      setLoadingMoreProv(false);
+      if (searchEpochRef.current === epoch) setLoadingMoreProv(false);
     }
   }
 
-  const rawBizResults = [...(results?.businesses.data ?? []), ...extraBiz];
-  const rawProvResults = [...(results?.providers.data ?? []), ...extraProv];
-  const bizResults = openOnly
-    ? rawBizResults.filter((b) => evaluateProviderAvailability(b.hours, b.isAvailableNow, b.availableUntil).isOpenNow)
-    : rawBizResults;
-  const provResults = openOnly
-    ? rawProvResults.filter((p) => evaluateProviderAvailability(p.availabilityNote, p.isAvailableNow, p.availableUntil).isOpenNow)
-    : rawProvResults;
+  const rawBizResults = useMemo(
+    () => [...(results?.businesses.data ?? []), ...extraBiz],
+    [results?.businesses.data, extraBiz],
+  );
+  const rawProvResults = useMemo(
+    () => [...(results?.providers.data ?? []), ...extraProv],
+    [results?.providers.data, extraProv],
+  );
+
+  const frontier = useMemo(
+    () => ({ bizHasMore, provHasMore, lastRawBiz, lastRawProv }),
+    [bizHasMore, provHasMore, lastRawBiz, lastRawProv],
+  );
+
+  const rawPartitioned = useMemo(
+    () => partitionSearchListings({
+      businesses: rawBizResults,
+      providers: rawProvResults,
+      query,
+      radiusKm: effectiveRadiusKm,
+      origin: searchOrigin,
+      openOnly: false,
+      frontier,
+    }),
+    [rawBizResults, rawProvResults, query, effectiveRadiusKm, searchOrigin, frontier],
+  );
+
+  const partitioned = useMemo(
+    () => (openOnly
+      ? partitionSearchListings({
+          businesses: rawBizResults,
+          providers: rawProvResults,
+          query,
+          radiusKm: effectiveRadiusKm,
+          origin: searchOrigin,
+          openOnly: true,
+          frontier,
+        })
+      : rawPartitioned),
+    [openOnly, rawBizResults, rawProvResults, query, effectiveRadiusKm, searchOrigin, frontier, rawPartitioned],
+  );
+
   const catResults = query ? (leaves ?? []).filter((c) => c.name.toLowerCase().includes(query)) : [];
-  const total = bizResults.length + provResults.length;
-  const rawTotal = rawBizResults.length + rawProvResults.length;
+  const total = partitioned.totalCount;
+  const rawTotal = rawPartitioned.totalCount;
   const searching = !!query && loading;
   const loadingMore = loadingMoreBiz || loadingMoreProv;
-  const extraBizIds = new Set(extraBiz.map((b) => b.id));
-  const extraProvIds = new Set(extraProv.map((p) => p.id));
+  const extraBizIds = useMemo(() => new Set(extraBiz.map((b) => b.id)), [extraBiz]);
+  const extraProvIds = useMemo(() => new Set(extraProv.map((p) => p.id)), [extraProv]);
+  const radiusLabel = formatSearchRadius(effectiveRadiusKm, t("radius_world_label"));
+
+  const renderListingCard = (item: SearchListingItem) => (
+    item.kind === "provider"
+      ? <ProviderCard key={`p-${item.id}`} p={item.provider} entranceClass={extraProvIds.has(item.id) ? "queue-row-enter" : "fade-up"} />
+      : <BusinessCardWide key={`b-${item.id}`} b={item.business} entranceClass={extraBizIds.has(item.id) ? "queue-row-enter" : "fade-up"} />
+  );
 
   // Remember a search once it settles and actually returns results — that's the
   // user's real recent history (deduped, most-recent-first, capped at 8).
@@ -206,8 +297,8 @@ export default function Search() {
       if (isSaved) {
         for (const match of saved.filter(matchesQuery)) await discoveryService.removeSavedSearch(match.id);
         showToast(t("search_alert_removed"));
-      } else {
-        await discoveryService.saveSearch(debounced, user.lat || undefined, user.lng || undefined, radiusKm);
+              } else {
+        await discoveryService.saveSearch(debounced, originLat, originLng, effectiveRadiusKm);
         showToast(tf("search_will_notify", { query: debounced }));
       }
       refetchSaved();
@@ -309,7 +400,7 @@ export default function Search() {
           <ListSkeleton count={3} />
         ) : error ? (
           <ErrorView error={error} onRetry={refetch} />
-        ) : total === 0 && catResults.length === 0 ? (
+        ) : total === 0 && catResults.length === 0 && !bizHasMore && !provHasMore ? (
           openOnly && rawTotal > 0 ? (
             <div className="col center" style={{ gap: 14, padding: "32px 16px" }}>
               <EmptyState
@@ -332,12 +423,17 @@ export default function Search() {
                 title={tf("search_no_results", { query: debounced })}
                 text={isGuest
                   ? t("radius_guest_limit_hint")
-                  : hasLocation && radiusKm < WORLD_RADIUS_KM
-                    ? tf("search_no_results_radius_hint", { radius: formatRadius(radiusKm, t("radius_world_label")) })
+                  : hasLocation && effectiveRadiusKm < WORLD_RADIUS_KM
+                    ? tf("search_no_results_radius_hint", { radius: radiusLabel })
                     : t("search_no_results_hint")}
               />
+              {!hasLocation && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => nav("/settings/location")}>
+                  <MapPin size={14} /> {t("search_set_location_cta")}
+                </button>
+              )}
               {hasLocation && !isGuest && (
-                <RadiusDropdown value={radiusKm} onChange={setRadiusKm} label={t("search_radius")} />
+                <RadiusDropdown value={effectiveRadiusKm} onChange={setRadiusKm} label={t("search_radius")} />
               )}
               {widerKm !== null && (
                 <div className="row wrap center gap-8">
@@ -359,6 +455,14 @@ export default function Search() {
           )
         ) : (
           <div className="page-pad col gap-14">
+            {!hasLocation && (
+              <div className="card card-condensed row between align-center gap-10" style={{ padding: "10px 12px", background: "var(--brand-50)", borderColor: "var(--brand-200)" }}>
+                <span className="tiny muted">{t("search_location_unavailable_banner")}</span>
+                <button type="button" className="btn btn-outline btn-sm" style={{ flexShrink: 0 }} onClick={() => nav("/settings/location")}>
+                  {t("search_set_location_cta")}
+                </button>
+              </div>
+            )}
             {catResults.length > 0 && (
               <div className="row wrap gap-8">
                 {catResults.map((c) => (
@@ -371,10 +475,10 @@ export default function Search() {
             <div className="row between align-center wrap gap-8">
               <div className="row gap-10 align-center wrap">
                 {hasLocation && (
-                  <RadiusDropdown value={radiusKm} onChange={setRadiusKm} label={t("search_radius")} isGuest={isGuest} onSignIn={() => nav("/auth/phone")} />
+                  <RadiusDropdown value={effectiveRadiusKm} onChange={setRadiusKm} label={t("search_radius")} isGuest={isGuest} onSignIn={() => nav("/auth/phone")} />
                 )}
                 <span className="small semi" style={{ color: "var(--ink-900)" }}>
-                  {total === 1 ? t("search_result_one") : tf("search_results_count", { count: total })}
+                  {total === 1 && partitioned.isComplete ? t("search_result_one") : tf("search_results_count", { count: total })}
                 </span>
                 <SelectableChip
                   role="checkbox"
@@ -401,8 +505,75 @@ export default function Search() {
                 <span>{isSaved ? t("search_alert_on") : t("search_get_alerts")}</span>
               </button>
             </div>
-            {provResults.map((p) => <ProviderCard key={p.id} p={p} entranceClass={extraProvIds.has(p.id) ? "queue-row-enter" : "fade-up"} />)}
-            {bizResults.map((b) => <BusinessCardWide key={b.id} b={b} entranceClass={extraBizIds.has(b.id) ? "queue-row-enter" : "fade-up"} />)}
+
+            {hasLocation ? (
+              effectiveRadiusKm >= WORLD_RADIUS_KM ? (
+                <>
+                  {partitioned.local.length > 0 && (
+                    <section className="col gap-10" aria-label={tf(partitioned.isComplete ? "search_all_matches_count" : "search_all_matches_loaded", { count: partitioned.local.length })}>
+                      <h2 className="small semi" style={{ color: "var(--ink-800)", margin: 0 }}>
+                        {tf(partitioned.isComplete ? "search_all_matches_count" : "search_all_matches_loaded", { count: partitioned.local.length })}
+                      </h2>
+                      {partitioned.local.map(renderListingCard)}
+                    </section>
+                  )}
+                  {partitioned.unknown.length > 0 && (
+                    <section className="col gap-10" aria-label={tf("search_unknown_location_count", { count: partitioned.unknown.length })}>
+                      <h2 className="small semi" style={{ color: "var(--ink-700)", margin: 0 }}>
+                        {tf("search_unknown_location_count", { count: partitioned.unknown.length })}
+                      </h2>
+                      {partitioned.unknown.map(renderListingCard)}
+                    </section>
+                  )}
+                </>
+              ) : (
+                <>
+                  <section
+                    className="col gap-10"
+                    aria-label={
+                      partitioned.local.length > 0
+                        ? tf(partitioned.isComplete ? "search_within_radius_count" : "search_within_radius_loaded", { radius: radiusLabel, count: partitioned.local.length })
+                        : tf("search_no_matches_within", { radius: radiusLabel })
+                    }
+                  >
+                    <h2 className="small semi" style={{ color: partitioned.local.length > 0 ? "var(--ink-900)" : "var(--ink-700)", margin: 0 }}>
+                      {partitioned.local.length > 0
+                        ? tf(partitioned.isComplete ? "search_within_radius_count" : "search_within_radius_loaded", { radius: radiusLabel, count: partitioned.local.length })
+                        : tf("search_no_matches_within", { radius: radiusLabel })}
+                    </h2>
+                    {partitioned.local.map(renderListingCard)}
+                  </section>
+
+                  {partitioned.farther.length > 0 && (
+                    <section className="col gap-10" aria-label={tf(partitioned.isComplete ? "search_farther_away_count" : "search_farther_away_loaded", { count: partitioned.farther.length })}>
+                      <h2 className="small semi" style={{ color: "var(--ink-800)", margin: 0 }}>
+                        {tf(partitioned.isComplete ? "search_farther_away_count" : "search_farther_away_loaded", { count: partitioned.farther.length })}
+                      </h2>
+                      {partitioned.farther.map(renderListingCard)}
+                    </section>
+                  )}
+
+                  {partitioned.unknown.length > 0 && (
+                    <section className="col gap-10" aria-label={tf("search_unknown_location_count", { count: partitioned.unknown.length })}>
+                      <h2 className="small semi" style={{ color: "var(--ink-700)", margin: 0 }}>
+                        {tf("search_unknown_location_count", { count: partitioned.unknown.length })}
+                      </h2>
+                      {partitioned.unknown.map(renderListingCard)}
+                    </section>
+                  )}
+                </>
+              )
+            ) : (
+              partitioned.unknown.length > 0 && (
+                <section className="col gap-10" aria-label={tf(partitioned.isComplete ? "search_all_matches_count" : "search_all_matches_loaded", { count: partitioned.unknown.length })}>
+                  <h2 className="small semi" style={{ color: "var(--ink-800)", margin: 0 }}>
+                    {tf(partitioned.isComplete ? "search_all_matches_count" : "search_all_matches_loaded", { count: partitioned.unknown.length })}
+                  </h2>
+                  {partitioned.unknown.map(renderListingCard)}
+                </section>
+              )
+            )}
+
             {(bizHasMore || provHasMore) && (
               <button
                 className="btn btn-outline btn-block"

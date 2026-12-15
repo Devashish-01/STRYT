@@ -1,11 +1,18 @@
-// "X km" only when we actually have a positive distance — "0 km" reads like a
-// bug (provider with no location, or same-point). Falls back to a translated
-// "nearby" when a t() is passed (Phase 1 multilingual retrofit — see
-// lib/i18n.tsx's `nearby` key); callers not yet retrofitted simply omit `t`
-// and get the English literal, so this is safe to touch ahead of every call site.
+// "X km" only when we actually have a valid coordinate distance.
+// Missing/non-finite distance stays explicitly labelled ("Distance unknown")
+// so unknown locations never read as "nearby" or "0 km".
+// Between 500 m and 549 m (e.g. 501 m), display metres ("501 m") so an item
+// just outside a 500 m radius never visually rounds down to "0.5 km".
 export function distanceLabel(km?: number | null, t?: (key: string) => string): string {
-  if (km && km > 0) return `${km} km`;
-  return t ? t("nearby") : "nearby";
+  if (km == null || !Number.isFinite(km) || km < 0) {
+    return t ? t("distance_unknown") : "Distance unknown";
+  }
+  if (km < 0.05) return t ? t("nearby") : "nearby";
+  if (km > 0.5 && km < 0.55) {
+    return `${Math.round(km * 1000)} m`;
+  }
+  const rounded = Math.round(km * 10) / 10;
+  return `${rounded} km`;
 }
 
 /**

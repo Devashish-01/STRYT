@@ -16,6 +16,7 @@ export type OrderClassificationFields = Pick<
 export function hasOrderLineItems(
   a: Pick<AppointmentRecord, "items" | "notes" | "packageId" | "targetPackageKey" | "readyAt">,
 ): boolean {
+  if (a.packageId === "walkin_service") return false;
   if (!a.items || a.items.length === 0) return false;
   if (a.packageId === "cart" || a.packageId === "walkin_cart") return true;
   if (a.items.length > 1) return true;
@@ -40,13 +41,15 @@ export function isOrderActivity(a: OrderClassificationFields): boolean {
  * A slot booking is live until its time passes. A home-delivery order is not a slot: it is live until a rider hands it over or
  * someone cancels it, however late it runs — the way every delivery platform treats an order. The server enforces the same rule
  * (sweep_my_appointments never completes or cancels an accepted delivery order by the clock); this keeps the lists in step with it.
+ * A pending payment verification claim on a live record also stays in the active list until verified or rejected.
  */
 export function isLiveOrder(
-  a: Pick<AppointmentRecord, "status" | "fulfillmentType" | "scheduledForISO">,
+  a: Pick<AppointmentRecord, "status" | "fulfillmentType" | "scheduledForISO"> & Partial<Pick<AppointmentRecord, "paymentStatus">>,
   now: number = Date.now(),
 ): boolean {
   if (a.status !== "PENDING" && a.status !== "ACCEPTED") return false;
   if (a.fulfillmentType === "DELIVERY") return true;
+  if (a.paymentStatus === "PENDING_CONFIRM") return true;
   return new Date(a.scheduledForISO).getTime() > now;
 }
 

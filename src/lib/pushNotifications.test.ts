@@ -1,18 +1,40 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { registerPush, setPushAccount } from "./pushNotifications";
+import {
+  getPushDeliveryStatus,
+  openNativeNotificationSettings,
+  registerPush,
+  setPushAccount,
+} from "./pushNotifications";
 
 const native = vi.hoisted(() => ({
   listeners: new Map<string, (payload: unknown) => unknown>(),
   register: vi.fn(async () => {}),
   then: vi.fn((_resolve: unknown, reject: (error: Error) => void) => reject(new Error("Native then method is unavailable"))),
+  permission: "granted" as "granted" | "denied" | "prompt" | "prompt-with-rationale",
+  channelStatus: {
+    appNotificationsEnabled: true,
+    channelExists: true,
+    channelImportance: 4,
+    channelBlocked: false,
+    channelSilent: false,
+  },
+  openSettings: vi.fn(async () => {}),
 }));
 
 vi.mock("@capacitor/core", () => ({
-  Capacitor: { isNativePlatform: () => true, getPlatform: () => "android" },
+  Capacitor: {
+    isNativePlatform: () => true,
+    getPlatform: () => "android",
+    registerPlugin: () => ({}),
+  },
+  registerPlugin: () => ({
+    getDeliveryStatus: async () => native.channelStatus,
+    openNotificationSettings: native.openSettings,
+  }),
 }));
 vi.mock("@capacitor/push-notifications", () => ({
   PushNotifications: {
-    checkPermissions: async () => ({ receive: "granted" }),
+    checkPermissions: async () => ({ receive: native.permission }),
     removeAllListeners: async () => { native.listeners.clear(); },
     addListener: async (event: string, callback: (payload: unknown) => unknown) => {
       await Promise.resolve();
@@ -67,5 +89,43 @@ describe("native push identity", () => {
     await registerPush("account-a");
     expect(dispatchEvent).not.toHaveBeenCalled();
     expect(native.register).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports muted or blocked Android channel states cleanly and opens settings on demand", async () => {
+    native.permission = "granted";
+    native.channelStatus = {
+      appNotificationsEnabled: true,
+      channelExists: true,
+      channelImportance: 2,
+      channelBlocked: false,
+      channelSilent: true,
+    };
+    const muted = await getPushDeliveryStatus();
+    expect(muted.permission).toBe("granted");
+    expect(muted.channelSilent).toBe(true);
+    expect(muted.canOpenNativeSettings).toBe(true);
+
+    native.channelStatus = {
+      appNotificationsEnabled: false,
+      channelExists: true,
+      channelImportance: 0,
+      channelBlocked: true,
+      channelSilent: false,
+    };
+    const blocked = await getPushDeliveryStatus();
+    expect(blocked.permission).toBe("denied");
+    expect(blocked.channelBlocked).toBe(true);
+
+    await openNativeNotificationSettings();
+    expect(native.openSettings).toHaveBeenCalledOnce();
+
+    native.permission = "granted";
+    native.channelStatus = {
+      appNotificationsEnabled: true,
+      channelExists: true,
+      channelImportance: 4,
+      channelBlocked: false,
+      channelSilent: false,
+    };
   });
 });

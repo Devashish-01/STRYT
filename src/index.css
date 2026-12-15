@@ -5346,6 +5346,35 @@ button.set-row:active {
   color: var(--ink-400);
 }
 
+.map-search-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+@media (max-width: 390px) {
+  .map-screen__search {
+    gap: 6px;
+  }
+  .map-search-unified__area {
+    max-width: 92px;
+    padding: 10px 6px 10px 10px;
+    font-size: 12px;
+  }
+  .map-search-unified__field {
+    gap: 4px;
+    padding: 0 2px 0 8px;
+  }
+  .map-search-unified__input {
+    font-size: 13px;
+  }
+  .map-search-submit-btn {
+    padding: 0 8px !important;
+    font-size: 11px !important;
+  }
+}
+
 /* A shop/area search result row — real :hover/:active instead of the inline
    onMouseEnter/onMouseLeave DOM-style mutation this used to be, which also
    meant no tap feedback at all on a touchscreen (`:hover` never fires there,
