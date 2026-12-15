@@ -17,6 +17,7 @@ import { isExcludedMarketplaceEntry, MARKETPLACE_UNAVAILABLE, RESTRICTED_ANDROID
 import { requireMarketplaceEntry, visibleMarketplaceEntries } from "./catalogService";
 import { notifyEngagementChanged } from "@/lib/optInSurfaces";
 import { contactGuardMessage, requireContactNumber, storedContactNumber } from "@/lib/phone";
+import { BUSINESS_PUBLIC_COLUMNS, hydrateOwnedBusinessesPrivacy } from "./listingPrivacy";
 
 function isMissingSubmissionColumn(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
@@ -28,12 +29,14 @@ async function findBySubmission(uid: string, submissionId: string): Promise<Busi
   const sb = getSupabase();
   const { data } = await (sb
     .from("businesses")
-    .select("*")
+    .select(BUSINESS_PUBLIC_COLUMNS)
     .eq("owner_user_id", uid) as any)
     .eq("client_submission_id", submissionId)
     .neq("status", "DELETED")
     .maybeSingle();
-  return data ? toCamel<Business>(data) : undefined;
+  if (!data) return undefined;
+  const [hydrated] = await hydrateOwnedBusinessesPrivacy([toCamel<Business>(data)]);
+  return hydrated;
 }
 
 // A Postgrest UPDATE that's blocked by RLS (no row satisfies the policy) returns
@@ -184,9 +187,10 @@ export const businessService = {
     // reads, so it's where a deleted shop has to disappear from.
     // Cast: 'DELETED' (entity_status, added in 20260877) isn't in the generated
     // schema types yet.
-    const { data, error } = await sb.from("businesses").select("*").eq("owner_user_id", uid).neq("status", "DELETED" as any);
+    const { data, error } = await sb.from("businesses").select(BUSINESS_PUBLIC_COLUMNS).eq("owner_user_id", uid).neq("status", "DELETED" as any);
     throwIfError(error);
-    return visibleMarketplaceEntries(toCamel<Business[]>(data ?? []));
+    const list = await visibleMarketplaceEntries(toCamel<Business[]>(data ?? []));
+    return hydrateOwnedBusinessesPrivacy(list);
   },
 
   /**
@@ -217,7 +221,7 @@ export const businessService = {
   async byIds(ids: string[]): Promise<Business[]> {
     if (ids.length === 0) return [];
     const sb = getSupabase();
-    const { data, error } = await sb.from("businesses").select("*").in("id", ids);
+    const { data, error } = await sb.from("businesses").select(BUSINESS_PUBLIC_COLUMNS).in("id", ids);
     throwIfError(error);
     return (await visibleMarketplaceEntries(toCamel<Business[]>(data ?? []))).map((b) => {
       b.coverImage = getRelatableBusinessCover(b);
@@ -230,13 +234,14 @@ export const businessService = {
     const sb = getSupabase();
     const { data, error } = await sb
       .from("businesses")
-      .select("*, catalog:catalog_items(*), portfolio:business_portfolio_items(*)")
+      .select(`${BUSINESS_PUBLIC_COLUMNS}, catalog:catalog_items(*), portfolio:business_portfolio_items(*)`)
       .eq("id", id)
       .maybeSingle();
     throwIfError(error);
     if (!data) return undefined;
-    const b = toCamel<Business>(data);
-    if (!(await visibleMarketplaceEntries([b])).length) return undefined;
+    const rawBiz = toCamel<Business>(data);
+    if (!(await visibleMarketplaceEntries([rawBiz])).length) return undefined;
+    const [b] = await hydrateOwnedBusinessesPrivacy([rawBiz]);
     b.planTools = await getPlanTools("business", id);
     b.coverImage = getRelatableBusinessCover(b);
     b.gallery = getRelatableBusinessGallery(b);
@@ -688,12 +693,13 @@ export const businessService = {
     delete (cols as Record<string, unknown>).lng;
     if ("phone" in cols) cols.phone = requireContactNumber(cols.phone);
     if ("whatsapp" in cols) cols.whatsapp = storedContactNumber(cols.whatsapp);
-    const { data, error } = await sb.from("businesses").update(toSnake(cols)).eq("id", id).select().maybeSingle();
+    const { data, error } = await sb.from("businesses").update(toSnake(cols)).eq("id", id).select(BUSINESS_PUBLIC_COLUMNS).maybeSingle();
     const contactMessage = contactGuardMessage(error);
     if (contactMessage) throw new Error(contactMessage);
     throwIfError(error);
     bustBusinessGetCache(id);
-    return toCamel<Business>(assertRowUpdated(data));
+    const [updated] = await hydrateOwnedBusinessesPrivacy([toCamel<Business>(assertRowUpdated(data))]);
+    return updated;
   },
 
   /**
@@ -758,12 +764,12 @@ export const businessService = {
     if (row.whatsapp) row.whatsapp = requireContactNumber(row.whatsapp);
     if (options.submissionId) row.client_submission_id = options.submissionId;
 
-    let { data: created, error } = await sb.from("businesses").insert(row).select().maybeSingle();
+    let { data: created, error } = await sb.from("businesses").insert(row).select(BUSINESS_PUBLIC_COLUMNS).maybeSingle();
     if (error && row.client_submission_id && isMissingSubmissionColumn(error)) {
       // The app can reach users before migration 20261214100000 is applied. Register without retry protection
       // rather than refuse every registration.
       delete row.client_submission_id;
-      ({ data: created, error } = await sb.from("businesses").insert(row).select().maybeSingle());
+      ({ data: created, error } = await sb.from("businesses").insert(row).select(BUSINESS_PUBLIC_COLUMNS).maybeSingle());
     }
     if (error && row.client_submission_id) {
       // An earlier attempt with this id may have saved while its response was lost. The refusal can then be the

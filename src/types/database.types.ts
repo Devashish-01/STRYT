@@ -3023,6 +3023,72 @@ export type Database = {
           },
         ]
       }
+      listing_private_contacts: {
+        Row: {
+          address_line1: string | null
+          email: string | null
+          lat: number | null
+          lng: number | null
+          phone: string | null
+          target_id: string
+          target_type: string
+          updated_at: string
+          whatsapp: string | null
+        }
+        Insert: {
+          address_line1?: string | null
+          email?: string | null
+          lat?: number | null
+          lng?: number | null
+          phone?: string | null
+          target_id: string
+          target_type: string
+          updated_at?: string
+          whatsapp?: string | null
+        }
+        Update: {
+          address_line1?: string | null
+          email?: string | null
+          lat?: number | null
+          lng?: number | null
+          phone?: string | null
+          target_id?: string
+          target_type?: string
+          updated_at?: string
+          whatsapp?: string | null
+        }
+        Relationships: []
+      }
+      listing_verification_notes: {
+        Row: {
+          target_id: string
+          target_type: string
+          updated_at: string
+          verification_reason: string | null
+          verification_reviewed_at: string | null
+          verification_reviewed_by: string | null
+          verification_status: string | null
+        }
+        Insert: {
+          target_id: string
+          target_type: string
+          updated_at?: string
+          verification_reason?: string | null
+          verification_reviewed_at?: string | null
+          verification_reviewed_by?: string | null
+          verification_status?: string | null
+        }
+        Update: {
+          target_id?: string
+          target_type?: string
+          updated_at?: string
+          verification_reason?: string | null
+          verification_reviewed_at?: string | null
+          verification_reviewed_by?: string | null
+          verification_status?: string | null
+        }
+        Relationships: []
+      }
       location_share_grants: {
         Row: {
           created_at: string | null

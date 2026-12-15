@@ -3550,6 +3550,8 @@ const strings: Record<string, string> = {
   notif_enable_btn: "अलर्ट चालू करा",
   notif_open_device_settings_btn: "सूचना सेटिंग्ज उघडा",
   notif_open_settings_hint: "तुमच्या डिव्हाइस सेटिंग्जमध्ये STRYT साठी सूचना आणि आवाज चालू करा.",
+  deletion_retained_support_note: "खाते कायमचे हटवल्यानंतर नोंदणी तपशील, मदत तिकिटे आणि बग अहवाल 180 दिवसांसाठी सुरक्षित स्टोरेजमध्ये ठेवले जातात आणि नंतर हटवले जातात.",
+  bdetail_exact_location_hidden: "व्यवसायाने अचूक पत्ता लपवला आहे",
 
 };
 

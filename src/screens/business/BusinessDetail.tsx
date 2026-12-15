@@ -621,7 +621,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
           },
     });
   }
-  if (showCustomerActions) {
+  if (showCustomerActions && b.locationPublic !== false && b.lat != null && b.lng != null) {
     quickTags.push({
       id: "directions",
       label: t("directions"),
@@ -1195,7 +1195,15 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
               <span className="semi">{formatHoursForDisplay(b.hours)}</span>
             </div>
             <div className="small semi" style={{ marginTop: 10, marginBottom: 6 }}>{t("address_label")}</div>
-            <p className="small muted" style={{ lineHeight: 1.5 }}>{b.addressLine1}, {b.city} – {b.pincode}</p>
+            {b.locationPublic === false && (!isOwner || preview) ? (
+              <p className="small muted" style={{ lineHeight: 1.5 }}>
+                {[b.city, b.pincode].filter(Boolean).join(" – ") || t("bdetail_exact_location_hidden")}
+              </p>
+            ) : (
+              <p className="small muted" style={{ lineHeight: 1.5 }}>
+                {[b.addressLine1, b.city].filter(Boolean).join(", ")}{b.pincode ? ` – ${b.pincode}` : ""}
+              </p>
+            )}
           </div>
           {bizTheme.key === "stay" && (
             <>
@@ -1286,9 +1294,9 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
             lat={b.lat}
             lng={b.lng}
             pinColor="var(--orange-500)"
-            label={b.addressLine1 || b.city}
-            readOnly={preview}
-            onDirections={isOwner ? undefined : () => track(EVENTS.SELLER_CONTACTED, { contact_method: "directions" }, { type: "business", id: b.id })}
+            label={b.locationPublic === false && (!isOwner || preview) ? b.city : (b.addressLine1 || b.city)}
+            readOnly={preview || (b.locationPublic === false && (!isOwner || preview))}
+            onDirections={isOwner || b.locationPublic === false ? undefined : () => track(EVENTS.SELLER_CONTACTED, { contact_method: "directions" }, { type: "business", id: b.id })}
           />
           {canStartSellerWork(b, "qna") && <div>
             <div className="semi small row gap-6" style={{ marginBottom: 8 }}>

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { EmptyState } from "@/components/common";
 import { profileControlService, type DeletionRequest } from "@/services/core/profileControlService";
 import { ACCOUNT_DELETION_GRACE_DAYS } from "@/lib/accountDeletion";
+import { BUSINESS_PUBLIC_COLUMNS, PROVIDER_PUBLIC_COLUMNS } from "@/services/marketplace/listingPrivacy";
 import { notificationService } from "@/services/engagement/notificationService";
 import { ListSkeleton } from "@/components/states";
 import { AlertTriangle } from "@/components/Icons";
@@ -87,11 +88,11 @@ export function AdminProfiles() {
         if (error) throw error;
         setResults(data || []);
       } else if (searchType === "BUSINESS") {
-        const { data, error } = await sb.from("businesses").select("*").order("created_at", { ascending: false }).limit(30);
+        const { data, error } = await sb.from("businesses").select(BUSINESS_PUBLIC_COLUMNS).order("created_at", { ascending: false }).limit(30);
         if (error) throw error;
         setResults(data || []);
       } else if (searchType === "PROVIDER") {
-        const { data, error } = await sb.from("providers").select("*").order("created_at", { ascending: false }).limit(30);
+        const { data, error } = await sb.from("providers").select(PROVIDER_PUBLIC_COLUMNS).order("created_at", { ascending: false }).limit(30);
         if (error) throw error;
         setResults(data || []);
       }
@@ -131,11 +132,11 @@ export function AdminProfiles() {
         if (error) throw error;
         setResults(data || []);
       } else if (searchType === "BUSINESS") {
-        const { data, error } = await sb.from("businesses").select("*").ilike("name", term).limit(20);
+        const { data, error } = await sb.from("businesses").select(BUSINESS_PUBLIC_COLUMNS).ilike("name", term).limit(20);
         if (error) throw error;
         setResults(data || []);
       } else if (searchType === "PROVIDER") {
-        const { data, error } = await sb.from("providers").select("*").ilike("display_name", term).limit(20);
+        const { data, error } = await sb.from("providers").select(PROVIDER_PUBLIC_COLUMNS).ilike("display_name", term).limit(20);
         if (error) throw error;
         setResults(data || []);
       }

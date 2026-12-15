@@ -9,6 +9,7 @@ import { clampStoryHours } from "@/lib/stories";
 import { uploadService } from "@/services/core/uploadService";
 import { ACHIEVEMENT_THRESHOLDS } from "@/lib/badges";
 import { isExcludedMarketplaceEntry, RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
+import { PROVIDER_PUBLIC_COLUMNS } from "../marketplace/listingPrivacy";
 import type {
   Story,
   AvailableNow,
@@ -468,7 +469,7 @@ export const socialService = {
     const sb = getSupabase();
     const { data, error } = await sb
       .from("providers")
-      .select("*")
+      .select(PROVIDER_PUBLIC_COLUMNS)
       .eq("status", "ACTIVE")
       .eq("owner_enabled", true)
       .is("deleted_at", null);

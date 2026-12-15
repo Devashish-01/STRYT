@@ -3556,6 +3556,8 @@ const strings = {
     notif_enable_btn: "Turn on alerts",
     notif_open_device_settings_btn: "Open notification settings",
     notif_open_settings_hint: "Allow notifications and sound for STRYT in your device settings.",
+    deletion_retained_support_note: "Registration details, support tickets and bug reports are kept in restricted storage for 180 days after permanent deletion, then deleted.",
+    bdetail_exact_location_hidden: "Exact street address hidden by business",
 
   };
 

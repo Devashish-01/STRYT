@@ -1,7 +1,7 @@
-﻿# STRYT — Data Retention Policy
+# STRYT — Data Retention Policy
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 6 December 2026
+**Last Updated:** 15 December 2026
 **Version:** 1.2
 
 This Data Retention Policy explains how long STRYT keeps personal data and content, and what happens when you delete your account or a listing. It forms part of the [Terms & Conditions](terms-and-conditions.md) and [Privacy Policy](privacy-policy.md).
@@ -45,7 +45,7 @@ We keep your account and content while your account is active so the Platform wo
 3.4 **What may remain, and why.** After deletion, limited data may persist:
 - **Content already shared with, sent to, or copied by other Users** (e.g. a message another User received, or a screenshot) is outside our unilateral control.
 - **Records tied to another party's rights or ongoing matters** — for example a completed transaction, a review you left about a Seller, or a dispute — may be retained in anonymised or minimal form for the other party's records, fraud prevention, and legal defence.
-- **Registration details.** Your **registration details** (name, alias, phone number, email address and sign-up date) are kept in restricted storage for **180 days** after deletion, because the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021 (rule 3(1)(h)) require it, and are then deleted. They are not visible to other Users or used for any other purpose, and are disclosed only in answer to a lawful request.
+- **Registration details, support tickets and bug reports.** Your **registration details** (name, alias, phone number, email address and sign-up date), along with any **support tickets** or **bug reports** you submitted, are kept in restricted storage for **180 days** after deletion (IT Rules 2021, rule 3(1)(h) for registration details; dispute resolution and safety/support auditing for tickets and bug reports), and are then deleted. Bug descriptions logged for triage are automatically scrubbed of detected PII. They are not visible to other Users or used for any other purpose, and are disclosed only in answer to a lawful request.
 - **Audit/compliance logs** (`admin_actions`) are retained for security, accountability, and legal-obligation purposes, for up to 3 years.
 - **Anonymised or aggregate data** that no longer identifies you may be retained for analytics and service improvement.
 - **Residual backups** may hold data briefly until they cycle out (see Section 6).
@@ -80,7 +80,7 @@ The periods below are the maximum periods STRYT keeps each kind of data, unless 
 | KYC / verification documents | Automatically deleted from storage **30 days after the verification decision** (approval or rejection), or earlier when the Business/Provider profile or your account is deleted. The verification decision (approved/rejected, when and by whom) is kept in the audit log |
 | Push tokens / web-push subscriptions | Until you disable notifications or the token expires/deletion |
 | In-app notifications | Up to 12 months |
-| Support tickets & bug reports | Up to 24 months in the app and support inbox (bug descriptions scrubbed of detected PII if logged to our internal bug-triage Google Sheet) |
+| Support tickets & bug reports | Up to 24 months while your account is active, or **180 days after account deletion** (then deleted; bug descriptions scrubbed of detected PII before internal triage) |
 | Registration details of a deleted account (name, alias, phone, email, sign-up date) | 180 days after deletion, in restricted storage (IT Rules 2021, rule 3(1)(h)); then deleted |
 | Reports & appeals | For trust/safety record and any legal need |
 | Admin action / audit logs | Up to 3 years, or longer only under a legal hold (Section 7) |

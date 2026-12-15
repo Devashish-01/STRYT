@@ -211,6 +211,9 @@ export default function DeletionPending() {
               <p style={{ fontSize: 12.5, color: "rgba(255, 255, 255, 0.5)", lineHeight: 1.5 }}>
                 Restoring your account cancels deletion and makes your profile visible again immediately.
               </p>
+              <p style={{ fontSize: 11.5, color: "rgba(255, 255, 255, 0.45)", lineHeight: 1.45, marginTop: 8 }}>
+                {t("deletion_retained_support_note")}
+              </p>
             </>
           )}
         </div>

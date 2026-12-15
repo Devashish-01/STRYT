@@ -38,6 +38,7 @@ import { PLACEHOLDER_PROVIDER_AVATAR, PLACEHOLDER_PORTFOLIO_IMAGE } from "@/lib/
 import { uploadService } from "@/services/core/uploadService";
 import { leadText } from "@/lib/leadText";
 import { requireMarketplaceEntry, visibleMarketplaceEntries } from "./catalogService";
+import { PROVIDER_PUBLIC_COLUMNS, hydrateOwnedProvidersPrivacy } from "./listingPrivacy";
 
 // Columns on the providers table; everything else (portfolio, distanceKm…) stripped.
 const PROVIDER_COLUMNS = new Set([
@@ -102,9 +103,9 @@ export const providerService = {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) return [];
-    const { data, error } = await sb.from("providers").select("*, portfolio:portfolio_items(*)").eq("user_id", uid).neq("status", "DELETED" as any).order("sort_order", { referencedTable: "portfolio_items", ascending: true });
+    const { data, error } = await sb.from("providers").select(`${PROVIDER_PUBLIC_COLUMNS}, portfolio:portfolio_items(*)`).eq("user_id", uid).neq("status", "DELETED" as any).order("sort_order", { referencedTable: "portfolio_items", ascending: true });
     throwIfError(error);
-    const provs = await visibleMarketplaceEntries(toCamel<Provider[]>(data ?? []));
+    const provs = await hydrateOwnedProvidersPrivacy(await visibleMarketplaceEntries(toCamel<Provider[]>(data ?? [])));
     return provs.map((prov) => ({
       ...prov,
       skills: Array.isArray(prov.skills) ? prov.skills : [],
@@ -126,11 +127,12 @@ export const providerService = {
 
   async _getUncoalesced(id: string, lat?: number, lng?: number): Promise<Provider | undefined> {
     const sb = getSupabase();
-    const { data, error } = await sb.from("providers").select("*, portfolio:portfolio_items(*), catalog:catalog_items(*)").eq("id", id).order("sort_order", { referencedTable: "portfolio_items", ascending: true }).maybeSingle();
+    const { data, error } = await sb.from("providers").select(`${PROVIDER_PUBLIC_COLUMNS}, portfolio:portfolio_items(*), catalog:catalog_items(*)`).eq("id", id).order("sort_order", { referencedTable: "portfolio_items", ascending: true }).maybeSingle();
     throwIfError(error);
     if (!data) return undefined;
-    const prov = toCamel<Provider>(data);
-    if (!(await visibleMarketplaceEntries([prov])).length) return undefined;
+    const rawProv = toCamel<Provider>(data);
+    if (!(await visibleMarketplaceEntries([rawProv])).length) return undefined;
+    const [prov] = await hydrateOwnedProvidersPrivacy([rawProv]);
     prov.planTools = await getPlanTools("provider", id);
     prov.skills = Array.isArray(prov.skills) ? prov.skills : [];
     prov.catalog = Array.isArray(prov.catalog) ? prov.catalog : [];
@@ -166,13 +168,14 @@ export const providerService = {
     const sb = getSupabase();
     const cols = pickColumns(patch as Record<string, unknown>, PROVIDER_COLUMNS);
     if ("phone" in cols) cols.phone = requireContactNumber(cols.phone);
-    const { data, error } = await sb.from("providers").update(toSnake(cols)).eq("id", id).select().maybeSingle();
+    const { data, error } = await sb.from("providers").update(toSnake(cols)).eq("id", id).select(PROVIDER_PUBLIC_COLUMNS).maybeSingle();
     const contactMessage = contactGuardMessage(error);
     if (contactMessage) throw new Error(contactMessage);
     throwIfError(error);
     if (!data) throw new Error("Couldn't save — you may not have permission to change this.");
     bustProviderGetCache(id);
-    return toCamel<Provider>(data);
+    const [updated] = await hydrateOwnedProvidersPrivacy([toCamel<Provider>(data)]);
+    return updated;
   },
   /**
    * Submit (or resubmit, after a REJECTED decision) documents for manual
@@ -228,7 +231,7 @@ export const providerService = {
       row["lng"] = (coords as any)?.lng ?? null;
     }
     row["phone"] = requireContactNumber(row["phone"]);
-    const { data: created, error } = await sb.from("providers").insert(row as TablesInsert<"providers">).select().maybeSingle();
+    const { data: created, error } = await sb.from("providers").insert(row as TablesInsert<"providers">).select(PROVIDER_PUBLIC_COLUMNS).maybeSingle();
     if (error) {
       // idx_providers_one_per_user (UNIQUE on user_id) is the real boundary —
       // this turns a missed entry point or a two-tab race into a friendly
@@ -469,7 +472,7 @@ export const providerService = {
   async byIds(ids: string[]): Promise<Provider[]> {
     if (ids.length === 0) return [];
     const sb = getSupabase();
-    const { data, error } = await sb.from("providers").select("*").in("id", ids);
+    const { data, error } = await sb.from("providers").select(PROVIDER_PUBLIC_COLUMNS).in("id", ids);
     throwIfError(error);
     return visibleMarketplaceEntries(toCamel<Provider[]>(data ?? []));
   },

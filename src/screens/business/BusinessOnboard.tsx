@@ -439,6 +439,7 @@ export default function BusinessOnboard() {
       broadcastRadius,
       lat: lat!,
       lng: lng!,
+      locationPublic: true,
       // The owner's confirmed/overridden package (PackageConfirmCard,
       // shown below step 3) — resolvePackage() reads this first from here
       // on, ahead of re-deriving from category.

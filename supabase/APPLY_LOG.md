@@ -230,3 +230,26 @@ Applied sequentially via Supabase Management API `/database/migrations` (`NOTIFY
   - `supabase/tests/daily_customer_numbers.test.sql`: **`ALL_DAILY_NUMBER_CHECKS_PASSED`** (staging + prod).
   - Live staging Chromium E2E (`playwright.e2e.config.ts` against `build:staging`): `booking-accept.spec.ts`, `booking-reschedule-paid.spec.ts`, `discovery-safety.spec.ts`, `map-basemap.spec.ts`, `notifications-authorized.spec.ts` -> **`8 passed`** (`1.8m`).
   - `npm run check-migrations`: exit `0`, **`0` missing objects, `0` critical body drift** across `391` repo / `393` live functions on production `gnswxlfmcwyhmzlfipql`.
+
+
+---
+
+## Batch 2026-12-15b — Privacy Masking, Admin Note Isolation, Legacy Purge & Seed Review Cleanup (`20261215130000`–`20261215140000`)
+
+- **Pre-apply backup (`gnswxlfmcwyhmzlfipql`, outside repo):** `stryt-prod-backup-2026-12-15-issue023_037` (`taken_at: 2026-12-15 18:03:41.422128+00`, `107` tables, `2,183` rows, `876 KB`, restore drill `107/107` tables restored with matching checksums).
+- **Pre/Post production schema snapshots:** [pre-apply snapshot](./snapshots/2026-12-15_post_20261215.sql) -> [post-apply snapshot](./snapshots/2026-12-15_post_20261215_privacy.sql) (`251` migration ledger rows, `109` RLS-protected tables, secret scan clean).
+
+| Migration | Staging version | Production version | SHA-256 | Rollback |
+|---|---|---|---|---|
+| `20261215130000_privacy_verification_notes_and_retention_cleanup` | `20261215175733` | `20261215180440` | `26942544d1724002eb1bb3c040d812e946ae6068f01bd7d75c19b8b5d30e411e` | `supabase/rollbacks/20261215130000_privacy_verification_notes_and_retention_cleanup.rollback.sql` |
+| `20261215140000_fix_location_freeze_caller_check` | `20261215175936` | `20261215180443` | `19942f0f640808fe92c2c5d08fd733a8ec8fed81f11d704edfee0f60ed1c7363` | `supabase/rollbacks/20261215140000_fix_location_freeze_caller_check.rollback.sql` |
+
+- **Storage & Seed Cleanup (`ISSUE-036`, `ISSUE-024`):**
+  - Purged `37` unreferenced public `uploads` objects via Storage API (`36` legacy KYC/verification documents + `stryt.apk`) on production (`0` remaining on staging & production).
+  - Removed all `54` seeded fake ratings (`id LIKE 'rv_b_m%'`); `trg_recompute_ratings` recalculated rating aggregates across all `27` businesses (`0` remaining).
+- **Verification after apply:**
+  - `supabase/tests/issue_023_024_030_037_privacy_cleanup.test.sql`: **`ALL_PRIVACY_RETENTION_CHECKS_PASSED`** (staging + prod).
+  - `issue_042_service_payment_claims`, `issue_040_search_distance_order`, `discovery_reach`, `release_issue_001_011_gaps`, and `listing_contact_guard`: **`6/6` passed** (staging + prod).
+  - Live staging Chromium E2E (`account-deletion`, `admin-moderation`, `business-onboarding`, `business-profile`, `discovery-safety`): **`8 passed`** (`2.7m`).
+  - Live prod row verification: `0` exposed hidden emails/phones/addresses, `0` public `verification_reason`/`verification_reviewed_by` values, `39` `listing_private_contacts` rows, `35` `listing_verification_notes` rows, `0` remaining `rv_b_m%` ratings, `0` remaining legacy KYC/`stryt.apk` storage objects.
+  - `npm run check-migrations`: exit `0`, **`0` missing objects, `0` critical body drift** (`391` repo / `393` live functions).

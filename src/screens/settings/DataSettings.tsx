@@ -7,6 +7,7 @@ import { useApp } from "@/store";
 import { profileControlService } from "@/services";
 import { ACCOUNT_DELETION_GRACE_DAYS } from "@/lib/accountDeletion";
 import { LEGAL_ROUTES } from "@/lib/legal";
+import { useI18n } from "@/lib/i18n";
 import { Capacitor } from "@capacitor/core";
 import { errorMessage } from "@/lib/errorMessage";
 
@@ -20,6 +21,7 @@ import { errorMessage } from "@/lib/errorMessage";
 export default function DataSettings() {
   const nav = useNavigate();
   const [params] = useSearchParams();
+  const { t } = useI18n();
   const { user, bookmarks, lists, follows, refreshUser, showToast, ownedBusinessIds, ownedProviderId } = useApp();
 
   const [exporting, setExporting] = useState(false);
@@ -133,9 +135,12 @@ export default function DataSettings() {
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-grab" />
             <h3 className="bold h2">Delete account?</h3>
-            <p className="small muted" style={{ margin: "8px 0 14px", lineHeight: 1.5 }}>
+            <p className="small muted" style={{ margin: "8px 0 10px", lineHeight: 1.5 }}>
               Your account will be scheduled for deletion in {ACCOUNT_DELETION_GRACE_DAYS} days.
               Sign back in before then and tap “Keep account &amp; continue” to cancel it — after that it's permanent.
+            </p>
+            <p className="tiny muted" style={{ margin: "0 0 14px", lineHeight: 1.45 }}>
+              {t("deletion_retained_support_note")}
             </p>
             {((ownedBusinessIds && ownedBusinessIds.length > 0) || !!ownedProviderId) && (
               <div className="card row gap-8" style={{ padding: "10px 12px", background: "var(--amber-50)", border: "1px solid var(--amber-200)", marginBottom: 12, alignItems: "flex-start" }}>

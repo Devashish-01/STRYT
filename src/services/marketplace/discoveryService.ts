@@ -10,6 +10,7 @@ import { normalizeSearchText } from "@/lib/searchText";
 import { config } from "@/config";
 import { getRelatableBusinessCover, getRelatableBusinessGallery, getRelatableProviderAvatar } from "@/lib/curatedImages";
 import { visibleMarketplaceEntries } from "./catalogService";
+import { BUSINESS_PUBLIC_COLUMNS, PROVIDER_PUBLIC_COLUMNS, hydrateOwnedBusinessesPrivacy, hydrateOwnedProvidersPrivacy } from "./listingPrivacy";
 
 export interface SavedSearch {
   id: string;
@@ -256,13 +257,14 @@ export const discoveryService = {
     // then reshape to the nested Business type the screens expect.
     const { data, error } = await sb
       .from("businesses")
-      .select("*, catalog:catalog_items(*), portfolio:business_portfolio_items(*)")
+      .select(`${BUSINESS_PUBLIC_COLUMNS}, catalog:catalog_items(*), portfolio:business_portfolio_items(*)`)
       .eq("id", id)
       .maybeSingle();
     throwIfError(error);
     if (!data) return undefined;
-    const b = toCamel<Business>(data);
-    if (!(await visibleMarketplaceEntries([b])).length) return undefined;
+    const rawBiz = toCamel<Business>(data);
+    if (!(await visibleMarketplaceEntries([rawBiz])).length) return undefined;
+    const [b] = await hydrateOwnedBusinessesPrivacy([rawBiz]);
     b.distanceKm = computeExactDistanceKm(lat, lng, b.lat, b.lng);
     return b;
   },
@@ -271,13 +273,14 @@ export const discoveryService = {
     const sb = getSupabase();
     const { data, error } = await sb
       .from("providers")
-      .select("*, portfolio:portfolio_items(*)")
+      .select(`${PROVIDER_PUBLIC_COLUMNS}, portfolio:portfolio_items(*)`)
       .eq("id", id)
       .maybeSingle();
     throwIfError(error);
     if (!data) return undefined;
-    const prov = toCamel<Provider>(data);
-    if (!(await visibleMarketplaceEntries([prov])).length) return undefined;
+    const rawProv = toCamel<Provider>(data);
+    if (!(await visibleMarketplaceEntries([rawProv])).length) return undefined;
+    const [prov] = await hydrateOwnedProvidersPrivacy([rawProv]);
     prov.distanceKm = computeExactDistanceKm(lat, lng, prov.lat, prov.lng);
     return prov;
   },
@@ -400,8 +403,8 @@ export const discoveryService = {
     }
 
     const [bizRes, provRes] = await Promise.all([
-      sb.from("businesses").select("*", { count: "exact" }).eq("status", "ACTIVE").eq("owner_enabled", true).is("deleted_at", null).or(`name.ilike.${term},category_name.ilike.${term}`).range(bizFrom, bizTo),
-      sb.from("providers").select("*", { count: "exact" }).eq("status", "ACTIVE").eq("owner_enabled", true).is("deleted_at", null).or(`display_name.ilike.${term},category_name.ilike.${term}`).range(provFrom, provTo),
+      sb.from("businesses").select(BUSINESS_PUBLIC_COLUMNS, { count: "exact" }).eq("status", "ACTIVE").eq("owner_enabled", true).is("deleted_at", null).or(`name.ilike.${term},category_name.ilike.${term}`).range(bizFrom, bizTo),
+      sb.from("providers").select(PROVIDER_PUBLIC_COLUMNS, { count: "exact" }).eq("status", "ACTIVE").eq("owner_enabled", true).is("deleted_at", null).or(`display_name.ilike.${term},category_name.ilike.${term}`).range(provFrom, provTo),
     ]);
     throwIfError(bizRes.error);
     throwIfError(provRes.error);

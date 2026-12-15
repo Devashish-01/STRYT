@@ -873,7 +873,8 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
               lng={p.lng}
               pinColor="var(--green-500)"
               height={150}
-              onDirections={isOwner ? undefined : () => track(EVENTS.SELLER_CONTACTED, { contact_method: "directions" }, { type: "provider", id: p.id })}
+              readOnly={preview || (p.locationPublic === false && (!isOwner || preview))}
+              onDirections={isOwner || p.locationPublic === false ? undefined : () => track(EVENTS.SELLER_CONTACTED, { contact_method: "directions" }, { type: "provider", id: p.id })}
             />
           </div>
         </div>

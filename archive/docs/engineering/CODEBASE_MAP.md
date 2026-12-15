@@ -227,6 +227,7 @@ the barrel and is imported by its full subfolder path instead (`@/services/core/
 | `discoveryService` | Search/feed of businesses+providers | feed/search | `businesses`, `providers` |
 | `businessService` | **Business CRUD + storefront** (catalog, photos, `stayProfile`, queue, loyalty, Q&A, analytics, boosts, availability, reviews) | see §7 | `businesses`, `catalog_items`, `queue_*`, `ratings`, `leads` |
 | `providerService` | **Provider CRUD + service funnel** (packages, portfolio, availability, leads, analytics, reviews) | see §7 | `providers`, `provider_packages`, `portfolio_items`, `ratings`, `leads` |
+| `listingPrivacy` | Explicit public select lists + owner/admin private hydration (`BUSINESS_PUBLIC_COLUMNS`, `PROVIDER_PUBLIC_COLUMNS`) | see §7 | `listing_private_contacts`, `listing_verification_notes` |
 | `customPaymentService` | UPI-deeplink custom payment flow (STRYT has no payment-gateway integration — this is the real service; the old `paymentService` stub named in earlier docs no longer exists) | create/track payment intent | payment tables |
 | `placesService` | User-submitted places (request/approve a new place listing) | `request`, `createAsAdmin`, `get`, `update` | `places` |
 | `bulkService` | Bulk/group-buy deals | `deals`, `dealsForBusiness`, `getDeal`, `createDeal`/`updateDeal`/`deleteDeal`, `quote` | bulk deal tables |
