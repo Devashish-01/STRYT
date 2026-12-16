@@ -2,7 +2,7 @@ import { getSupabase, currentUserId } from "@/lib/supabaseClient";
 import { throwIfError } from "@/lib/supabasePage";
 import type { TablesInsert } from "@/lib/dbTypes";
 import { toCamel } from "@/lib/caseMap";
-import { haversineKm } from "@/lib/geocode";
+import { haversineKm, roundCoarseCoords } from "@/lib/geocode";
 import { evaluateProviderAvailability } from "@/utils/availability";
 import { aliasName } from "@/lib/publicName";
 import { clampStoryHours } from "@/lib/stories";
@@ -98,14 +98,14 @@ const ACHIEVEMENT_DEFS = [
 
 async function filterStoriesByPrivacy(storiesList: Story[]): Promise<Story[]> {
   const uid = await currentUserId();
-  // A signed-out visitor may watch what is shared with everyone (the database already refuses the rest); it used to
-  // return nothing here, so a guest never saw a single story and the Home strip could never appear for one.
+  // Close-friends / hidden-from filtering: RLS (`stories_select` + `private.can_view_story`,
+  // SEC-23) enforces visibility server-side and wipes audience arrays on public rows.
   if (!uid) return storiesList.filter((s) => s.visibility !== "close_friends");
   return storiesList.filter((s) => {
     if (s.userId === uid) return true;
     if (s.hiddenUserIds && s.hiddenUserIds.includes(uid)) return false;
-    if (s.visibility === "close_friends") {
-      if (!s.allowedUserIds || !s.allowedUserIds.includes(uid)) return false;
+    if (s.visibility === "close_friends" && s.allowedUserIds && s.allowedUserIds.length > 0) {
+      if (!s.allowedUserIds.includes(uid)) return false;
     }
     return true;
   });
@@ -339,8 +339,9 @@ export const socialService = {
       allowed_user_ids: params.allowedUserIds ?? [],
       hidden_user_ids:  params.hiddenUserIds ?? [],
     };
-    if (params.lat != null) row.lat = params.lat;
-    if (params.lng != null) row.lng = params.lng;
+    const roundedCoords = roundCoarseCoords(params.lat, params.lng);
+    if (roundedCoords.lat != null) row.lat = roundedCoords.lat;
+    if (roundedCoords.lng != null) row.lng = roundedCoords.lng;
     const { error } = await sb.from("stories").insert(row as TablesInsert<"stories">);
     if (error) throw error;
   },
@@ -807,7 +808,8 @@ export const socialService = {
 
     const [reqRes, agCompleteRes, agRespondRes, fiveStarRes, totalRatingsRes, vouchGivenRes] =
       await Promise.all([
-        sb.from("requests").select("*", { count: "exact", head: true }).eq("requester_user_id", uid),
+        // Counted by owner lookup: anonymous requests carry no requester_user_id (SEC-02).
+        sb.rpc("my_request_ids"),
         sb.from("agreements").select("*", { count: "exact", head: true }).eq("status", "COMPLETED").or(`requester_user_id.eq.${uid},responder_user_id.eq.${uid}`),
         sb.from("agreements").select("*", { count: "exact", head: true }).eq("status", "COMPLETED").eq("responder_user_id", uid),
         sb.from("ratings").select("*", { count: "exact", head: true }).eq("ratee_id", uid).eq("ratee_type", "USER").eq("rating", 5),
@@ -816,7 +818,7 @@ export const socialService = {
       ]);
 
     const stats: Record<string, number> = {
-      requests_posted:       reqRes.count       ?? 0,
+      requests_posted:       Array.isArray(reqRes.data) ? reqRes.data.length : 0,
       agreements_completed:  agCompleteRes.count ?? 0,
       agreements_responded:  agRespondRes.count  ?? 0,
       five_star_ratings:     fiveStarRes.count   ?? 0,
@@ -836,6 +838,21 @@ export const socialService = {
         progress: unlocked ? 1 : Math.min(current / def.threshold, 0.99),
       };
     });
+  },
+
+  async getStoryAudience(storyId: string): Promise<{ allowedUserIds: string[]; hiddenUserIds: string[] } | null> {
+    if (!storyId) return null;
+    const sb = getSupabase() as unknown as { from: (t: string) => any };
+    const { data, error } = await sb
+      .from("story_audiences")
+      .select("allowed_user_ids, hidden_user_ids")
+      .eq("story_id", storyId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return {
+      allowedUserIds: Array.isArray(data.allowed_user_ids) ? (data.allowed_user_ids as string[]) : [],
+      hiddenUserIds: Array.isArray(data.hidden_user_ids) ? (data.hidden_user_ids as string[]) : [],
+    };
   },
 
   // Collections have no backend yet (V2).

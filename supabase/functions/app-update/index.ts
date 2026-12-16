@@ -91,11 +91,40 @@ const admin = createClient(
   secretKey(),
 );
 
+const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=in.stryt.app";
+
 Deno.serve(async (req: Request) => {
   const cors = corsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
   try {
+    let requestBody: Record<string, unknown> | null = null;
+    try {
+      const parsed = await req.clone().json();
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        requestBody = parsed as Record<string, unknown>;
+      }
+    } catch { /* empty/non-JSON request body — allowed for legacy callers */ }
+
+    const minNativeVersion = (Deno.env.get("MIN_NATIVE_VERSION") ?? "").trim();
+    const nativeVersion = typeof requestBody?.version_build === "string"
+      ? requestBody.version_build.trim()
+      : "";
+
+    // Native minimum supported version gate check (DEC-11 / T-GATE).
+    // Fast path: evaluates MIN_NATIVE_VERSION without depending on OTA bundle storage.
+    if (requestBody?.action === "gate") {
+      const updateRequired = Boolean(
+        minNativeVersion && (!nativeVersion || !versionAtLeast(nativeVersion, minNativeVersion)),
+      );
+      return json({
+        minNativeVersion: minNativeVersion || null,
+        currentNativeVersion: nativeVersion || null,
+        updateRequired,
+        storeUrl: PLAY_STORE_URL,
+      }, 200, cors);
+    }
+
     const { data, error } = await admin.storage.from("app-updates").download("latest.json");
     if (error || !data) {
       // No bundle published yet — tell the plugin there's nothing to do.
@@ -107,14 +136,7 @@ Deno.serve(async (req: Request) => {
       return json({ message: "no update available" }, 200, cors);
     }
 
-    const minNativeVersion = Deno.env.get("MIN_NATIVE_VERSION");
     if (minNativeVersion) {
-      let nativeVersion = "";
-      try {
-        const body = await req.clone().json();
-        nativeVersion = typeof body?.version_build === "string" ? body.version_build : "";
-      } catch { /* no/invalid JSON body — treat as unknown native version, fail closed below */ }
-
       if (!nativeVersion || !versionAtLeast(nativeVersion, minNativeVersion)) {
         // Native shell too old (or didn't report a version) for this OTA bundle
         // — withhold it rather than risk a runtime crash on a missing plugin/permission.
@@ -129,8 +151,8 @@ Deno.serve(async (req: Request) => {
       checksum: manifest.checksum ?? "",
     }, 200, cors);
   } catch (e) {
-    // Never 500 the updater — a bad check should just mean "no update", not a
-    // crash loop on the client.
-    return json({ message: "no update available", error: String(e) }, 200, cors);
+    // Never 500 the updater or expose internal exception text to unauthenticated callers.
+    console.error("[app-update] manifest read failed:", e);
+    return json({ message: "no update available" }, 200, cors);
   }
 });

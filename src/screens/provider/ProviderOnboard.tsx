@@ -74,7 +74,7 @@ export default function ProviderOnboard() {
   // instead, carrying a return path so signing in resumes here.
   useEffect(() => {
     if (authReady && !isAuthed) {
-      nav("/auth/phone", { replace: true, state: { next: "/onboard/provider" } });
+      nav("/login", { replace: true, state: { next: "/onboard/provider" } });
     }
   }, [authReady, isAuthed, nav]);
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { ComponentType } from "react";
 import { useNavigate } from "react-router-dom";
-import { Store, Briefcase, Mountains, Trophy, Binoculars, MapPin as MapPinIcon } from "@/components/Icons";
+import { Store, Briefcase, Mountains, Trophy, Binoculars, MapPin as MapPinIcon, ChevronRight } from "@/components/Icons";
 import { useApp } from "@/store";
 import { evaluateProviderAvailability } from "@/utils/availability";
 import { displayName as safeName } from "@/lib/publicName";
@@ -27,6 +27,10 @@ interface Row {
   id: string;
   title: string;
   sub: string;
+  statusLabel?: string;
+  isOpen?: boolean;
+  actionLabel?: string;
+  route?: string;
   distanceKm: number | null;
   hasCoords: boolean;
   bucket?: "local" | "farther" | "unknown";
@@ -35,9 +39,6 @@ interface Row {
   photo?: string | null;
   tone?: RingTone;
   fallback?: ComponentType<{ size?: number | string; color?: string }>;
-  /** "square" tells the shop's photo from a provider's/story's circular
-   *  avatar at a glance, matching how the rest of the app already
-   *  differentiates them — omitted (defaults to circle) for everything else. */
   shape?: "circle" | "square";
   onOpen?: () => void;
 }
@@ -74,7 +75,6 @@ export function MapCarousel({
   centerLat: number;
   centerLng: number;
   loading: boolean;
-  /** A feed request failed: say so instead of claiming the area is empty. */
   failed: boolean;
   onRetry: () => void;
   businesses: Business[];
@@ -93,15 +93,14 @@ export function MapCarousel({
   const { viewedStories } = useApp();
   const { t, tf } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
-  const cardRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const settleTimerRef = useRef<number | null>(null);
   const lastSyncedKeyRef = useRef<string | null>(null);
 
   function selectRow(r: Row) {
     if (r.kind === "story") return;
     if (!r.hasCoords) {
-      if (r.kind === "business") nav(`/business/${r.id}`);
-      else if (r.kind === "provider") nav(`/provider/${r.id}`);
+      if (r.route) nav(r.route);
       return;
     }
     lastSyncedKeyRef.current = r.key;
@@ -122,6 +121,10 @@ export function MapCarousel({
             id: b.id,
             title: b.name,
             sub: b.subCategory || b.categoryName || t("nav_business"),
+            statusLabel: isOpen ? t("map_open") : t("map_closed"),
+            isOpen,
+            actionLabel: t("map_view_shop"),
+            route: `/business/${b.id}`,
             distanceKm: item.distanceKm ?? null,
             hasCoords: validCoords,
             bucket,
@@ -142,6 +145,10 @@ export function MapCarousel({
           id: p.id,
           title: safeName(p.displayName, "Local provider"),
           sub: p.subCategory || p.categoryName || "Provider",
+          statusLabel: isOpen ? t("map_available") : t("map_offline"),
+          isOpen,
+          actionLabel: t("map_view_profile"),
+          route: `/provider/${p.id}`,
           distanceKm: item.distanceKm ?? null,
           hasCoords: validCoords,
           bucket,
@@ -171,6 +178,10 @@ export function MapCarousel({
           id: b.id,
           title: b.name,
           sub: b.subCategory || b.categoryName || "Local Shop",
+          statusLabel: isOpen ? t("map_open") : t("map_closed"),
+          isOpen,
+          actionLabel: t("map_view_shop"),
+          route: `/business/${b.id}`,
           distanceKm: dist,
           hasCoords: true,
           lat: b.lat,
@@ -193,6 +204,10 @@ export function MapCarousel({
           id: p.id,
           title: safeName(p.displayName, "Local provider"),
           sub: p.subCategory || p.categoryName || "Provider",
+          statusLabel: isOpen ? t("map_available") : t("map_offline"),
+          isOpen,
+          actionLabel: t("map_view_profile"),
+          route: `/provider/${p.id}`,
           distanceKm: dist,
           hasCoords: true,
           lat: p.lat,
@@ -213,6 +228,8 @@ export function MapCarousel({
           id: r.id,
           title: r.title,
           sub: r.budgetMax ? inr(r.budgetMax) : r.categoryName || "Request",
+          actionLabel: t("map_view_request"),
+          route: `/request/${r.id}`,
           distanceKm: dist,
           hasCoords: true,
           lat: r.lat,
@@ -252,6 +269,8 @@ export function MapCarousel({
           id: pl.id,
           title: pl.name,
           sub: pl.category.replace(/_/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase()),
+          actionLabel: t("map_view_profile"),
+          route: `/place/${pl.id}`,
           distanceKm: dist,
           hasCoords: true,
           lat: pl.lat,
@@ -272,8 +291,6 @@ export function MapCarousel({
 
   useEffect(() => {
     if (!selected) return;
-    // The same prefixes the cards are keyed with. `kind[0]` made a place "p:" (a provider's prefix), so a tapped place
-    // pin never scrolled to its "pl:" card and could land on a provider with the same id.
     const key = `${CARD_KEY_PREFIX[selected.kind]}:${selected.id}`;
     if (key === lastSyncedKeyRef.current) return;
     const el = cardRefs.current.get(key);
@@ -364,39 +381,72 @@ export function MapCarousel({
       )}
       {rows.map((r) => {
         const isSelected = !!selected && selected.kind === r.kind && selected.id === r.id;
+        const showCta = (isSelected || isListView) && Boolean(r.route && r.actionLabel);
         return (
-          <button
+          <div
             key={r.key}
-            type="button"
             className={`map-carousel__card map-glass-panel${isSelected ? " map-carousel__card--selected" : ""}`}
             ref={(el) => { if (el) cardRefs.current.set(r.key, el); else cardRefs.current.delete(r.key); }}
-            onClick={() => (r.kind === "story" ? r.onOpen?.() : selectRow(r))}
           >
-            <div className="map-carousel__row">
-              {r.kind === "request" ? (
-                <span className="map-carousel__dot" style={{ background: pinColors.request }} />
-              ) : (
-                <AvatarPin
-                  photo={r.photo}
-                  name={r.title}
-                  tone={r.tone ?? "closed"}
-                  fallback={r.fallback}
-                  shape={r.shape}
-                  size={52}
-                />
-              )}
-              <span className="map-carousel__info">
-                <span className="map-carousel__title">{r.title}</span>
-                <span className="map-carousel__sub ellipsis">
-                  {searchContext
-                    ? (r.distanceKm != null
-                        ? `${distanceLabel(r.distanceKm, t)}${r.bucket === "farther" ? ` · ${t("map_search_farther_badge")}` : ""}`
-                        : distanceLabel(undefined, t))
-                    : (r.distanceKm != null ? pedestrianDistanceLabel(r.distanceKm, t) : r.sub)}
+            <button
+              type="button"
+              onClick={() => (r.kind === "story" ? r.onOpen?.() : selectRow(r))}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                width: "100%",
+                minWidth: 0,
+                background: "none",
+                border: "none",
+                padding: 0,
+                cursor: "pointer",
+                textAlign: "left",
+              }}
+            >
+              <span className="map-carousel__row">
+                {r.kind === "request" ? (
+                  <span className="map-carousel__dot" style={{ background: pinColors.request }} />
+                ) : (
+                  <AvatarPin
+                    photo={r.photo}
+                    name={r.title}
+                    tone={r.tone ?? "closed"}
+                    fallback={r.fallback}
+                    shape={r.shape}
+                    size={46}
+                  />
+                )}
+                <span className="map-carousel__info">
+                  <span className="map-carousel__title">{r.title}</span>
+                  <span className="map-carousel__sub ellipsis">
+                    {[
+                      r.statusLabel,
+                      searchContext
+                        ? (r.distanceKm != null
+                            ? `${distanceLabel(r.distanceKm, t)}${r.bucket === "farther" ? ` · ${t("map_search_farther_badge")}` : ""}`
+                            : distanceLabel(undefined, t))
+                        : (r.distanceKm != null ? pedestrianDistanceLabel(r.distanceKm, t) : r.sub),
+                    ].filter(Boolean).join(" · ")}
+                  </span>
                 </span>
               </span>
-            </div>
-          </button>
+            </button>
+
+            {showCta && (
+              <button
+                type="button"
+                className="btn btn-xs map-carousel__cta"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (r.route) nav(r.route);
+                }}
+              >
+                <span>{r.actionLabel}</span>
+                <ChevronRight size={12} />
+              </button>
+            )}
+          </div>
         );
       })}
     </div>

@@ -197,14 +197,23 @@ export const walletService = {
   },
 
   // ── Phase 35: stamp ──────────────────────────────────────────
-  async addStamp(cardId: string): Promise<void> {
+  async addStamp(cardId: string, code?: string): Promise<void> {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) return;
     // Stamps are written only by this function (it creates the row or adds one, and resets on a reward).
-    const { error } = await sb.rpc("increment_stamp", { p_card_id: cardId, p_user_id: uid });
+    const payload: Record<string, string> = { p_card_id: cardId, p_user_id: uid };
+    if (code && code.trim()) payload.p_code = code.trim();
+    const { error } = await (sb.rpc as any)("increment_stamp", payload);
     // Throw on failure, or the caller's optimistic stamp count stays incremented with nothing saved.
     if (error) throw error;
+  },
+
+  async issueStampCode(cardId: string): Promise<string> {
+    const sb = getSupabase();
+    const { data, error } = await (sb.rpc as any)("issue_loyalty_stamp_code", { p_card_id: cardId });
+    if (error) throw error;
+    return String(data ?? "");
   },
 
   // ── Phase 36: save / unsave coupon ────────────────────────────

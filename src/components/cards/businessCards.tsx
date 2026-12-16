@@ -54,7 +54,7 @@ export function BusinessCardWide({
 }) {
   const { t, tf } = useI18n();
   const nav = useNavigate();
-  const { isBookmarked, toggleBookmark, isGuest } = useApp();
+  const { isBookmarked, toggleBookmark } = useApp();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const drawerId = useId();
   const saved = isBookmarked("BUSINESS", b.id);
@@ -85,9 +85,7 @@ export function BusinessCardWide({
               {b.isVerified && <BadgeCheck size={15} color="var(--brand-600)" fill="var(--brand-100)" style={{ flexShrink: 0 }} />}
             </div>
             <div className="row gap-6 center-v" style={{ flexShrink: 0 }}>
-              {!isGuest && (
-                <CardBookmarkButton saved={saved} onToggle={() => toggleBookmark("BUSINESS", b.id)} />
-              )}
+              <CardBookmarkButton saved={saved} onToggle={() => toggleBookmark("BUSINESS", b.id)} />
               {expandable && (
                 <CardExpandButton
                   expanded={expanded}
@@ -189,7 +187,7 @@ export function BusinessCardWide({
 export function BusinessCardSmall({ b, style, entranceClass = "fade-up" }: { b: Business; style?: CSSProperties; entranceClass?: string }) {
   const { t } = useI18n();
   const nav = useNavigate();
-  const { isBookmarked, toggleBookmark, isGuest } = useApp();
+  const { isBookmarked, toggleBookmark } = useApp();
   const saved = isBookmarked("BUSINESS", b.id);
   const evalRes = evaluateProviderAvailability(b.hours, b.isAvailableNow, b.availableUntil);
   return (
@@ -217,20 +215,18 @@ export function BusinessCardSmall({ b, style, entranceClass = "fade-up" }: { b: 
             {b.offerText}
           </div>
         )}
-        {!isGuest && (
-          <button
-            className="icon-btn"
-            style={{ position: "absolute", top: 8, right: 8, width: 30, height: 30, background: "rgba(255,255,255,0.92)" }}
-            onClick={(e) => {
-              e.stopPropagation();
-              haptics.selection();
-              toggleBookmark("BUSINESS", b.id);
-            }}
-            aria-label={t("card_save_aria")}
-          >
-            <Heart size={14} weight={saved ? "fill" : "regular"} color={saved ? "var(--red-500)" : "var(--ink-600)"} />
-          </button>
-        )}
+        <button
+          className="icon-btn"
+          style={{ position: "absolute", top: 8, right: 8, width: 30, height: 30, background: "rgba(255,255,255,0.92)" }}
+          onClick={(e) => {
+            e.stopPropagation();
+            haptics.selection();
+            toggleBookmark("BUSINESS", b.id);
+          }}
+          aria-label={t("card_save_aria")}
+        >
+          <Heart size={14} weight={saved ? "fill" : "regular"} color={saved ? "var(--red-500)" : "var(--ink-600)"} />
+        </button>
         {(b.isNew || b.isBoosted) && (
           <div className="card-badge-stack" style={{ top: 8, left: 8, gap: "var(--space-xxs)" }}>
             {b.isNew && <span className="badge badge-new" style={{ fontSize: 11, padding: "2px 6px" }}>NEW</span>}

@@ -48,7 +48,6 @@
     "@capacitor/android": "^8.4.3",
     "@capacitor/app": "^8.1.0",
     "@capacitor/browser": "^8.0.3",
-    "@capacitor/cli": "^8.4.3",
     "@capacitor/core": "^8.4.3",
     "@capacitor/geolocation": "^8.2.0",
     "@capacitor/haptics": "^8.0.2",
@@ -86,6 +85,7 @@
     "archiver-utils": {
       "glob": "^15.0.0"
     },
+    "protobufjs": "^7.6.6",
     "cross-spawn": "^7.1.0",
     "faye-websocket": {
       "websocket-driver": "^0.8.3"
@@ -99,6 +99,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
+    "@capacitor/cli": "^8.4.3",
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.60.0",
     "@resvg/resvg-js": "^2.6.2",

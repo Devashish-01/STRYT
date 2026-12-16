@@ -4,6 +4,7 @@ Allow: /favicon.svg
 Allow: /icon-192.png
 Allow: /icon-512.png
 Disallow: /auth/
+Disallow: /login
 Disallow: /admin/
 Disallow: /track/
 Disallow: /home

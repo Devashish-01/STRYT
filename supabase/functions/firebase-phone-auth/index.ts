@@ -53,6 +53,7 @@ let bootLogged = false;
 const ALLOWED_ORIGINS = new Set([
   "https://stryt.in",
   "https://www.stryt.in",
+  "https://stryt-zetax.vercel.app",
   "https://localhost",
   "capacitor://localhost",
   "http://localhost:5173",
@@ -64,8 +65,9 @@ function isAllowedOrigin(origin: string): boolean {
   if (ALLOWED_ORIGINS.has(origin)) return true;
   // Any localhost or 127.0.0.1 port (e.g. 5174, 5175, 3000)
   if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return true;
-  // Vercel deployment URLs (*.vercel.app)
-  if (/^https:\/\/[a-z0-9-]+(\.vercel\.app|\.stryt\.in)$/i.test(origin)) return true;
+  // Project-owned Vercel preview deployments and STRYT subdomains only (never arbitrary *.vercel.app)
+  if (/^https:\/\/stryt-[a-z0-9]+-devashish-01s-projects\.vercel\.app$/i.test(origin)) return true;
+  if (/^https:\/\/[a-z0-9-]+\.stryt\.in$/i.test(origin)) return true;
   return false;
 }
 
@@ -192,8 +194,27 @@ serve(async (req) => {
         userId = created.user.id;
         isNewUser = true;
       } else if (createError && ((createError as { code?: string }).code === "phone_exists" || /already|exists/i.test(createError.message))) {
-        // Lost a race with a concurrent first login for the same number: the winner created it.
+        // Lost a race with a concurrent first login for the same number: check confirmed accounts first.
         userId = await lookup();
+        if (!userId) {
+          // SEC-14: Only an unconfirmed orphan/pre-hijacked row holds this phone. Release it after
+          // Firebase OTP verification and mint a clean user account for the real phone owner.
+          const { error: relErr } = await sbAdmin.rpc("auth_release_unconfirmed_phone", { p_phone: phone });
+          if (relErr) throw new Error(`unconfirmed phone release failed: ${relErr.message}`);
+          const { data: retried, error: retryErr } = await sbAdmin.auth.admin.createUser({
+            phone,
+            phone_confirm: true,
+            user_metadata: { firebase_uid: firebaseUid },
+          });
+          if (retried?.user?.id) {
+            userId = retried.user.id;
+            isNewUser = true;
+          } else if (retryErr && ((retryErr as { code?: string }).code === "phone_exists" || /already|exists/i.test(retryErr.message))) {
+            userId = await lookup();
+          } else if (retryErr) {
+            throw retryErr;
+          }
+        }
       } else if (createError) {
         throw createError;
       }

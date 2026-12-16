@@ -27,7 +27,8 @@ type Who = PersonaKey | "guest";
 
 /** The screens worth scanning: the ones a customer actually walks, plus one of each console. */
 const SCREENS: { route: string; who: Who; name: string }[] = [
-  { route: "/home", who: "guest", name: "home (guest)" },
+  { route: "/", who: "guest", name: "landing website" },
+  { route: "/login", who: "guest", name: "login chooser" },
   { route: "/home", who: "customer1", name: "home" },
   { route: "/explore", who: "customer1", name: "explore" },
   { route: "/search", who: "customer1", name: "search" },

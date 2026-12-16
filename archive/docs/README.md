@@ -50,6 +50,15 @@ archive/docs/
 
 ---
 
+## security/
+
+| File | Description |
+|------|-------------|
+| [SECURITY_AUDIT_2026-12-16.md](./security/SECURITY_AUDIT_2026-12-16.md) | **Open findings, none fixed yet** — code-level security audit: 41 findings (3 Critical, 11 High, 11 Medium, 16 Low) with file/line evidence, abuse path and fix for each |
+| [SECURITY_AUDIT_PROMPT.md](./security/SECURITY_AUDIT_PROMPT.md) | Copy-paste AI prompts for this repo: one to run a code-level security audit, one to fix a single finding safely |
+
+---
+
 ## qa/
 
 | File | Description |
@@ -180,6 +189,10 @@ Feature implementation plans (formerly `app-plans/`):
 
 | File | Description |
 |------|-------------|
+| [PUBLIC_RELEASE_EXECUTION_PROMPT.md](./plans/PUBLIC_RELEASE_EXECUTION_PROMPT.md) | **In execution (Phases 0–3 local done):** master public relaunch runbook covering all 41 security findings, `ISSUE-044`–`048`, login-required gate, and one-time production data reset |
+| [PUBLIC_RELEASE_PROGRESS.md](./plans/PUBLIC_RELEASE_PROGRESS.md) | **In progress:** live item-by-item progress log for `PUBLIC_RELEASE_EXECUTION_PROMPT.md` (Phase 0 verified, Phase 1–3 local implemented, mobile handoff notes, verification log) |
+| [`data-reset/2026-12-16/`](./plans/data-reset/2026-12-16/01_backup_in_database.sql) | **Ready for staging rehearsal (`D1`–`D2`):** December 2026 backup, reset, and verification SQL kit (`01_backup_in_database.sql`, `02_reset.sql`, `02_reset_PRODUCTION.sql`, `03_verify.sql`) |
+| [PRODUCTION_DATA_RESET_PLAN.md](./plans/PRODUCTION_DATA_RESET_PLAN.md) | **Superseded (2026-10-18 kit in [`data-reset/`](./plans/data-reset/)):** historical October reset notes superseded by `data-reset/2026-12-16/` & Phase 6 |
 | [ISSUE_001_011_EXECUTION_PLAN.md](./plans/ISSUE_001_011_EXECUTION_PLAN.md) | **In progress:** Production execution plan & subtask tracker for `ISSUE-001`–`ISSUE-011` |
 | [ISSUE_039_043_IMPLEMENTATION_PROMPT.md](./plans/ISSUE_039_043_IMPLEMENTATION_PROMPT.md) | **Web, Supabase DB (`20261215100000`–`120000`) & `send-push` deployed staging + prod (device push test open):** payment claims, booking cards, radius results, map search and audible notifications |
 | [ISSUE_039_043_EXECUTION_PLAN.md](./plans/ISSUE_039_043_EXECUTION_PLAN.md) | **Web & Backend live (CI `.aab`/`.apk` + phone push checks remaining):** Engineering audit, root-cause tracker, and verification checklist for `ISSUE-039`–`ISSUE-043` |

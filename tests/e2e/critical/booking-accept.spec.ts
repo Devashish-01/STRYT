@@ -1,5 +1,5 @@
 import { test, expect, uid, gotoConsole } from "../fixtures/staging";
-import { bookSlot, bookingCard, dateLabel, pickDay } from "../fixtures/booking";
+import { bookSlot, bookingCard, customerBooking, dateLabel, pickDay } from "../fixtures/booking";
 import { BUSINESS } from "../../../scripts/staging/personas.mjs";
 
 // Customer books → owner sees the New request (notification + console) and accepts with a note →
@@ -35,13 +35,13 @@ test("booking: customer books, owner accepts, customer sees the confirmation", a
   await expect(confirmed.getByRole("button", { name: "Add to Calendar" })).toBeVisible();
 
   await customer.goto("/appointments");
-  const mine = customer.locator("div.card").filter({ hasText: note }).last();
+  const mine = await customerBooking(customer, note);
   await expect(mine.getByText("Confirmed").first()).toBeVisible();
   await expect(mine.getByText(reply)).toBeVisible();
 
   // Persists after reload.
   await customer.reload();
-  await expect(customer.locator("div.card").filter({ hasText: note }).last().getByText(reply)).toBeVisible();
+  await expect((await customerBooking(customer, note)).getByText(reply)).toBeVisible();
 
   // Owner can message the customer from the booking (E2E-041: the button used to open an empty thread).
   await card.getByRole("button", { name: /^Message / }).click();
@@ -74,6 +74,6 @@ test("booking: a network blip during confirm never reports an unsaved booking as
   await customer.unroute("**/auth/v1/user");
   if (outcome === "booked") {
     await customer.goto("/appointments");
-    await expect(customer.locator("div.card").filter({ hasText: note })).not.toHaveCount(0);
+    await expect(await customerBooking(customer, note)).toBeVisible();
   }
 });

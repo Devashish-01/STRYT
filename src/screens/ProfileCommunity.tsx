@@ -54,8 +54,8 @@ export function ProfileCommunity({ kind }: { kind: Kind }) {
   const { data: myRequests, loading: reqLoading, error: reqError, refetch: refetchReq } = useQueryWithRealtime(
     () => requestService.mine(user.lat || 0, user.lng || 0),
     "requests",
-    [user.lat, user.lng],
-    user.id ? `requester_user_id=eq.${user.id}` : undefined
+    [user.lat, user.lng, user.id],
+    undefined
   );
   const name = kind === "business" ? profile?.name ?? "Business" : profile?.displayName ?? "Provider";
   const avatar = kind === "business" ? profile?.coverImage : profile?.avatar;

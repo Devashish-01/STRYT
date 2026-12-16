@@ -1,6 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { MessageCircle, UserCheck, UserPlus } from "@/components/Icons";
-import GuestSignInPrompt from "@/components/GuestSignInPrompt";
 import { useI18n } from "@/lib/i18n";
 
 export interface StorefrontQuickTag {
@@ -106,7 +105,6 @@ export function StorefrontQuickTags({ quickTags }: { quickTags: StorefrontQuickT
 }
 
 export function StorefrontActionBar({
-  isGuest,
   isOwner,
   preview = false,
   ownerActions,
@@ -117,7 +115,6 @@ export function StorefrontActionBar({
   thirdAction,
   followTone = "brand",
 }: {
-  isGuest: boolean;
   isOwner: boolean;
   preview?: boolean;
   ownerActions?: ReactNode;
@@ -130,14 +127,6 @@ export function StorefrontActionBar({
 }) {
   const { t } = useI18n();
   const showVisitorControls = !isOwner || preview;
-
-  if (isGuest && showVisitorControls) {
-    return (
-      <div style={{ marginTop: 12 }}>
-        <GuestSignInPrompt message={t("sf_guest_signin_prompt")} compact />
-      </div>
-    );
-  }
 
   if (isOwner && !preview && ownerActions) {
     return (

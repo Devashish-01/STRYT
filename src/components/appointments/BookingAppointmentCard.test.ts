@@ -82,11 +82,29 @@ function renderCard(apt: AppointmentRecord, extra: Partial<Parameters<typeof Boo
   );
 }
 
-describe("ISSUE-039 BookingAppointmentCard distinction & daily number copy removal", () => {
-  it("distinguishes business bookings from provider appointments beyond color alone", () => {
+describe("ISSUE-039 & ISSUE-045 BookingAppointmentCard compact + expandable dropdown", () => {
+  it("renders a clean compact summary collapsed by default and opens full details via dropdown", () => {
     mockLang.current = "en";
-    const bizHtml = renderCard(makeApt());
-    const provHtml = renderCard(
+    const collapsedBiz = renderCard(makeApt());
+    expect(collapsedBiz).toContain('aria-expanded="false"');
+    expect(collapsedBiz).toContain("Business booking");
+    expect(collapsedBiz).toContain("PocketKings Billiards &amp; Arcade");
+    expect(collapsedBiz).toContain("8-Ball Pool Table (1 Hour) · Today at 10:00 AM");
+    expect(collapsedBiz).toContain("Pay ₹175");
+    // Cluttered metadata & secondary buttons stay neatly tucked in the dropdown until opened
+    expect(collapsedBiz).not.toContain("STRYT-16-2");
+    expect(collapsedBiz).not.toContain("View Business");
+
+    const expandedBiz = renderCard(makeApt(), { defaultExpanded: true });
+    expect(expandedBiz).toContain('aria-expanded="true"');
+    expect(expandedBiz).toContain("STRYT-16-2");
+    expect(expandedBiz).toContain("#2");
+    expect(expandedBiz).toContain("Reserved item");
+    expect(expandedBiz).toContain("View Business");
+    expect(expandedBiz).toContain("Reschedule");
+    expect(expandedBiz).toContain("Cancel");
+
+    const expandedProv = renderCard(
       makeApt({
         id: "apt-p1",
         targetId: "p-1",
@@ -96,28 +114,22 @@ describe("ISSUE-039 BookingAppointmentCard distinction & daily number copy remov
         packagePrice: 499,
         dayNo: 1,
       }),
+      { defaultExpanded: true },
     );
-
-    expect(bizHtml).toContain('data-booking-target-type="BUSINESS"');
-    expect(bizHtml).toContain("Business booking");
-    expect(bizHtml).toContain("Reserved item");
-    expect(bizHtml).toContain("8-Ball Pool Table (1 Hour)");
-    expect(bizHtml).toContain("View Business");
-
-    expect(provHtml).toContain('data-booking-target-type="PROVIDER"');
-    expect(provHtml).toContain("Provider appointment");
-    expect(provHtml).toContain("Service");
-    expect(provHtml).toContain("Split AC Deep Cleaning Service");
-    expect(provHtml).toContain("View provider");
-    expect(provHtml).toContain("border-radius:50%");
-    expect(bizHtml).not.toContain("border-radius:50%;border:1.5px solid var(--brand-300)");
+    expect(expandedProv).toContain('data-booking-target-type="PROVIDER"');
+    expect(expandedProv).toContain("Provider appointment");
+    expect(expandedProv).toContain("Service");
+    expect(expandedProv).toContain("Split AC Deep Cleaning Service");
+    expect(expandedProv).toContain("View provider");
+    expect(expandedProv).toContain("border-radius:50%");
+    expect(collapsedBiz).not.toContain("border-radius:50%;border:1.5px solid var(--brand-300)");
   });
 
-  it("removes 'You're {n} here today' for every number across EN/HI/MR while keeping #dayNo and orderCode", () => {
+  it("removes 'You're {n} here today' for every number across EN/HI/MR while keeping #dayNo and orderCode in expanded details", () => {
     for (const lang of ["en", "hi", "mr"] as const) {
       mockLang.current = lang;
       for (const n of [1, 2, 7]) {
-        const html = renderCard(makeApt({ dayNo: n, orderCode: `STRYT-16-${n}` }));
+        const html = renderCard(makeApt({ dayNo: n, orderCode: `STRYT-16-${n}` }), { defaultExpanded: true });
         expect(html).not.toContain("here today");
         expect(html).not.toContain("आपका नंबर");
         expect(html).not.toContain("तुमचा क्रमांक");
@@ -129,14 +141,16 @@ describe("ISSUE-039 BookingAppointmentCard distinction & daily number copy remov
   });
 
   it("shows consistent pending verification, unpaid, paid, rejected, completed, and cancelled states", () => {
-    const pendingHtml = renderCard(makeApt({ paymentStatus: "PENDING_CONFIRM", paymentMethod: "UPI", paymentAmount: 175 }));
+    const pendingHtml = renderCard(makeApt({ paymentStatus: "PENDING_CONFIRM", paymentMethod: "UPI", paymentAmount: 175 }), {
+      defaultExpanded: true,
+    });
     expect(pendingHtml).toContain("Awaiting confirmation");
     expect(pendingHtml).not.toContain(">Unpaid<");
 
-    const completedHtml = renderCard(makeApt({ status: "COMPLETED", paymentStatus: "PAID", paymentMethod: "UPI", paymentAmount: 175 }), {
-      tab: "PAST",
-      canModify: false,
-    });
+    const completedHtml = renderCard(
+      makeApt({ status: "COMPLETED", paymentStatus: "PAID", paymentMethod: "UPI", paymentAmount: 175 }),
+      { tab: "PAST", canModify: false, defaultExpanded: true },
+    );
     expect(completedHtml).toContain("Rate &amp; Review");
     expect(completedHtml).toContain("Book again");
     expect(completedHtml).toContain("Paid");
@@ -145,6 +159,7 @@ describe("ISSUE-039 BookingAppointmentCard distinction & daily number copy remov
       tab: "UPCOMING",
       payable: false,
       canModify: false,
+      defaultExpanded: true,
     });
     expect(cancelledHtml).toContain("Cancelled");
     expect(cancelledHtml).not.toContain("Pay ₹175");

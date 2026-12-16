@@ -96,8 +96,9 @@ export async function auditRoute(
   // saved session expired — tell the user clearly instead of flagging 80 pages.
   const bouncedToSplash =
     route.path !== "/" &&
+    route.path !== "/login" &&
     route.path !== "/auth/phone" &&
-    finalUrl === "/" &&
+    (finalUrl === "/" || finalUrl === "/login") &&
     !route.path.startsWith("/auth");
 
   // Is the screen actually showing something, or is it a blank white page?

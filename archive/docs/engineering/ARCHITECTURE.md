@@ -196,7 +196,7 @@ The user interface is structured around a resilient application shell (`src/App.
 
 ### 4.2 Multi-Tier Route Guard Pipeline
 
-Routing enforces strict security, clickwrap acceptance, and context separation through three main layout wrappers:
+Routing enforces strict security, clickwrap acceptance, login-first access, and context separation through two main authenticated/public layout wrappers (plus public static/tracking routes and `<NativeUpdateGate />` version gating):
 
 ```mermaid
 flowchart TD
@@ -204,18 +204,13 @@ flowchart TD
     CheckCallback -->|Yes: OAuth/Magic-link| WaitSplash[Render AuthSplash - Hold Nav]
     CheckCallback -->|No| CheckAuthed{Is User Authenticated?}
 
-    subgraph Tier1 ["Tier 1: Public-Only Layout (/ , /auth/phone, /auth/otp)"]
+    subgraph Tier1 ["Tier 1: Public-Only Layout (/ , /login , /auth/phone, /auth/otp)"]
         CheckAuthed -->|Authed| RedirectContext[Redirect to Context Home / Saved Deep Link]
-        CheckAuthed -->|Signed Out| MountPublic[Mount Public Auth Screen]
+        CheckAuthed -->|Signed Out| MountPublic[Mount Web Landing or Login Screen]
     end
 
-    subgraph Tier2 ["Tier 2: Guest Or Auth Layout (/home, /explore, /place/:id, /map)"]
-        CheckAuthed -->|Signed Out| MountGuestMode[Mount Guest View - Clamp to 1km - Actions Require Auth]
-        CheckAuthed -->|Authed| EvalGates
-    end
-
-    subgraph Tier3 ["Tier 3: Protected Layout (Profile, Manage Consoles, Chats, Settings)"]
-        CheckAuthed -->|Signed Out| RememberDest[Remember Target URL in returnTo] --> RedirectLogin[Redirect /auth/phone]
+    subgraph Tier2 ["Tier 2: Protected Layout (All Discovery, Profiles, Consoles, Chats, Settings)"]
+        CheckAuthed -->|Signed Out| RememberDest[Remember Target URL in returnTo] --> RedirectLogin[Redirect /login]
         CheckAuthed -->|Authed| Hydrated{Is Profile Hydrated?}
         Hydrated -->|No| MountSkeleton[Render AppShellSkeleton]
         Hydrated -->|Yes| EvalGates{accountGate Evaluation}

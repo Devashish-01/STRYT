@@ -31,6 +31,10 @@
 
 project_id = "gnswxlfmcwyhmzlfipql"
 
+[functions.admin-login]
+# Called before sign-in, so there is no user JWT yet. The handler checks the ID, password and rate limits itself.
+verify_jwt = false
+
 [functions.admin-delete-profile]
 verify_jwt = true
 

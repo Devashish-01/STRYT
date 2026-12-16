@@ -133,8 +133,8 @@ export function StoryDetailsSheet({
               </div>
               <p className="sv-section">
                 {close
-                  ? tf("story_allowed_n", { n: story.allowedUserIds?.length ?? 0 })
-                  : tf("story_hidden_from_n", { n: story.hiddenUserIds?.length ?? 0 })}
+                  ? tf("story_allowed_n", { n: Math.max(privacyUsers.length, story.allowedUserIds?.length ?? 0) })
+                  : tf("story_hidden_from_n", { n: Math.max(privacyUsers.length, story.hiddenUserIds?.length ?? 0) })}
               </p>
               {loadingPrivacy ? (
                 <p className="sv-empty">{t("story_loading_lists")}</p>

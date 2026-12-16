@@ -29,7 +29,7 @@ export function CommunityCard({ post, onRefetch, onHide, onMute }: {
 }) {
   const { t } = useI18n();
   const nav = useNavigate();
-  const { votes, votePoll, user, showToast, isGuest } = useApp();
+  const { votes, votePoll, user, showToast } = useApp();
   const [recommendOpen, setRecommendOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -72,7 +72,7 @@ export function CommunityCard({ post, onRefetch, onHide, onMute }: {
   // The author sees their own tally even when they've hidden it from everyone
   // else — otherwise "hide like count" would hide it from the one person it's
   // feedback for.
-  const isPostAuthor = !isGuest && !!user.id && post.authorUserId === user.id;
+  const isPostAuthor = !!user.id && post.authorUserId === user.id;
   const showLikeCount = !post.hideLikeCount || isPostAuthor;
   const saved = saveOverride ?? post.saved ?? false;
   const votedOption = votes[post.id] ?? post.votedOptionId;
@@ -136,11 +136,6 @@ export function CommunityCard({ post, onRefetch, onHide, onMute }: {
           nav(`/community/${post.id}`, { state: { post } });
         }
       }, DOUBLE_TAP_MS);
-      return;
-    }
-
-    if (isGuest) {
-      showToast(t("card_sign_in_to_like"));
       return;
     }
     // Never unlikes — see doubleTapAction. Replays the burst instead, so the
@@ -231,7 +226,7 @@ export function CommunityCard({ post, onRefetch, onHide, onMute }: {
           />
           <div className="grow" style={{ minWidth: 0 }}>
             {/* Reserve room on the right for the absolutely-positioned overflow (⋯) button, so the type badge never slides under it. */}
-            <div className="row between gap-6 center-v" style={{ paddingRight: isGuest ? 0 : 40 }}>
+            <div className="row between gap-6 center-v" style={{ paddingRight: 40 }}>
               <span className="row gap-6 center-v" style={{ minWidth: 0 }}>
                 <span className="semi ellipsis" style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-900)" }}>{post.authorName}</span>
                 {post.authorType && post.authorType !== "user" && (
@@ -259,16 +254,14 @@ export function CommunityCard({ post, onRefetch, onHide, onMute }: {
         {/* Overflow. Absolutely positioned so it sits outside the double-tap
             target — a menu that likes the post when you miss it is worse than
             no menu. */}
-        {!isGuest && (
-          <button
-            className="icon-btn"
-            aria-label={t("card_more_options")}
-            style={{ position: "absolute", top: 12, right: 12, width: 30, height: 30, color: "var(--ink-500)" }}
-            onClick={(e) => { e.stopPropagation(); setMenuOpen(true); }}
-          >
-            <DotsThree size={20} />
-          </button>
-        )}
+        <button
+          className="icon-btn"
+          aria-label={t("card_more_options")}
+          style={{ position: "absolute", top: 12, right: 12, width: 30, height: 30, color: "var(--ink-500)" }}
+          onClick={(e) => { e.stopPropagation(); setMenuOpen(true); }}
+        >
+          <DotsThree size={20} />
+        </button>
 
         <button
           className="bold"
@@ -366,12 +359,12 @@ export function CommunityCard({ post, onRefetch, onHide, onMute }: {
               return (
                 <button
                   key={o.id}
-                  disabled={isGuest || pollClosed}
-                  onClick={isGuest || pollClosed ? undefined : () => handleVote(o.id)}
+                  disabled={pollClosed}
+                  onClick={pollClosed ? undefined : () => handleVote(o.id)}
                   style={{
                     position: "relative", textAlign: "left", height: 44, padding: "0 16px", borderRadius: 14,
                     border: voted ? "1.5px solid var(--brand-500)" : "1.5px solid var(--ink-200)",
-                    overflow: "hidden", background: "var(--surface)", cursor: isGuest || pollClosed ? "default" : "pointer",
+                    overflow: "hidden", background: "var(--surface)", cursor: pollClosed ? "default" : "pointer",
                     boxShadow: voted ? "0 2px 10px rgba(232, 62, 160, 0.18)" : "none",
                     transition: "transform 0.15s ease, border-color 0.2s ease",
                     display: "flex", alignItems: "center"
@@ -450,28 +443,22 @@ export function CommunityCard({ post, onRefetch, onHide, onMute }: {
 
         {/* Action controls */}
         <div className="row gap-8 center-v">
-          {isGuest ? (
-            <span className="row gap-6 small semi" style={{ color: "var(--ink-500)", padding: "6px 10px", fontSize: 13 }}>
-              <Heart size={16} color="var(--ink-400)" /> {showLikeCount ? likeCount : ""}
-            </span>
-          ) : (
-            <button
-              className="row gap-6 small semi"
-              style={{
-                color: liked ? "var(--red-500)" : "var(--ink-600)",
-                background: liked ? "var(--red-50)" : "var(--ink-50)",
-                padding: "6px 12px", borderRadius: 12,
-                transition: "all 0.2s ease",
-                fontSize: 13, border: "none", cursor: "pointer"
-              }}
-              onClick={handleLike}
-              aria-label={liked ? "Unlike this post" : "Like this post"}
-            >
-              <Heart size={16} weight={liked ? "fill" : "regular"} className={liked ? "heart-animated" : ""} color={liked ? "var(--red-500)" : "var(--ink-600)"} />
-              {/* The author can hide the tally; the button itself always works. */}
-              {showLikeCount ? likeCount : liked ? "Liked" : "Like"}
-            </button>
-          )}
+          <button
+            className="row gap-6 small semi"
+            style={{
+              color: liked ? "var(--red-500)" : "var(--ink-600)",
+              background: liked ? "var(--red-50)" : "var(--ink-50)",
+              padding: "6px 12px", borderRadius: 12,
+              transition: "all 0.2s ease",
+              fontSize: 13, border: "none", cursor: "pointer"
+            }}
+            onClick={handleLike}
+            aria-label={liked ? "Unlike this post" : "Like this post"}
+          >
+            <Heart size={16} weight={liked ? "fill" : "regular"} className={liked ? "heart-animated" : ""} color={liked ? "var(--red-500)" : "var(--ink-600)"} />
+            {/* The author can hide the tally; the button itself always works. */}
+            {showLikeCount ? likeCount : liked ? "Liked" : "Like"}
+          </button>
           <button
             className="row gap-6 small semi"
             style={{ color: "var(--ink-600)", background: "var(--ink-50)", padding: "6px 12px", borderRadius: 12, fontSize: 13, border: "none", cursor: "pointer" }}
@@ -483,35 +470,31 @@ export function CommunityCard({ post, onRefetch, onHide, onMute }: {
 
           {/* Save is private and has no counter, which is the point: it answers
               "I need this later", not "I appreciated this". */}
-          {!isGuest && (
-            <button
-              className="row gap-6 small semi"
-              style={{
-                color: saved ? "var(--brand-700)" : "var(--ink-600)",
-                background: saved ? "var(--brand-50)" : "var(--ink-50)",
-                padding: "6px 12px", borderRadius: 12, fontSize: 13, border: "none", cursor: "pointer",
-                transition: "all 0.2s ease",
-              }}
-              onClick={handleSave}
-              aria-pressed={saved}
-              aria-label={saved ? "Remove from saved" : "Save this post"}
-            >
-              <Bookmark size={16} weight={saved ? "fill" : "regular"} color={saved ? "var(--brand-700)" : "var(--ink-600)"} />
-            </button>
-          )}
+          <button
+            className="row gap-6 small semi"
+            style={{
+              color: saved ? "var(--brand-700)" : "var(--ink-600)",
+              background: saved ? "var(--brand-50)" : "var(--ink-50)",
+              padding: "6px 12px", borderRadius: 12, fontSize: 13, border: "none", cursor: "pointer",
+              transition: "all 0.2s ease",
+            }}
+            onClick={handleSave}
+            aria-pressed={saved}
+            aria-label={saved ? "Remove from saved" : "Save this post"}
+          >
+            <Bookmark size={16} weight={saved ? "fill" : "regular"} color={saved ? "var(--brand-700)" : "var(--ink-600)"} />
+          </button>
 
-          {!isGuest && (
-            <button
-              className="row gap-6 small semi"
-              style={{ color: "var(--ink-600)", background: "var(--ink-50)", padding: "6px 12px", borderRadius: 12, fontSize: 13, border: "none", cursor: "pointer" }}
-              onClick={() => setSharing(true)}
-              aria-label={t("card_share_post")}
-            >
-              <Share2 size={16} color="var(--ink-600)" />
-            </button>
-          )}
+          <button
+            className="row gap-6 small semi"
+            style={{ color: "var(--ink-600)", background: "var(--ink-50)", padding: "6px 12px", borderRadius: 12, fontSize: 13, border: "none", cursor: "pointer" }}
+            onClick={() => setSharing(true)}
+            aria-label={t("card_share_post")}
+          >
+            <Share2 size={16} color="var(--ink-600)" />
+          </button>
 
-          {!isGuest && post.type === "RECOMMENDATION" && (
+          {post.type === "RECOMMENDATION" && (
             <button
               className="row gap-6 tiny semi"
               style={{

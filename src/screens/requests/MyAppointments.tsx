@@ -5,6 +5,7 @@ import { AppBar, EmptyState, PullToRefreshIndicator } from "@/components/common"
 import { BookingAppointmentCard } from "@/components/appointments/BookingAppointmentCard";
 import { NoAppointmentsIllustration } from "@/components/illustrations";
 import { appointmentService, businessService, providerService } from "@/services";
+import { resolvePaymentUpiId } from "@/services/engagement/upiDestination";
 import { useQueryWithRealtime } from "@/hooks/useApi";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { ListSkeleton, ErrorView } from "@/components/states";
@@ -279,19 +280,17 @@ export default function MyAppointments() {
   async function openPay(apt: AppointmentRecord) {
     setLoadingPay(apt.id);
     try {
-      let upiId: string | null = null;
-      let deposit: number | undefined;
-      if (apt.targetType === "BUSINESS") {
-        const biz = await businessService.get(apt.targetId);
-        upiId = biz?.upiId ?? null;
-        deposit = (biz as any)?.depositPercent;
-      } else {
-        // Independent providers take payment too — skipping this branch left
-        // trainers, tutors and freelancers with no payee to send money to.
-        const prov = await providerService.get(apt.targetId);
-        upiId = prov?.upiId ?? null;
-        deposit = (prov as any)?.depositPercent;
-      }
+      const [resolvedUpi, listing] = await Promise.all([
+        resolvePaymentUpiId({
+          targetType: apt.targetType,
+          targetId: apt.targetId,
+          contextType: "APPOINTMENT",
+          contextId: apt.id,
+        }),
+        apt.targetType === "BUSINESS" ? businessService.get(apt.targetId) : providerService.get(apt.targetId),
+      ]);
+      const upiId = resolvedUpi ?? listing?.upiId ?? null;
+      const deposit = (listing as any)?.depositPercent;
       setPayBizUpiId(upiId);
       setPayDepositPercent(deposit);
       setPayingApt(apt);

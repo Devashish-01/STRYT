@@ -12,7 +12,6 @@ import { EmptyState, Section } from "@/components/common";
 import { inr } from "@/lib/format";
 import { StoriesBar } from "@/components/Stories";
 import { useApp } from "@/store";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
 import type { CommunityPostType } from "@/types";
 import {
   HIDDEN_POSTS_KEY,
@@ -63,9 +62,8 @@ type StreamFilter = "ALL" | CommunityPostType | "BULK";
 
 export default function CommunityHub() {
   const nav = useNavigate();
-  const { area, user, isGuest, activeContext, showToast } = useApp();
+  const { area, user, activeContext, showToast } = useApp();
   const { t, tf } = useI18n();
-  const requireAuth = useRequireAuth();
   const goBack = useSmartBack("/home");
   // ?view=deals lands straight on the unified Bulk buying view (group buys +
   // shop deals together) — the deep link Home's "Bulk & group buys" banner
@@ -137,8 +135,8 @@ export default function CommunityHub() {
     () =>
       bulkService
         .deals({ lat: user.lat || undefined, lng: user.lng || undefined, radius: isBulkView ? radiusKm : undefined })
-        .then((ds) => (isGuest ? ds : bulkService.enrichMyPledges(ds))),
-    [user.lat, user.lng, isBulkView, radiusKm, isGuest],
+        .then((ds) => bulkService.enrichMyPledges(ds)),
+    [user.lat, user.lng, isBulkView, radiusKm],
     `hub:deals:${isBulkView ? radiusKm : "rail"}:${hubGeoKey}`
   );
   const deals = dealsData ?? [];
@@ -149,9 +147,9 @@ export default function CommunityHub() {
   // Claim-pass banner — a shortcut, not the destination. The full list (issued
   // + redeemed passes, pools joined but not posted) lives at /community/activity.
   const { data: myTokens } = useQuery(
-    () => (isGuest ? Promise.resolve([]) : bulkService.myTokens()),
-    [user.id, isGuest],
-    isGuest ? undefined : `bulk:tokens:${user.id}`
+    () => bulkService.myTokens(),
+    [user.id],
+    `bulk:tokens:${user.id}`
   );
   const issuedPassCount = (myTokens ?? []).filter((tk) => tk.status === "ISSUED").length;
 
@@ -286,12 +284,12 @@ export default function CommunityHub() {
   }
 
   function onBook(d: BulkDeal) {
-    requireAuth(() => setOrdering(d), "Sign in to order in bulk")();
+    setOrdering(d);
   }
 
   // A seller viewing the public hub still composes under their active identity.
   const isOwnerContext = activeContext.type !== "customer" && !!activeContext.id;
-  const goToCompose = requireAuth(() => {
+  const goToCompose = () => {
     nav(
       "/community/new",
       isOwnerContext
@@ -300,7 +298,7 @@ export default function CommunityHub() {
             : { providerId: activeContext.id, providerName: activeContext.name } }
         : undefined
     );
-  }, "Sign in to post on your street");
+  };
 
   function handleBack() {
     if (activeContext.type === "business" && activeContext.id) {
@@ -382,19 +380,17 @@ export default function CommunityHub() {
               the campaign closes) had no way at all to check their status.
               Always visible once signed in; the dot is just a hint, not the
               only door. */}
-          {!isGuest && (
-            <button
-              className="icon-btn"
-              style={{ width: 44, height: 44, borderRadius: "50%", background: "var(--ink-100)", color: "var(--ink-700)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, position: "relative" }}
-              onClick={() => nav("/community/activity")}
-              aria-label={t("your_activity_label")}
-            >
-              <Ticket size={19} />
-              {issuedPassCount > 0 && (
-                <span style={{ position: "absolute", top: 6, right: 7, width: 8, height: 8, borderRadius: "50%", background: "var(--red-500)", border: "2px solid var(--surface)" }} />
-              )}
-            </button>
-          )}
+          <button
+            className="icon-btn"
+            style={{ width: 44, height: 44, borderRadius: "50%", background: "var(--ink-100)", color: "var(--ink-700)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, position: "relative" }}
+            onClick={() => nav("/community/activity")}
+            aria-label={t("your_activity_label")}
+          >
+            <Ticket size={19} />
+            {issuedPassCount > 0 && (
+              <span style={{ position: "absolute", top: 6, right: 7, width: 8, height: 8, borderRadius: "50%", background: "var(--red-500)", border: "2px solid var(--surface)" }} />
+            )}
+          </button>
           <button
             className="icon-btn"
             style={{ width: 44, height: 44, borderRadius: "50%", background: searchOpen || searchQuery ? "var(--brand-100)" : "var(--ink-100)", color: searchOpen || searchQuery ? "var(--brand-700)" : "var(--ink-700)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}

@@ -2,36 +2,58 @@ import { useEffect, useState } from "react";
 import { X, Copy, QrCode, AlertCircle, Loader } from "@/components/Icons";
 import { QRCodeSVG } from "qrcode.react";
 import { getSupabase } from "@/lib/supabaseClient";
+import { resolvePaymentUpiId } from "@/services/engagement/upiDestination";
 import { useApp } from "@/store";
 import { copyText } from "@/lib/clipboard";
 
-// The responder's UPI VPA lives on whichever entity they operate as: a provider
-// row (user_id) or a business row (owner_user_id). Look up either.
-//
-// `agreements` only carries `responder_user_id`, not the specific business the
-// deal was actually against, so with multiple businesses per owner (up to 5,
-// trg_enforce_business_owner_limit) there's no way to pick the *correct* one
-// from here — a real fix needs a business/provider id column on `agreements`
-// itself. Until then, order by `created_at` so the pick is at least
-// deterministic (oldest/primary listing) instead of DB-implementation-defined.
-async function fetchUpiForEntity(userId: string, entityId?: string, entityType?: string): Promise<string | null> {
+// Resolve the responder's payee UPI destination through `get_payment_upi_destination`
+// (SEC-18), scoped to an active AGREEMENT involving the signed-in user.
+async function fetchUpiForEntity(
+  userId: string,
+  entityId?: string,
+  entityType?: string,
+  agreementId?: string,
+): Promise<string | null> {
+  const normType = entityType?.toUpperCase();
+  if ((normType === "BUSINESS" || normType === "PROVIDER") && entityId) {
+    const resolved = await resolvePaymentUpiId({
+      targetType: normType,
+      targetId: entityId,
+      contextType: "AGREEMENT",
+      contextId: agreementId,
+    });
+    if (resolved) return resolved;
+  }
   const sb = getSupabase();
-  if (entityType === "business" && entityId) {
-    const biz = await sb.from("businesses").select("upi_id").eq("id", entityId).maybeSingle();
-    if (biz.data?.upi_id) return biz.data.upi_id;
-  }
-  if (entityType === "provider" && entityId) {
-    const prov = await sb.from("providers").select("upi_id").eq("id", entityId).maybeSingle();
-    if (prov.data?.upi_id) return prov.data.upi_id;
-  }
   const [prov, biz] = await Promise.all([
-    sb.from("providers").select("upi_id").eq("user_id", userId).not("upi_id", "is", null).order("created_at", { ascending: true }).limit(1),
-    sb.from("businesses").select("upi_id").eq("owner_user_id", userId).not("upi_id", "is", null).order("created_at", { ascending: true }).limit(1),
+    sb.from("providers").select("id, has_upi").eq("user_id", userId).eq("has_upi", true).order("created_at", { ascending: true }).limit(1),
+    sb.from("businesses").select("id, has_upi").eq("owner_user_id", userId).eq("has_upi", true).order("created_at", { ascending: true }).limit(1),
   ]);
-  return (prov.data?.[0] as any)?.upi_id ?? (biz.data?.[0] as any)?.upi_id ?? null;
+  const provId = prov.data?.[0]?.id;
+  if (provId) {
+    const resolved = await resolvePaymentUpiId({
+      targetType: "PROVIDER",
+      targetId: provId,
+      contextType: "AGREEMENT",
+      contextId: agreementId,
+    });
+    if (resolved) return resolved;
+  }
+  const bizId = biz.data?.[0]?.id;
+  if (bizId) {
+    const resolved = await resolvePaymentUpiId({
+      targetType: "BUSINESS",
+      targetId: bizId,
+      contextType: "AGREEMENT",
+      contextId: agreementId,
+    });
+    if (resolved) return resolved;
+  }
+  return null;
 }
 
 interface Props {
+  agreementId?: string;
   payeeUserId: string;
   payeeName: string;
   amount: number;
@@ -42,15 +64,15 @@ interface Props {
 
 // Deal-flow payment: the requester pays the responder the agreed price over UPI.
 // Supports direct entity UPI lookup for businesses/providers.
-export default function DealUpiSheet({ payeeUserId, payeeName, amount, responderEntityId, responderType, onClose }: Props) {
+export default function DealUpiSheet({ agreementId, payeeUserId, payeeName, amount, responderEntityId, responderType, onClose }: Props) {
   const { showToast } = useApp();
   const [upiId, setUpiId] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     let active = true;
-    fetchUpiForEntity(payeeUserId, responderEntityId, responderType).then((v) => { if (active) setUpiId(v); });
+    fetchUpiForEntity(payeeUserId, responderEntityId, responderType, agreementId).then((v) => { if (active) setUpiId(v); });
     return () => { active = false; };
-  }, [payeeUserId, responderEntityId, responderType]);
+  }, [agreementId, payeeUserId, responderEntityId, responderType]);
 
   const upiLink = upiId
     ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}${amount ? `&am=${amount.toFixed(2)}` : ""}&cu=INR&tn=${encodeURIComponent("STRYT deal")}`

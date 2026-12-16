@@ -13,11 +13,9 @@ vi.mock("@/store", () => ({
     signOut: vi.fn(),
     manageableBusinessIds: [],
     ownedProviderId: null,
-    isGuest: false,
   }),
 }));
 vi.mock("@/lib/i18n", () => ({ useI18n: () => ({ t: (key: string) => en[key as keyof typeof en] ?? key }) }));
-vi.mock("@/hooks/useRequireAuth", () => ({ useRequireAuth: () => (run: () => void) => run }));
 vi.mock("@/features/ambient/useAmbientTheme", () => ({ useAmbientTheme: () => ({ lampGlow: false }) }));
 vi.mock("@/hooks/useApi", () => ({ useQuery: () => ({ data: undefined }) }));
 vi.mock("@/lib/businessAccess", () => ({ useSidebarBusinessAccess: () => undefined }));

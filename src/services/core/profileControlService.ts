@@ -294,10 +294,19 @@ export const profileControlService = {
     if (!session?.user) throw new Error("Authentication required");
     const uid = session.user.id;
 
+    // Anonymous requests carry no requester_user_id (SEC-02), so own requests are matched by id.
+    const { data: ownRequestIds, error: ownRequestErr } = await sb.rpc("my_request_ids");
+    if (ownRequestErr) throw ownRequestErr;
+    const requestIds = Array.isArray(ownRequestIds) ? (ownRequestIds as string[]) : [];
+
     const sets: { key: string; table: string; match: string; select?: string }[] = [
       { key: "appointments", table: "appointments", match: `customer_user_id.eq.${uid}` },
       { key: "queueVisits", table: "queue_tokens", match: `customer_user_id.eq.${uid}` },
-      { key: "requests", table: "requests", match: `requester_user_id.eq.${uid}` },
+      {
+        key: "requests",
+        table: "requests",
+        match: requestIds.length > 0 ? `id.in.(${requestIds.join(",")})` : `requester_user_id.eq.${uid}`,
+      },
       { key: "proposals", table: "proposals", match: `responder_user_id.eq.${uid}` },
       { key: "agreements", table: "agreements", match: `requester_user_id.eq.${uid},responder_user_id.eq.${uid}` },
       { key: "messages", table: "messages", match: `sender_id.eq.${uid}` },

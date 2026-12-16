@@ -134,4 +134,20 @@ describe("src/sw.js push & notificationclick runtime (ISSUE-043)", () => {
     expect(close2).toHaveBeenCalledTimes(1);
     expect(closedApp.openWindow).toHaveBeenCalledWith("/followers");
   });
+
+  it("rejects cross-origin or non-http notification deepLinks by falling back to '/' (SEC-37)", async () => {
+    for (const evil of [
+      "https://evil.example/phish",
+      "//evil.example/protocol-relative",
+      "javascript:alert(1)",
+      "data:text/html,hi",
+    ]) {
+      const sw = loadSwPushRuntime({ clients: [] });
+      const close = vi.fn();
+      await dispatchSwEvent(sw.listeners.notificationclick, {
+        notification: { close, data: { deepLink: evil, type: "SYSTEM" } },
+      });
+      expect(sw.openWindow).toHaveBeenCalledWith("/");
+    }
+  });
 });

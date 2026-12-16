@@ -2,6 +2,7 @@ import { useState } from "react";
 import { PaymentMethodPanel } from "@/components/PaymentMethodPanel";
 import { PaymentClaimStatusBanner } from "@/components/PaymentClaimStatusBanner";
 import { usePaymentClaimController } from "@/hooks/usePaymentClaimController";
+import { useResolvedPaymentUpi } from "@/hooks/useResolvedPaymentUpi";
 import { inr } from "@/lib/format";
 import { summarizeLines } from "@/lib/orderLines";
 import { CalendarClock, IndianRupee, ChevronRight, Package } from "@/components/Icons";
@@ -53,6 +54,13 @@ export default function CartCheckoutSheet({
   const { t } = useI18n();
   const [mode, setMode] = useState<"choose" | "pay">("choose");
   const dayNo = useMyDayNo(businessId, mode === "pay");
+  const resolvedUpiId = useResolvedPaymentUpi({
+    initialUpiId: businessUpiId,
+    targetType: "BUSINESS",
+    targetId: businessId,
+    contextType: "WALK_IN",
+    enabled: mode === "pay",
+  });
 
   const packageName = items && items.length > 0 ? summarizeLines(items) : summary;
 
@@ -225,7 +233,7 @@ export default function CartCheckoutSheet({
             />
             {claimCtrl.phase !== "SAVED_PENDING" && (
               <PaymentMethodPanel
-                businessUpiId={businessUpiId}
+                businessUpiId={resolvedUpiId}
                 businessName={businessName}
                 amount={total}
                 txnNote={upiOrderNote({ dayNo, fallback: "STRYT order" })}

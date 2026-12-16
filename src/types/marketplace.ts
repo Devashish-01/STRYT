@@ -128,6 +128,7 @@ export interface Business {
   ownerEnabled?: boolean;
   deletedAt?: string | null;
   upiId?: string;
+  hasUpi?: boolean;
   upiQrPath?: string | null;
   /** When appointment payment is collected — before accept, or the current default (accept first, pay around service). */
   paymentTiming?: "AT_BOOKING" | "AT_APPOINTMENT";
@@ -269,6 +270,7 @@ export interface Provider {
   phone: string;
   email?: string;
   upiId?: string;
+  hasUpi?: boolean;
   upiQrUrl?: string;
   showPhonePublicly?: boolean;
   showEmailPublicly?: boolean;

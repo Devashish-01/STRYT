@@ -1,9 +1,9 @@
 import { test, expect, expectAfterReload, gotoConsole } from "../fixtures/staging";
 import { SALON as B, QUEUE, leaveIfQueued, joinQueue as join, openQueueConsole } from "../fixtures/queue";
 
-// Customer joins → a guest sees the right number ahead → owner calls next → customer is told it's their turn →
+// Customer joins → member sees the right number ahead → owner calls next → customer is told it's their turn →
 // owner marks arrived and served → customer claims a cash payment → owner confirms → the visit is paid.
-test("queue: join, call, serve, pay claim and owner confirmation", async ({ customer, customer2, guest, owner }) => {
+test("queue: join, call, serve, pay claim and owner confirmation", async ({ customer, customer2, owner }) => {
   test.slow();
   await leaveIfQueued(customer);
   await leaveIfQueued(customer2);
@@ -18,9 +18,10 @@ test("queue: join, call, serve, pay claim and owner confirmation", async ({ cust
   await customer2.goto("/queues");
   await expect(customer2.getByText(/You're #\s*2\s*·\s*1\s*ahead/)).toBeVisible();
 
-  // A guest looking at the shop sees two people ahead.
-  await guest.goto(B);
-  await expect(guest.getByText("2 ahead").first()).toBeVisible();
+  // On the shop page a queued customer sees their own place in the line, not the whole line.
+  await customer2.goto(B);
+  await expect(customer2.getByText("1 ahead", { exact: true }).first()).toBeVisible();
+  await expect(customer2.getByText("You're #2").first()).toBeVisible();
 
   // Owner calls the first customer.
   await owner.goto(QUEUE);

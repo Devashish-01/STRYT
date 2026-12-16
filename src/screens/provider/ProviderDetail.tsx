@@ -33,7 +33,6 @@ import { StarRow, VegDot, EmptyState, SafeImg, RatingBars } from "@/components/c
 import { inr } from "@/lib/format";
 import PhotoViewer, { type PhotoViewerItem } from "@/components/PhotoViewer";
 import { useApp } from "@/store";
-import GuestSignInPrompt from "@/components/GuestSignInPrompt";
 import ReportSheet from "@/components/ReportSheet";
 import ShareCard from "@/components/ShareCard";
 import { StoryViewer } from "@/components/Stories";
@@ -88,7 +87,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
     user,
     isBookmarked, toggleBookmark, showToast,
     isFollowing, toggleFollow, vouched, toggleVouch, endorsed, toggleEndorse,
-    isGuest, ownedProviderId,
+    ownedProviderId,
   } = useApp();
   const { t, tf } = useI18n();
   const ambient = useAmbientTheme(user.lat, user.lng, "customer");
@@ -187,7 +186,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
     if (view !== "public" || !p) return;
     pushRecentlyViewed({ type: "provider", id: p.id, name: p.displayName, image: p.avatar });
     if (p.userId !== user.id && ownedProviderId !== p.id) {
-      track(EVENTS.SELLER_VIEWED, { is_guest: isGuest }, { type: "provider", id: p.id });
+      track(EVENTS.SELLER_VIEWED, { is_guest: false }, { type: "provider", id: p.id });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p?.id, view]);
@@ -458,7 +457,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
       },
     });
   }
-  if (payableApt && !isGuest && showVisitorActions) {
+  if (payableApt && showVisitorActions) {
     quickTags.push({
       id: "vouch",
       label: hasVouched ? t("vouched") : t("vouch"),
@@ -502,7 +501,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
       : undefined;
 
   const thirdVisitorAction =
-    !isGuest && showVisitorActions
+    showVisitorActions
       ? payableApt
         ? {
             label: resolveStorefrontPayLabel({ payableAmount: payableApt.packagePrice, t, tf }),
@@ -562,7 +561,6 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
       scrollToVisibleTarget("provider-sections", "start");
     },
     quickTags,
-    isGuest,
     isOwner,
     preview,
     ownerActions: effectiveOwnerActions,
@@ -582,7 +580,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
     backMode: backMode as "pop" | "manage-link" | "none",
     backTo: profilePath,
     backAriaLabel: preview ? t("prov_profile_back") : t("back_word"),
-    showVisitorSocial: !isGuest && !preview,
+    showVisitorSocial: !preview,
     showSaveActions: !isOwner,
     saved,
     onShare: () => setShare(true),
@@ -676,13 +674,13 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
     if (activeTab === "reviews") {
       return (
         <div id="prov-panel-reviews" role="tabpanel" aria-labelledby="prov-tab-reviews" className="pf-tab-panel page-pad col gap-14" style={{ paddingTop: 14 }}>
-          {!isGuest && !isOwner && (
+          {!isOwner && (
             <button type="button" className="btn btn-outline btn-block" onClick={() => setReviewing(true)}>
               <Star size={16} /> {t("write_review")}
             </button>
           )}
           {visibleReviews.length === 0 && (
-            <EmptyState emoji="⭐" title={t("no_reviews_yet")} text={isGuest ? t("no_one_reviewed_provider") : t("be_first_review")} />
+            <EmptyState emoji="⭐" title={t("no_reviews_yet")} text={t("be_first_review")} />
           )}
           {visibleReviews.length > 0 && (
             <div className="card" style={{ padding: "12px 16px" }}>
@@ -770,7 +768,6 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
                 cart={{}}
                 add={() => {}}
                 isOwner={isOwner}
-                isGuest={isGuest}
                 // Providers book per item and have no cart, so never show the cart stepper (its ADD did nothing).
                 bizTheme={{ ...bizTheme, showCartStepper: false }}
                 bookingsOn={bookingsOn}
@@ -809,7 +806,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
                   <div key={e.skill} className={`endorse-chip${isOn ? " on" : ""}`}>
                     <span className="endorse-chip-name">{e.skill}</span>
                     {count > 0 && <span className="endorse-chip-count">{count}</span>}
-                    {!isGuest && !isOwner && (
+                    {!isOwner && (
                       <button
                         type="button"
                         className="endorse-chip-btn"
@@ -895,7 +892,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
 
         <div
           className="screen-scroll"
-          style={{ paddingBottom: ownerView ? 24 : "calc(90px + var(--safe-area-bottom))" }}
+          style={{ paddingBottom: ownerView ? 24 : "calc(104px + var(--safe-area-bottom))" }}
         >
           <ProviderHeaderCard {...headerProps} />
 
@@ -927,7 +924,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
 
           {renderTabBody()}
 
-          {!isGuest && !isOwner && (
+          {!isOwner && (
             <div className="page-pad" style={{ paddingTop: 8 }}>
               <button type="button" className="row gap-6 tiny muted center" style={{ width: "100%", padding: 10 }} onClick={() => setReport(true)}>
                 <Flag size={13} /> {t("report_provider")}
@@ -978,7 +975,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
               {renderTabBody()}
             </div>
 
-            {!isGuest && !isOwner && (
+            {!isOwner && (
               <button type="button" className="row gap-6 tiny muted center" style={{ padding: 6 }} onClick={() => setReport(true)}>
                 <Flag size={13} /> {t("report_provider")}
               </button>
@@ -1000,11 +997,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
               </div>
             )}
 
-            {isGuest ? (
-              <div className="grow">
-                <GuestSignInPrompt message={t("sf_guest_signin_prompt")} compact />
-              </div>
-            ) : !showVisitorActions ? (
+            {!showVisitorActions ? (
               <button
                 type="button"
                 className="btn btn-green grow"
@@ -1040,7 +1033,7 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
         </div>
       )}
 
-      {!isGuest && !isOwner && (
+      {!isOwner && (
         <StorefrontMoreSheet
           isOpen={moreOpen}
           onClose={() => setMoreOpen(false)}

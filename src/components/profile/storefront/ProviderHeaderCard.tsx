@@ -48,7 +48,6 @@ export interface ProviderHeaderCardProps {
   stats: StorefrontStatItem[];
   onSelectStatTab: (tabTarget: string) => void;
   quickTags: StorefrontQuickTag[];
-  isGuest: boolean;
   isOwner: boolean;
   preview?: boolean;
   ownerActions?: ReactNode;
@@ -93,7 +92,6 @@ export default function ProviderHeaderCard({
   stats,
   onSelectStatTab,
   quickTags,
-  isGuest,
   isOwner,
   preview = false,
   ownerActions,
@@ -293,7 +291,6 @@ export default function ProviderHeaderCard({
         <StorefrontQuickTags quickTags={quickTags} />
 
         <StorefrontActionBar
-          isGuest={isGuest}
           isOwner={isOwner}
           preview={preview}
           ownerActions={ownerActions}

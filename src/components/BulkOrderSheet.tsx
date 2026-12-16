@@ -6,6 +6,7 @@ import { bulkService } from "@/services";
 import { chatService } from "@/services/engagement/chatService";
 import { useApp } from "@/store";
 import { PaymentMethodPanel } from "@/components/PaymentMethodPanel";
+import { useResolvedPaymentUpi } from "@/hooks/useResolvedPaymentUpi";
 import { FULFILLMENT_LABELS, calcBulkTotal, type BulkDeal, type PaymentMethod } from "@/types";
 import { useI18n } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errorMessage";
@@ -19,7 +20,7 @@ const MAX_PLEDGE = 999;
 export default function BulkOrderSheet({
   deal, onOrdered, onClose,
 }: { deal: BulkDeal; onOrdered?: () => void; onClose: () => void }) {
-  const { showToast, user, isGuest } = useApp();
+  const { showToast, user } = useApp();
   const { t, tf } = useI18n();
   const nav = useNavigate();
 
@@ -44,6 +45,14 @@ export default function BulkOrderSheet({
   const [view, setView] = useState<"STATUS" | "PLEDGE" | "DEPOSIT">(
     showStatus ? "STATUS" : alreadyPledged && needsDeposit ? "DEPOSIT" : "PLEDGE"
   );
+  const resolvedUpiId = useResolvedPaymentUpi({
+    initialUpiId: deal.businessUpiId,
+    targetType: deal.businessId ? "BUSINESS" : null,
+    targetId: deal.businessId,
+    contextType: "BULK_DEAL",
+    contextId: deal.id,
+    enabled: view === "DEPOSIT" && !isClosed,
+  });
   const [qty, setQty] = useState(deal.myPledgeQuantity ?? 1);
   const [notes, setNotes] = useState("");
   const [address, setAddress] = useState("");
@@ -163,7 +172,7 @@ export default function BulkOrderSheet({
   // flow — which bites hardest exactly where something has gone wrong: a
   // rejected deposit, or a REFUNDED campaign whose own copy says to settle
   // "directly with the business" while offering no route to them.
-  const canContactBusiness = !isGuest && !!deal.ownerUserId && deal.ownerUserId !== user.id;
+  const canContactBusiness = !!deal.ownerUserId && deal.ownerUserId !== user.id;
   const showContact = canContactBusiness && (isClosed || alreadyPledged || status === "REJECTED");
 
   async function contactBusiness() {
@@ -506,7 +515,7 @@ export default function BulkOrderSheet({
               <span className="bold" style={{ fontSize: 18 }}>{inr(deal.depositAmount ?? 0)}</span>
             </div>
             <PaymentMethodPanel
-              businessUpiId={deal.businessUpiId}
+              businessUpiId={resolvedUpiId}
               businessName={deal.businessName || "the business"}
               amount={deal.depositAmount ?? 0}
               txnNote={`Bulk deal deposit · ${deal.title}`}

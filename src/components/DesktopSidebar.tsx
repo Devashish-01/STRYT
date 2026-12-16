@@ -2,7 +2,6 @@ import { useNavigate, useLocation, Link } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import { APK_DOWNLOAD_URL, APK_FILENAME } from "@/lib/apkDownload";
 import { useApp } from "@/store";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { useI18n } from "@/lib/i18n";
 import { displayName } from "@/lib/publicName";
 import { PLACEHOLDER_AVATAR } from "@/lib/placeholders";
@@ -63,9 +62,7 @@ export default function DesktopSidebar() {
     signOut,
     manageableBusinessIds,
     ownedProviderId,
-    isGuest
   } = useApp();
-  const requireAuth = useRequireAuth();
   const ambient = useAmbientTheme();
 
   // Profile isolation: console routes and exclusively-personal routes resolve directly
@@ -103,9 +100,9 @@ export default function DesktopSidebar() {
   }
 
   // Custom action sheet toggle or navigate to ask
-  const handleCreateAction = requireAuth(() => {
+  const handleCreateAction = () => {
     nav("/ask");
-  }, "Sign in to ask your street");
+  };
 
   // Log out function
   const handleLogOut = async () => {
@@ -165,19 +162,6 @@ export default function DesktopSidebar() {
       ];
     }
 
-    // A guest only gets what they can actually open — listing Notifications /
-    // My Queues / Profile / Settings would be four links that all bounce
-    // straight to login. See GUEST_MODE_PLAN.md §3.
-    if (isGuest) {
-      return [
-        { to: "/home", label: t("home") || "Home", icon: Home, exact: true },
-        { to: "/explore", label: "Explore", icon: UserCircle },
-        { to: "/map", label: t("map") || "Map", icon: Map },
-        { to: "/community-hub?view=deals", label: "Bulk & group buys", icon: Package },
-        { to: "/community-hub", label: "Community", icon: ImageIcon },
-      ];
-    }
-
     // Default Customer context
     return [
       { to: "/home", label: t("home") || "Home", icon: Home, exact: true },
@@ -211,51 +195,33 @@ export default function DesktopSidebar() {
         <BrandLockup glow={ambient.lampGlow} size={19} onClick={goHome} />
       </div>
 
-      {/* User Profile Card & Switcher — for a guest there's no identity to show
-          and no hats to switch between, so this becomes the sign-in call to
-          action instead of an avatar placeholder above a blank name. */}
-      {isGuest ? (
-        <div className="sidebar-profile-box">
-          <div className="bold" style={{ fontSize: 14.5, color: "var(--ink-900)" }}>You're just looking</div>
-          <div className="tiny muted" style={{ fontSize: 11.5, marginTop: 2, lineHeight: 1.45 }}>
-            Sign in to book, message and post on your street.
-          </div>
-          <button
-            className="btn btn-primary btn-sm btn-block"
-            style={{ marginTop: 12 }}
-            onClick={() => nav("/auth/phone")}
-          >
-            {t("sign_in") || "Sign in"}
-          </button>
-        </div>
-      ) : (
-        <div className="sidebar-profile-box">
-          <div className="row gap-10">
-            <SafeImg
-              src={user.avatar || PLACEHOLDER_AVATAR}
-              alt={user.name}
-              className="sidebar-avatar"
-              style={{ width: 36, height: 36, borderRadius: "50%", border: "2px solid var(--brand-100)" }}
-            />
-            <div className="col grow" style={{ minWidth: 0 }}>
-              <div className="bold ellipsis" style={{ fontSize: 14.5, color: "var(--ink-900)" }}>
-                {displayName(user.name)}
-              </div>
-              <div className="tiny muted ellipsis" style={{ fontSize: 11.5 }}>
-                {isBusiness ? "Business Mode" : isProvider ? "Provider Mode" : isDelivery ? t("part_delivery") : user.area || "Customer"}
-              </div>
+      {/* User Profile Card & Switcher */}
+      <div className="sidebar-profile-box">
+        <div className="row gap-10">
+          <SafeImg
+            src={user.avatar || PLACEHOLDER_AVATAR}
+            alt={user.name}
+            className="sidebar-avatar"
+            style={{ width: 36, height: 36, borderRadius: "50%", border: "2px solid var(--brand-100)" }}
+          />
+          <div className="col grow" style={{ minWidth: 0 }}>
+            <div className="bold ellipsis" style={{ fontSize: 14.5, color: "var(--ink-900)" }}>
+              {displayName(user.name)}
+            </div>
+            <div className="tiny muted ellipsis" style={{ fontSize: 11.5 }}>
+              {isBusiness ? "Business Mode" : isProvider ? "Provider Mode" : isDelivery ? t("part_delivery") : user.area || "Customer"}
             </div>
           </div>
+        </div>
 
-          {/* Real dropdown — lists every hat (Personal + each owned business/provider),
-              not just a binary back-and-forth toggle. */}
-          {hasMultipleRoles && (
-            <div style={{ marginTop: 12 }}>
-              <RoleSwitcher />
-            </div>
-          )}
-        </div>
-      )}
+        {/* Real dropdown — lists every hat (Personal + each owned business/provider),
+            not just a binary back-and-forth toggle. */}
+        {hasMultipleRoles && (
+          <div style={{ marginTop: 12 }}>
+            <RoleSwitcher />
+          </div>
+        )}
+      </div>
 
       {/* Navigation List */}
       <nav className="sidebar-nav" aria-label="Main Navigation">
@@ -297,15 +263,13 @@ export default function DesktopSidebar() {
         )}
       </div>
 
-      {/* Log out Footer — a guest has no session to end. */}
-      {!isGuest && (
-        <div className="sidebar-footer">
-          <button className="sidebar-logout-btn" onClick={handleLogOut}>
-            <LogOut size={18} />
-            <span>Log out</span>
-          </button>
-        </div>
-      )}
+      {/* Log out Footer */}
+      <div className="sidebar-footer">
+        <button className="sidebar-logout-btn" onClick={handleLogOut}>
+          <LogOut size={18} />
+          <span>Log out</span>
+        </button>
+      </div>
     </aside>
   );
 }

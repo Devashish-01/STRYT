@@ -56,6 +56,9 @@ describe("listingPrivacy", () => {
       "rejection_reason",
       "pending_lat",
       "pending_lng",
+      "upi_id",
+      "verification_documents",
+      "verification_document_url",
       "aadhaar_doc_url",
       "pan_doc_url",
     ]) {

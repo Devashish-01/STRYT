@@ -207,7 +207,9 @@ describe("where it is called", () => {
   it("the admin tool covers all three deletion paths", () => {
     const src = source(FILES.admin);
     expect(src.match(/await removeVerificationDocs\(sb, \{ ownerId: targetId \}\)/g)).toHaveLength(1);
-    expect(src).toContain('from("businesses")\n        .select("verification_documents, verification_document_url")');
-    expect(src).toContain('from("providers")\n        .select("verification_documents, verification_document_url")');
+    expect(src).toMatch(/from\("businesses"\)\s*\.select\("verification_documents, verification_document_url"\)/);
+    expect(src).toMatch(/from\("providers"\)\s*\.select\("verification_documents, verification_document_url"\)/);
+    expect(src).toMatch(/from\("listing_verification_docs"\)\s*\.select\("verification_documents, verification_document_url"\)/);
+    expect(src).toContain("expectedOwnerId: ownerId");
   });
 });

@@ -18,7 +18,7 @@ const PURGE_FLAG = "stryt_story_purge_ran";
  * Bright ring = something new, green = something new for close friends only, grey = you have seen it all.
  */
 export function StoriesBar({ variant = "hub" }: { variant?: "hub" | "home" }) {
-  const { viewedStories, user, isGuest, ownedBusinessIds, ownedProviderId } = useApp();
+  const { viewedStories, user, ownedBusinessIds, ownedProviderId } = useApp();
   const { t, tf } = useI18n();
   const nav = useNavigate();
   // The viewer gets a snapshot taken at the moment of the tap. Watching marks stories seen, which re-sorts the live
@@ -36,18 +36,18 @@ export function StoriesBar({ variant = "hub" }: { variant?: "hub" | "home" }) {
   const { data: mine, refetch: refetchMine } = useQueryWithRealtime(
     () => socialService.myStories(), "stories", [user.id], undefined, `stories:mine:${user.id}`,
   );
-  const { data: muted, refetch: refetchMuted } = useQuery(() => (isGuest ? Promise.resolve(new Set<string>()) : socialService.myStoryMutes()), [user.id, isGuest]);
-  const { data: blocked, refetch: refetchBlocked } = useQuery(() => (isGuest ? Promise.resolve(new Set<string>()) : socialService.myBlockedIds()), [user.id, isGuest]);
+  const { data: muted, refetch: refetchMuted } = useQuery(() => socialService.myStoryMutes(), [user.id]);
+  const { data: blocked, refetch: refetchBlocked } = useQuery(() => socialService.myBlockedIds(), [user.id]);
 
   // Old stories of yours (not Highlights) are tidied up once per session, photos included.
   useEffect(() => {
-    if (isGuest || !user.id) return;
+    if (!user.id) return;
     try {
       if (sessionStorage.getItem(PURGE_FLAG)) return;
       sessionStorage.setItem(PURGE_FLAG, "1");
     } catch { /* no sessionStorage: just try it */ }
     void socialService.purgeMyExpiredStories().catch(() => undefined);
-  }, [isGuest, user.id]);
+  }, [user.id]);
 
   const isMine = (s: Story) =>
     (!!s.userId && s.userId === user.id) ||
@@ -68,9 +68,6 @@ export function StoriesBar({ variant = "hub" }: { variant?: "hub" | "home" }) {
 
   const myPersonal = groups.find((g) => g.isMine && g.authorType === "user");
   const others = groups.filter((g) => g !== myPersonal);
-
-  // A visitor with nothing to watch gets no empty strip on Home (the Community page keeps its own).
-  if (variant === "home" && isGuest && !loading && groups.length === 0) return null;
 
   function openGroup(g: StoryGroup) {
     const idx = groups.indexOf(g);
@@ -109,7 +106,7 @@ export function StoriesBar({ variant = "hub" }: { variant?: "hub" | "home" }) {
   return (
     <>
       <div className={`sr-rail${variant === "home" ? " home" : ""}`} role="list" aria-label={t("story_rail_aria")}>
-        {!isGuest && (myPersonal ? (
+        {myPersonal ? (
           renderTile(myPersonal)
         ) : (
           <div className="sr-tile">
@@ -119,7 +116,7 @@ export function StoriesBar({ variant = "hub" }: { variant?: "hub" | "home" }) {
             <span className="sr-plus" aria-hidden="true"><Plus size={13} weight="bold" /></span>
             <span className="sr-name">{t("story_your")}</span>
           </div>
-        ))}
+        )}
 
         {loading && others.length === 0
           ? Array.from({ length: 4 }).map((_, i) => (

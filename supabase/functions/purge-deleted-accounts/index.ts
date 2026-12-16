@@ -122,9 +122,22 @@ async function canPurgeUser(sb: SupabaseClient, userId: string): Promise<{ ok: t
  * Throws instead of returning quietly: a deletion that could not remove an identity document must not be
  * recorded as complete. Callers leave the request pending, so the next run retries.
  */
+function isOwnedVerificationDocPath(p: unknown, ownerUserId: string): p is string {
+  return (
+    typeof p === "string" &&
+    ownerUserId.length > 0 &&
+    p.length > ownerUserId.length + 1 &&
+    !/^https?:\/\//i.test(p) &&
+    !p.startsWith("/") &&
+    !p.includes("..") &&
+    !/\s/.test(p) &&
+    p.startsWith(`${ownerUserId}/`)
+  );
+}
+
 async function removeVerificationDocs(
   sb: ReturnType<typeof createClient>,
-  opts: { ownerId?: string; paths?: unknown[] },
+  opts: { ownerId?: string; expectedOwnerId?: string; paths?: unknown[] },
 ): Promise<number> {
   const bucket = sb.storage.from("verification-docs");
   const toRemove: string[] = [];
@@ -149,8 +162,14 @@ async function removeVerificationDocs(
   }
 
   for (const p of opts.paths ?? []) {
-    // Only storage paths belong to this bucket. A full URL is a legacy value pointing somewhere else.
-    if (typeof p === "string" && p.trim() && !/^https?:\/\//i.test(p) && !toRemove.includes(p)) {
+    // Only storage paths belonging to this listing's owner may be deleted (SEC-13).
+    if (
+      typeof p === "string" &&
+      p.trim() &&
+      !/^https?:\/\//i.test(p) &&
+      (!opts.expectedOwnerId || isOwnedVerificationDocPath(p, opts.expectedOwnerId)) &&
+      !toRemove.includes(p)
+    ) {
       toRemove.push(p);
     }
   }
@@ -219,26 +238,70 @@ async function sweepReviewedVerificationDocs(sb: SupabaseClient, nowMs: number):
   const cutoff = new Date(nowMs - VERIFICATION_DOC_RETENTION_MS).toISOString();
   let removed = 0;
 
-  for (const table of ["businesses", "providers"] as const) {
+  // 1. Clean isolated listing_verification_docs once the owning listing was decided > 30 days ago.
+  const { data: privRows, error: privErr } = await sb
+    .from("listing_verification_docs")
+    .select("target_type, target_id, owner_user_id, verification_documents, verification_document_url")
+    .or("verification_document_url.not.is.null,verification_documents.neq.{}")
+    .limit(100);
+  if (privErr) throw privErr;
+
+  for (const priv of (privRows ?? []) as Array<{
+    target_type: "BUSINESS" | "PROVIDER";
+    target_id: string;
+    owner_user_id: string;
+    verification_documents?: unknown[] | null;
+    verification_document_url?: string | null;
+  }>) {
+    const table = priv.target_type === "BUSINESS" ? "businesses" : "providers";
+    const { data: listing } = await sb
+      .from(table)
+      .select("verification_status, verification_reviewed_at")
+      .eq("id", priv.target_id)
+      .maybeSingle();
+    if (
+      !listing ||
+      !["APPROVED", "REJECTED"].includes(String(listing.verification_status ?? "")) ||
+      !listing.verification_reviewed_at ||
+      String(listing.verification_reviewed_at) >= cutoff
+    ) {
+      continue;
+    }
+    const paths = [
+      ...(Array.isArray(priv.verification_documents) ? priv.verification_documents : []),
+      ...(priv.verification_document_url ? [priv.verification_document_url] : []),
+    ];
+    removed += await removeVerificationDocs(sb, { expectedOwnerId: priv.owner_user_id, paths });
+    const { error: clearPrivErr } = await sb
+      .from("listing_verification_docs")
+      .delete()
+      .eq("target_type", priv.target_type)
+      .eq("target_id", priv.target_id);
+    if (clearPrivErr) throw clearPrivErr;
+  }
+
+  // 2. Also sweep any legacy rows still holding verification_documents directly on businesses/providers.
+  for (const [table, ownerCol] of [["businesses", "owner_user_id"], ["providers", "user_id"]] as const) {
     const { data: rows, error } = await sb
       .from(table)
-      .select("id, verification_documents, verification_document_url")
+      .select(`id, ${ownerCol}, verification_documents, verification_document_url`)
       .in("verification_status", ["APPROVED", "REJECTED"])
       .lt("verification_reviewed_at", cutoff)
       .or("verification_document_url.not.is.null,verification_documents.neq.{}")
       .limit(100);
     if (error) throw error;
 
-    for (const row of (rows ?? []) as Array<{
+    for (const row of (rows ?? []) as Array<Record<string, unknown> & {
       id: string;
       verification_documents?: unknown[] | null;
       verification_document_url?: string | null;
     }>) {
+      const ownerId = String(row[ownerCol] ?? "");
       const paths = [
         ...(Array.isArray(row.verification_documents) ? row.verification_documents : []),
         ...(row.verification_document_url ? [row.verification_document_url] : []),
       ];
-      removed += await removeVerificationDocs(sb, { paths });
+      removed += await removeVerificationDocs(sb, { expectedOwnerId: ownerId, paths });
       const { error: clearErr } = await sb
         .from(table)
         .update({ verification_documents: [], verification_document_url: null })

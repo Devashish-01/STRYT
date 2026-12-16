@@ -24,7 +24,7 @@ interface Props {
 }
 
 export default function ShareCard({ subjects, onClose }: Props) {
-  const { showToast, isGuest } = useApp();
+  const { showToast } = useApp();
   const { t } = useI18n();
   const nav = useNavigate();
   const list = Array.isArray(subjects) ? subjects : [subjects];
@@ -241,11 +241,8 @@ export default function ShareCard({ subjects, onClose }: Props) {
   // neighbourhood app, so sending to one neighbour or recommending a place to
   // the street beats bouncing out to WhatsApp, and neither existed before.
   const channels = [
-    // Guests have no conversations to send into; the action would dead-end.
-    ...(!isGuest
-      ? [{ label: t("send_to_chat_short"), icon: Send, color: "var(--brand-700)", onClick: () => setChatOpen(true) }]
-      : []),
-    ...(caps.recommend && !isGuest
+    { label: t("send_to_chat_short"), icon: Send, color: "var(--brand-700)", onClick: () => setChatOpen(true) },
+    ...(caps.recommend
       ? [{ label: t("recommend_short"), icon: Megaphone, color: "var(--green-600)", onClick: recommendToNeighbours }]
       : []),
     { label: t("whatsapp_word"), icon: MessageCircle, color: "#25D366", onClick: shareWhatsApp },

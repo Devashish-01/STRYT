@@ -23,6 +23,8 @@ export interface RequestPost {
   /** Set when moderation has hidden this (20260991). Only its author and admins are sent a hidden one. */
   hiddenAt?: string | null;
   requesterUserId: string;
+  /** Server-confirmed ownership (set for anonymous requests owned by the viewer without exposing requesterUserId). */
+  isMine?: boolean;
   requesterName: string;
   requesterAvatar: string;
   requesterRating: number;

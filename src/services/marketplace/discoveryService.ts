@@ -4,7 +4,6 @@ import { cursorToRange, toPage, throwIfError } from "@/lib/supabasePage";
 import { toCamel } from "@/lib/caseMap";
 import type { Business, Provider, Place } from "@/types";
 import { hasValidCoordinates, computeExactDistanceKm } from "@/lib/searchResults";
-import { clampRadiusForViewer } from "@/lib/guestMode";
 import { currentRadiusKm } from "@/lib/viewerRadius";
 import { normalizeSearchText } from "@/lib/searchText";
 import { config } from "@/config";
@@ -49,13 +48,8 @@ export interface UnifiedSearchPage {
   lastRawProv?: Provider;
 }
 
-/**
- * The radius a query should use: the caller's, else the app-wide setting. Clamped LAST so neither can widen a
- * guest past 1 km, including a setting left behind by an earlier signed-in session on this device.
- */
 function resolveViewerRadius(explicit: number | undefined): number {
-  const radius = explicit ?? currentRadiusKm();
-  return clampRadiusForViewer(radius) ?? radius;
+  return explicit ?? currentRadiusKm();
 }
 
 function withDistance<T extends { lat?: number; lng?: number; distanceKm?: number }>(

@@ -14,11 +14,10 @@ import { chatService } from "@/services/engagement/chatService";
 import { registerPush, unregisterPush, canOfferPushPermission } from "@/lib/pushNotifications";
 import { clearQueryCache } from "@/hooks/useApi";
 import { Capacitor } from "@capacitor/core";
-import { getSupabase, currentUserId } from "@/lib/supabaseClient";
+import { clearSupabaseSession, getSupabase, currentUserId } from "@/lib/supabaseClient";
+import { isAuthSessionDeadError } from "@/lib/sessionValidity";
 import { useToast } from "@/store/useToast";
 import { useAuthSession } from "@/store/useAuthSession";
-import { useGuestLocation } from "@/store/useGuestLocation";
-import { setGuestMode, GUEST_RADIUS_KM } from "@/lib/guestMode";
 import { useSocialSlice } from "@/store/useSocialSlice";
 import { useCommerceSlice } from "@/store/useCommerceSlice";
 import { useNotificationBadges } from "@/store/useNotificationBadges";
@@ -88,6 +87,8 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
 
   const { isAuthed, setIsAuthed, authReady } = auth;
   const signOutInProgress = useRef<Promise<boolean> | null>(null);
+  const pendingPushUid = useRef<string | null>(null);
+  const notificationOffered = useRef<string | null>(null);
   const { toast, showToast } = useToast();
 
   const {
@@ -125,25 +126,6 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
   const [profileReady, setProfileReady] = useState(false);
   const [profileLoadError, setProfileLoadError] = useState(false);
 
-  // ── Guest mode ────────────────────────────────────────────────────────────
-  // A visitor who has finished the auth check and turned out to be signed out.
-  // Gated on authReady so we never flash "guest" during the boot round-trip and
-  // ask for their location before we even know if they have a session.
-  const isGuest = authReady && !isAuthed;
-  const { guestLocation, guestLocationStatus, requestGuestLocation, setGuestLocation } = useGuestLocation(isGuest);
-
-  // Services are plain modules and can't read this context — push the flag to
-  // them so their radius resolvers can clamp guests to 1 km. Must run during
-  // render (not an effect) so the very first feed fetch on a guest's initial
-  // paint is already clamped, rather than firing wide once and correcting after.
-  setGuestMode(isGuest);
-
-  // The user object screens actually consume. For a guest this is the blank
-  // seedUser with the live browser fix patched in — which is what makes every
-  // existing `user.lat`/`user.lng` nearby query work for guests with no screen
-  // changes at all. `id` stays "" so the existing
-  // `user.id ? …fetch : Promise.resolve([])` guards keep short-circuiting the
-  // personal data fetches a guest has no business making.
   // Whatever screen the radius is chosen on, the account copy is written here once the choosing settles.
   useEffect(() => {
     if (!isAuthed) return;
@@ -155,15 +137,7 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
     return () => { unsubscribe(); clearTimeout(timer); };
   }, [isAuthed]);
 
-  const viewUser = useMemo<CurrentUser>(() => {
-    if (!isGuest || !guestLocation) return user;
-    return {
-      ...user,
-      lat: guestLocation.lat,
-      lng: guestLocation.lng,
-      notificationRadiusKm: GUEST_RADIUS_KM,
-    };
-  }, [isGuest, guestLocation, user]);
+  const viewUser = user;
 
   // owned entities — hydrated from userService.owned() once authed.
   const [ownedBusinessIds, setOwnedBusinessIds] = useState<string[]>([]);
@@ -253,6 +227,39 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
     // actually cause this callback to be recreated).
   }, [setBookmarks, setChatUnread, setEndorsed, setFollows, setLists, setMeToos, setSavedCoupons, setVouched]);
 
+  const clearClientSessionState = useCallback((signingOutUserId?: string) => {
+    clearAccountSessionStorage();
+    resetHatHistory();
+    clearQueryCache();
+    if (signingOutUserId) suspendRiderQueue(signingOutUserId);
+    bustBusinessGetCache();
+    bustProviderGetCache();
+    clearCatalogCategoryScope();
+    resetSocialState();
+    setProfileReady(false);
+    setProfileLoadError(false);
+    setNotifExplainerPending(false);
+    setSentryUser(null);
+    pendingPushUid.current = null;
+    notificationOffered.current = null;
+    setUser(seedUser);
+    setArea("");
+    setRoles(seedUser.roles);
+    setOwnedBusinessIds([]);
+    setDelegatedBusinessIds([]);
+    setOwnedProviderId(null);
+    setOwnedEntitiesLoaded(false);
+    setEntityPasswordStatusLoaded(false);
+    setBusinessPasswordIsSet(false);
+    setProviderPasswordIsSet(false);
+    setBusinessRecoveryIsSet(false);
+    setProviderRecoveryIsSet(false);
+    setDelegatedBusinessPasswordMap({});
+    setPendingContextSwitch(null);
+    setActiveContext({ type: "customer", id: null, name: seedUser.name });
+    setActiveRole("customer");
+  }, [resetSocialState]);
+
   // Pull the real user + owned entities whenever we become authenticated.
   const refreshUser = useCallback(async (options?: { throwOnError?: boolean }) => {
     if (!tokenStore.isAuthed || signOutInProgress.current) return;
@@ -313,10 +320,21 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
         return ctx;
       });
     } catch (error) {
+      if (isAuthSessionDeadError(error)) {
+        void backgroundLocation.stopAll().catch(() => {});
+        clearDeliveryTracking();
+        clearClientSessionState(auth.accountId);
+        try {
+          await clearSupabaseSession(getSupabase());
+        } catch { /* already cleared */ }
+        tokenStore.clear();
+        setIsAuthed(false);
+        return;
+      }
       setProfileLoadError(true);
       if (options?.throwOnError) throw error;
     }
-  }, [lang, setLang]);
+  }, [auth.accountId, clearClientSessionState, lang, setIsAuthed, setLang]);
 
   // Keep the profile location fresh: once per app open, if geolocation
   // permission is already granted (never prompt uninvited), silently re-read
@@ -378,9 +396,6 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
 
   const NOTIF_EXPLAINED_KEY = "stryt_notif_explained_v1";
   const [notifExplainerPending, setNotifExplainerPending] = useState(false);
-  const pendingPushUid = useRef<string | null>(null);
-
-  const notificationOffered = useRef<string | null>(null);
   const offerNotificationPermission = useCallback(async () => {
     if (!isAuthed || !profileReady || profileLoadError || !user.id || !user.onboardingCompletedAt ||
         user.termsAcceptedVersion !== LEGAL_VERSION || user.deletionScheduledAt) return;
@@ -621,11 +636,6 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
       showToast,
       isAuthed,
       authReady,
-      isGuest,
-      guestLocation,
-      guestLocationStatus,
-      requestGuestLocation,
-      setGuestLocation,
       dataSaver,
       setDataSaver,
       notifExplainerPending,
@@ -673,36 +683,7 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
           // Another tab may have installed a new session while the old
           // session's network cleanup was running.
           if (!isSameAuthSession(access, tokenStore.access)) return false;
-          clearAccountSessionStorage();
-          resetHatHistory();
-          clearQueryCache();
-          suspendRiderQueue(signingOutUserId);
-          bustBusinessGetCache();
-          bustProviderGetCache();
-          clearCatalogCategoryScope();
-          resetSocialState();
-          setProfileReady(false);
-          setProfileLoadError(false);
-          setNotifExplainerPending(false);
-          setSentryUser(null);
-          pendingPushUid.current = null;
-          notificationOffered.current = null;
-          setUser(seedUser);
-          setArea("");
-          setRoles(seedUser.roles);
-          setOwnedBusinessIds([]);
-          setDelegatedBusinessIds([]);
-          setOwnedProviderId(null);
-          setOwnedEntitiesLoaded(false);
-          setEntityPasswordStatusLoaded(false);
-          setBusinessPasswordIsSet(false);
-          setProviderPasswordIsSet(false);
-          setBusinessRecoveryIsSet(false);
-          setProviderRecoveryIsSet(false);
-          setDelegatedBusinessPasswordMap({});
-          setPendingContextSwitch(null);
-          setActiveContext({ type: "customer", id: null, name: seedUser.name });
-          setActiveRole("customer");
+          clearClientSessionState(signingOutUserId);
           await authService.logout();
           setIsAuthed(false);
           return true;
@@ -726,14 +707,13 @@ function AppSessionProvider({ children, auth }: { children: ReactNode; auth: Ret
       bookmarks, follows, viewedStories, meToos, likes, votes,
       savedCoupons, extraStamps, endorsed, vouched, notifySubs, queuesJoined, lists,
       chatUnread, toast, isAuthed, authReady, profileReady, profileLoadError, offerNotificationPermission,
-      isGuest, guestLocation, guestLocationStatus, requestGuestLocation, setGuestLocation,
       dataSaver, setDataSaver, notifExplainerPending,
       toggleBookmark, isBookmarked, toggleFollow, isFollowing, markStoryViewed, toggleMeToo,
       toggleLike, votePoll, toggleCoupon, addStamp, toggleEndorse, toggleVouch, toggleNotify,
       joinQueue, createList, addToList, deleteList, removeFromList, isInAnyList, showToast,
       setPersistedActiveRole, setPersistedContext, setChatUnread, refreshNotifBadges, dismissLiveNotification, setIsAuthed, notifUnread, liveNotification,
       attemptSwitchContext, confirmPendingSwitch, cancelPendingSwitch, refreshEntityPasswordStatus,
-      confirmNotifExplainer, dismissNotifExplainer, hydratePersonalData, resetSocialState,
+      confirmNotifExplainer, dismissNotifExplainer, hydratePersonalData, clearClientSessionState,
     ]
   );
 

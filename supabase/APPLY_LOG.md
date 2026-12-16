@@ -253,3 +253,51 @@ Applied sequentially via Supabase Management API `/database/migrations` (`NOTIFY
   - Live staging Chromium E2E (`account-deletion`, `admin-moderation`, `business-onboarding`, `business-profile`, `discovery-safety`): **`8 passed`** (`2.7m`).
   - Live prod row verification: `0` exposed hidden emails/phones/addresses, `0` public `verification_reason`/`verification_reviewed_by` values, `39` `listing_private_contacts` rows, `35` `listing_verification_notes` rows, `0` remaining `rv_b_m%` ratings, `0` remaining legacy KYC/`stryt.apk` storage objects.
   - `npm run check-migrations`: exit `0`, **`0` missing objects, `0` critical body drift** (`391` repo / `393` live functions).
+
+
+---
+
+## Batch 2026-12-16 — Public release security migrations, compatible with the installed Android app (1.0.118)
+
+- **Owner authorization:** the owner asked in chat on 2026-12-16 for the coding work to be completed and the app released to production.
+- **Pre-apply backup (`gnswxlfmcwyhmzlfipql`, outside repo):** `stryt-prod-backup-2026-12-16-release-1631` (taken 2026-12-16 11:01 UTC, `109` tables, `2,368` rows, restore drill `109/109` tables with matching checksums).
+- **Order:** all 32 on staging (dry-run with the 29 SQL suites first, rollbacks probed in reverse order), critical Playwright suite on staging, then production at 11:56 UTC.
+- **Held back:** the six migrations in [`pending-android-update/`](./pending-android-update/README.md) would break the installed Android app and are **not applied** on either project.
+
+| Migration | Staging version | Production version | SHA-256 | Rollback |
+|---|---|---|---|---|
+| `20261216100000_push_trigger_detailed_payload` | `20261216110525` | `20261216115607` | `ae5da6ea1cd5c658d1b0fe947d690ace8099595ab3f332e6347241b6df1ef817` | `supabase/rollbacks/20261216100000_push_trigger_detailed_payload.rollback.sql` |
+| `20261216100100_sec_01_round_ugc_coordinates` | `20261216110527` | `20261216115609` | `d8016a4ccf4742b99ef33000ca0da841754be3780fe8f37701dd31eca4a6a697` | `supabase/rollbacks/20261216100100_sec_01_round_ugc_coordinates.rollback.sql` |
+| `20261216100200_sec_02a_anonymous_requests_bridge` | `20261216110528` | `20261216115610` | `24b16f18716cc83d90e79bb67c4d9a34e7aaf25e88d9ce2f01c819f6ec68d6a4` | `supabase/rollbacks/20261216100200_sec_02a_anonymous_requests_bridge.rollback.sql` |
+| `20261216100300_sec_03_profile_distance_band` | `20261216110529` | `20261216115612` | `0d212f2b5615fb46208b0633a3632a80e075ffd1034d26f43145875194767164` | `supabase/rollbacks/20261216100300_sec_03_profile_distance_band.rollback.sql` |
+| `20261216100400_sec_04_provider_location_tracking` | `20261216110530` | `20261216115613` | `f301335d39fc3a6fa03d17cff536ffdfd5c998787e1cb142961cd5867a502dfa` | `supabase/rollbacks/20261216100400_sec_04_provider_location_tracking.rollback.sql` |
+| `20261216100500_sec_05_chat_participant_freeze` | `20261216110532` | `20261216115615` | `233625e271516ebf7aaaf46845387e0d9fca7fdd4aa2fb17529a24e2af9de103` | `supabase/rollbacks/20261216100500_sec_05_chat_participant_freeze.rollback.sql` |
+| `20261216100600_sec_06_catalog_reservation_ownership` | `20261216110533` | `20261216115616` | `d3c0d59ec065b11736b92636ab9ba59a06e5af45219784390c40fd57f5cd9ccc` | `supabase/rollbacks/20261216100600_sec_06_catalog_reservation_ownership.rollback.sql` |
+| `20261216100700_sec_07_catalog_single_owner` | `20261216110534` | `20261216115618` | `5ba7de9b5e87acc7ed6de7320e2dab693fbe87eda1bc2d9e50ffc802faec5d06` | `supabase/rollbacks/20261216100700_sec_07_catalog_single_owner.rollback.sql` |
+| `20261216100800_sec_08_qna_answer_guard` | `20261216110536` | `20261216115619` | `da67b43c8600132d81bdab5165f1235f3c80660789bf00f87bcf413196259479` | `supabase/rollbacks/20261216100800_sec_08_qna_answer_guard.rollback.sql` |
+| `20261216100900_sec_09_chat_sender_and_image_guard` | `20261216110538` | `20261216115620` | `2e08186bd65c594a7abbc6ecacad744662e5abd4d9c579acb924c26e1a8ac630` | `supabase/rollbacks/20261216100900_sec_09_chat_sender_and_image_guard.rollback.sql` |
+| `20261216101000_sec_10_staff_scope_enforcement` | `20261216110539` | `20261216115623` | `e437b4a7340302c4964a7972a7d709d8d3673a1e56046302effe3cb40808bc30` | `supabase/rollbacks/20261216101000_sec_10_staff_scope_enforcement.rollback.sql` |
+| `20261216101100_sec_11_user_secret_columns_freeze` | `20261216110541` | `20261216115624` | `1ee83c2eaf979d2439c0e79499f428f6bf6c7298aa22606714fcd398e02c5d57` | `supabase/rollbacks/20261216101100_sec_11_user_secret_columns_freeze.rollback.sql` |
+| `20261216101200_sec_12_deletion_grace_period` | `20261216110542` | `20261216115625` | `ca81e215b1a26aeb23075a92f76bc6ed9a6c7151ae6bf94d23c6a1d7b5c1d837` | `supabase/rollbacks/20261216101200_sec_12_deletion_grace_period.rollback.sql` |
+| `20261216101300_sec_13_verification_docs_isolation` | `20261216110544` | `20261216115627` | `a6e73be17b56ff8ea0df4c51c81dfa535dfa68440eb7ad93efa19deeb601f624` | `supabase/rollbacks/20261216101300_sec_13_verification_docs_isolation.rollback.sql` |
+| `20261216101400_sec_14_confirmed_phone_lookup` | `20261216110545` | `20261216115628` | `8d06318bf9bab259890133fff2acbd36bdddc5ba559c3d83bfd1cd674cea17f1` | `supabase/rollbacks/20261216101400_sec_14_confirmed_phone_lookup.rollback.sql` |
+| `20261216101500_sec_15_bulk_deals_business_owner` | `20261216110547` | `20261216115630` | `6ba62d77e9721bada7f619b15369791e0a09edc7ed07c5813af83aa15b381758` | `supabase/rollbacks/20261216101500_sec_15_bulk_deals_business_owner.rollback.sql` |
+| `20261216101600_sec_16_loyalty_stamp_proof` | `20261216110548` | `20261216115631` | `c5b88fbdec91de81fee9cb07e975fce3ea0ea124b0d164f551bf0a6aadbe39f9` | `supabase/rollbacks/20261216101600_sec_16_loyalty_stamp_proof.rollback.sql` |
+| `20261216101700_sec_17_pending_relocations_privacy` | `20261216110550` | `20261216115632` | `bb0c851640c144d7720e0316053eb7338cb84c1c3dfe376093be87e104d240ae` | `supabase/rollbacks/20261216101700_sec_17_pending_relocations_privacy.rollback.sql` |
+| `20261216101800_sec_18a_upi_expand` | `20261216110551` | `20261216115634` | `f06de363efdc7663786fe948652f0fdecadd765d16f49cbbf63be95447c89ca4` | `supabase/rollbacks/20261216101800_sec_18a_upi_expand.rollback.sql` |
+| `20261216101900_sec_19_reverify_on_identity_change` | `20261216110553` | `20261216115635` | `b896c4fd6a871d5831c55cdd8433a8ba0f1a5793641522f1e3e5c571a37b260b` | `supabase/rollbacks/20261216101900_sec_19_reverify_on_identity_change.rollback.sql` |
+| `20261216102000_sec_20_suspended_provider_protection` | `20261216110554` | `20261216115637` | `f1b73e954de230d92d63df0ce4092cd2c9102b086fc2c316b47d51c9e1a9aae3` | `supabase/rollbacks/20261216102000_sec_20_suspended_provider_protection.rollback.sql` |
+| `20261216102100_sec_21_revoke_resolve_admin_email` | `20261216110555` | `20261216115638` | `c3561b82fd1ab9217940223a11afe4449fbb9b900845749ee5f9f8864a7003c4` | `supabase/rollbacks/20261216102100_sec_21_revoke_resolve_admin_email.rollback.sql` |
+| `20261216102200_sec_22_provider_booking_server_pricing` | `20261216110557` | `20261216115639` | `1c06be9f8f9a53a6da64888fcb27e693d0e0a4702482ca0f8c9558e6ed51afc9` | `supabase/rollbacks/20261216102200_sec_22_provider_booking_server_pricing.rollback.sql` |
+| `20261216102400_sec_24a_poll_vote_totals` | `20261216110558` | `20261216115641` | `b44fd401a463c335bd2400d667706879f05c321c7a3bb8e0a8f8cdb30e99729b` | `supabase/rollbacks/20261216102400_sec_24a_poll_vote_totals.rollback.sql` |
+| `20261216102600_sec_26_web_push_endpoint_allowlist` | `20261216110559` | `20261216115642` | `083cbb4595b80738725bb7880c7920a0621241e0d2cda3a0abf95283b54730bc` | `supabase/rollbacks/20261216102600_sec_26_web_push_endpoint_allowlist.rollback.sql` |
+| `20261216103100_sec_31_revoke_claim_first_admin` | `20261216110601` | `20261216115644` | `aca387d473fad5395aaed58bc43d3a944c605f466e9786998d379fc60128507c` | `supabase/rollbacks/20261216103100_sec_31_revoke_claim_first_admin.rollback.sql` |
+| `20261216103200_sec_32_business_login_id_lockout` | `20261216110603` | `20261216115645` | `821a32d78725083b9ccb7cfe4584696c15e04007eb0ababd8f2eca8f611c59d7` | `supabase/rollbacks/20261216103200_sec_32_business_login_id_lockout.rollback.sql` |
+| `20261216103300_sec_33_admin_user_columns` | `20261216110605` | `20261216115646` | `e61c45b2b08bfdd6418236e9d38b28ebaab400dee2a2798dc873444ccf0df28e` | `supabase/rollbacks/20261216103300_sec_33_admin_user_columns.rollback.sql` |
+| `20261216103400_sec_34_dedup_business_provider_metrics` | `20261216110606` | `20261216115648` | `89d0b66fd0c0fc68e31e9f1636c182101da252afa7c42adba61783dad3c94d4c` | `supabase/rollbacks/20261216103400_sec_34_dedup_business_provider_metrics.rollback.sql` |
+| `20261216103600_sec_36_delivery_proof_storage_host` | `20261216110607` | `20261216115649` | `312a4e431b3a093a0de12570c81f0b32239123e08609ff8247098764ef60f345` | `supabase/rollbacks/20261216103600_sec_36_delivery_proof_storage_host.rollback.sql` |
+| `20261216104100_sec_41_revoke_ddl_privileges` | `20261216110609` | `20261216115651` | `b8009b1a081f7036d44829183d53e0ae47da4b5c478c05466befbbc57b8f5a1e` | `supabase/rollbacks/20261216104100_sec_41_revoke_ddl_privileges.rollback.sql` |
+| `20261216110000_t_session_auth_user_exists_guard` | `20261216110610` | `20261216115652` | `df8543b278c559b414e66b5497e0efb7048cdf1756c11bf4ee7d5dacbed8081e` | `supabase/rollbacks/20261216110000_t_session_auth_user_exists_guard.rollback.sql` |
+
+- **Edge Functions deployed to staging and then production:** `admin-login` (new), `firebase-phone-auth`, `verification-review`, `admin-delete-profile`, `purge-deleted-accounts`, `send-push`, `ai-assist`, `send-support-email`, `app-update`. `verify_jwt` for each was compared with the live production setting beforehand (unchanged).
+- **Staging end-to-end:** critical Playwright suite against `build:staging`; stale specs were updated for the collapsed booking cards and the login wall, and one real race in `QueueManager` (Done tappable before Arrived had saved) was fixed.

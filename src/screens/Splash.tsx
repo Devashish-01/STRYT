@@ -116,11 +116,6 @@ export default function Splash() {
 
           <GoogleSignIn showLegal={false} />
 
-          {/* The guest-mode door. A stranger won't create an account for a street they can't see yet. */}
-          <button type="button" className="login-ghost" onClick={() => nav("/home")}>
-            {t("welcome_look")}
-          </button>
-
           <p className="login-legal">
             {t("login_legal_prefix")}{" "}
             <Link to={LEGAL_ROUTES.terms}>{t("login_link_terms")}</Link>{" "}{t("login_legal_and")}{" "}

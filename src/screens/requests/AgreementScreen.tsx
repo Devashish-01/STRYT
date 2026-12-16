@@ -906,6 +906,7 @@ export default function AgreementScreen() {
 
       {payOpen && agreement && (
         <DealUpiSheet
+          agreementId={agreement.id}
           payeeUserId={agreement.responderUserId}
           payeeName={agreement.responderName}
           amount={agreement.agreedPrice}

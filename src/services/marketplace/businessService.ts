@@ -18,6 +18,7 @@ import { requireMarketplaceEntry, visibleMarketplaceEntries } from "./catalogSer
 import { notifyEngagementChanged } from "@/lib/optInSurfaces";
 import { contactGuardMessage, requireContactNumber, storedContactNumber } from "@/lib/phone";
 import { BUSINESS_PUBLIC_COLUMNS, hydrateOwnedBusinessesPrivacy } from "./listingPrivacy";
+import { clearListingUpi } from "@/services/engagement/upiDestination";
 
 function isMissingSubmissionColumn(error: { code?: string; message?: string } | null | undefined): boolean {
   if (!error) return false;
@@ -693,6 +694,21 @@ export const businessService = {
     delete (cols as Record<string, unknown>).lng;
     if ("phone" in cols) cols.phone = requireContactNumber(cols.phone);
     if ("whatsapp" in cols) cols.whatsapp = storedContactNumber(cols.whatsapp);
+    if (Object.prototype.hasOwnProperty.call(cols, "upiId") && (cols.upiId === null || String(cols.upiId).trim() === "")) {
+      delete (cols as Record<string, unknown>).upiId;
+      await clearListingUpi("BUSINESS", id);
+      bustBusinessGetCache(id);
+      if (Object.keys(cols).length === 0) {
+        const { data: row, error: fetchErr } = await sb
+          .from("businesses")
+          .select(BUSINESS_PUBLIC_COLUMNS)
+          .eq("id", id)
+          .maybeSingle();
+        throwIfError(fetchErr);
+        const [updated] = await hydrateOwnedBusinessesPrivacy([toCamel<Business>(assertRowUpdated(row))]);
+        return updated;
+      }
+    }
     const { data, error } = await sb.from("businesses").update(toSnake(cols)).eq("id", id).select(BUSINESS_PUBLIC_COLUMNS).maybeSingle();
     const contactMessage = contactGuardMessage(error);
     if (contactMessage) throw new Error(contactMessage);

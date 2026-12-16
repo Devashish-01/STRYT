@@ -14,27 +14,31 @@ const P = `/provider/${PROVIDER.id}`;
 const OWNER_ID = PERSONAS.find((p: { key: string }) => p.key === "owner1").id;
 
 const ROWS: Row[] = [
-  // Domain 0 — onboarding & guest
+  // Domain 0 — website, login & public routes (no guest browsing)
+  { flow: "0.1", who: "guest", route: "/" },
+  { flow: "0.1", who: "guest", route: "/login" },
   { flow: "0.2", who: "customer1", route: "/onboard/business" },
   { flow: "0.3", who: "customer1", route: "/onboard/provider" },
-  { flow: "0.4", who: "guest", route: "/home" },
-  { flow: "0.4", who: "guest", route: "/explore" },
-  { flow: "0.4", who: "guest", route: B },
-  { flow: "0.4", who: "guest", route: P },
-  { flow: "0.4", who: "guest", route: "/requests", lands: "/explore" },
-  { flow: "0.4", who: "guest", route: "/appointments", lands: "/auth/phone" },
+  { flow: "0.4", who: "guest", route: "/home", lands: "/login" },
+  { flow: "0.4", who: "guest", route: "/explore", lands: "/login" },
+  { flow: "0.4", who: "guest", route: B, lands: "/login" },
+  { flow: "0.4", who: "guest", route: P, lands: "/login" },
+  { flow: "0.4", who: "guest", route: "/requests", lands: "/login" },
+  { flow: "0.4", who: "guest", route: "/appointments", lands: "/login" },
   { flow: "0.4", who: "guest", route: "/legal" },
+  { flow: "0.4", who: "guest", route: "/legal/account-deletion" },
   { flow: "0.4", who: "guest", route: "/guide" },
+  { flow: "0.4", who: "guest", route: "/admin/login" },
   // Domain 1 — discovery
   { flow: "1.1", who: "customer1", route: "/home" },
   { flow: "1.1", who: "customer1", route: "/explore" },
   { flow: "1.2", who: "customer1", route: "/search" },
-  { flow: "1.2", who: "guest", route: "/search" },
+  { flow: "1.2", who: "guest", route: "/search", lands: "/login" },
   { flow: "1.3", who: "customer1", route: "/map" },
-  { flow: "1.3", who: "guest", route: "/map" },
+  { flow: "1.3", who: "guest", route: "/map", lands: "/login" },
   { flow: "1.4", who: "customer1", route: "/categories" },
   { flow: "1.4", who: "customer1", route: "/category/c-beauty-salon" },
-  { flow: "1.4", who: "guest", route: "/category/c-beauty-salon" },
+  { flow: "1.4", who: "guest", route: "/category/c-beauty-salon", lands: "/login" },
   { flow: "1.5", who: "customer1", route: "/place/new", lands: "/home" },
   // Domain 2 — booking
   { flow: "2.1", who: "customer1", route: B },
@@ -100,7 +104,7 @@ const ROWS: Row[] = [
   { flow: "8.x", who: "provider1", route: `${P}/manage/reviews` },
   // Domain 9 — community & trust
   { flow: "9.1", who: "customer1", route: "/community-hub" },
-  { flow: "9.1", who: "guest", route: "/community-hub" },
+  { flow: "9.1", who: "guest", route: "/community-hub", lands: "/login" },
   { flow: "9.1", who: "customer1", route: "/community/new" },
   { flow: "9.1", who: "customer1", route: "/story/new" },
   { flow: "9.3", who: "owner1", route: `${B}/manage/reviews` },

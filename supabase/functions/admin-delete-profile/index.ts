@@ -57,9 +57,22 @@ function corsHeaders(req: Request, extraHeaders = "authorization, x-client-info,
  * Throws instead of returning quietly: a deletion that could not remove an identity document must not be
  * recorded as complete. Callers leave the request pending, so the next run retries.
  */
+function isOwnedVerificationDocPath(p: unknown, ownerUserId: string): p is string {
+  return (
+    typeof p === "string" &&
+    ownerUserId.length > 0 &&
+    p.length > ownerUserId.length + 1 &&
+    !/^https?:\/\//i.test(p) &&
+    !p.startsWith("/") &&
+    !p.includes("..") &&
+    !/\s/.test(p) &&
+    p.startsWith(`${ownerUserId}/`)
+  );
+}
+
 async function removeVerificationDocs(
   sb: ReturnType<typeof createClient>,
-  opts: { ownerId?: string; paths?: unknown[] },
+  opts: { ownerId?: string; expectedOwnerId?: string; paths?: unknown[] },
 ): Promise<number> {
   const bucket = sb.storage.from("verification-docs");
   const toRemove: string[] = [];
@@ -84,8 +97,14 @@ async function removeVerificationDocs(
   }
 
   for (const p of opts.paths ?? []) {
-    // Only storage paths belong to this bucket. A full URL is a legacy value pointing somewhere else.
-    if (typeof p === "string" && p.trim() && !/^https?:\/\//i.test(p) && !toRemove.includes(p)) {
+    // Only storage paths belonging to this listing's owner may be deleted (SEC-13).
+    if (
+      typeof p === "string" &&
+      p.trim() &&
+      !/^https?:\/\//i.test(p) &&
+      (!opts.expectedOwnerId || isOwnedVerificationDocPath(p, opts.expectedOwnerId)) &&
+      !toRemove.includes(p)
+    ) {
       toRemove.push(p);
     }
   }
@@ -367,12 +386,20 @@ serve(async (req) => {
         return new Response(JSON.stringify({ ok: false, message: "Cannot delete business: active agreements exist" }), { status: 400, headers: CORS });
       }
 
-      // Identity documents submitted for this business. Removed by the paths the row recorded, not by the
-      // owner's folder, which also holds any provider profile's documents.
-      const { data: bizDocs } = await sb.from("businesses")
-        .select("verification_documents, verification_document_url").eq("id", targetId).maybeSingle();
+      // Identity documents submitted for this business. Removed by owned recorded path only (SEC-13).
+      const [{ data: bizDocs }, { data: privBizDocs }] = await Promise.all([
+        sb.from("businesses").select("verification_documents, verification_document_url").eq("id", targetId).maybeSingle(),
+        sb.from("listing_verification_docs").select("verification_documents, verification_document_url")
+          .eq("target_type", "BUSINESS").eq("target_id", targetId).maybeSingle(),
+      ]);
       await removeVerificationDocs(sb, {
-        paths: [...((bizDocs?.verification_documents as unknown[] | null) ?? []), bizDocs?.verification_document_url],
+        expectedOwnerId: ownerId,
+        paths: [
+          ...((privBizDocs?.verification_documents as unknown[] | null) ?? []),
+          privBizDocs?.verification_document_url,
+          ...((bizDocs?.verification_documents as unknown[] | null) ?? []),
+          bizDocs?.verification_document_url,
+        ],
       });
 
       // Delete storage files
@@ -440,11 +467,20 @@ serve(async (req) => {
         return new Response(JSON.stringify({ ok: false, message: "Cannot delete provider: active agreements exist" }), { status: 400, headers: CORS });
       }
 
-      // Identity documents submitted for this provider — by recorded path, for the same reason as above.
-      const { data: provDocs } = await sb.from("providers")
-        .select("verification_documents, verification_document_url").eq("id", targetId).maybeSingle();
+      // Identity documents submitted for this provider — by owned recorded path only (SEC-13).
+      const [{ data: provDocs }, { data: privProvDocs }] = await Promise.all([
+        sb.from("providers").select("verification_documents, verification_document_url").eq("id", targetId).maybeSingle(),
+        sb.from("listing_verification_docs").select("verification_documents, verification_document_url")
+          .eq("target_type", "PROVIDER").eq("target_id", targetId).maybeSingle(),
+      ]);
       await removeVerificationDocs(sb, {
-        paths: [...((provDocs?.verification_documents as unknown[] | null) ?? []), provDocs?.verification_document_url],
+        expectedOwnerId: ownerId,
+        paths: [
+          ...((privProvDocs?.verification_documents as unknown[] | null) ?? []),
+          privProvDocs?.verification_document_url,
+          ...((provDocs?.verification_documents as unknown[] | null) ?? []),
+          provDocs?.verification_document_url,
+        ],
       });
 
       // Delete storage files

@@ -2,10 +2,10 @@ import { currentUserId, getSupabase } from "@/lib/supabaseClient";
 import type { Business, Provider } from "@/types";
 
 export const BUSINESS_PUBLIC_COLUMNS =
-  "id, owner_user_id, name, slug, category_id, category_name, sub_category, description, address_line1, city, pincode, lat, lng, phone, whatsapp, hours, is_open_now, opening_date, is_new, status, cover_image, gallery, rating_avg, rating_count, view_count, is_featured, is_verified, tags, price_for_two, delivery_time, offer_text, created_at, call_count, directions_count, is_boosted, boosted_until, verification_status, verification_document_url, broadcast_radius, broadcast_radius_km, pro_until, lead_credits, owner_enabled, disabled_at, deleted_at, is_available_now, available_until, upi_id, email, show_phone_publicly, show_email_publicly, location_public, payment_timing, boost_reminder_sent, verification_reviewed_at, verification_documents, location_review_status, pending_location_requested_at, deposit_percent, delivery_enabled, default_slot_capacity, max_concurrent_bookings, special_hours, package_key, bookings_enabled, delivery_radius_km, delivery_fee, free_delivery_above, min_order_amount, delivery_prep_min, delivery_proof_allowed, operating_model, fulfillment_capabilities, package_mismatch_dismissed_category, upi_qr_path, enabled_features, features_configured, stay_profile, client_submission_id";
+  "id, owner_user_id, name, slug, category_id, category_name, sub_category, description, address_line1, city, pincode, lat, lng, phone, whatsapp, hours, is_open_now, opening_date, is_new, status, cover_image, gallery, rating_avg, rating_count, view_count, is_featured, is_verified, tags, price_for_two, delivery_time, offer_text, created_at, call_count, directions_count, is_boosted, boosted_until, verification_status, broadcast_radius, broadcast_radius_km, pro_until, lead_credits, owner_enabled, disabled_at, deleted_at, is_available_now, available_until, has_upi, email, show_phone_publicly, show_email_publicly, location_public, payment_timing, boost_reminder_sent, verification_reviewed_at, location_review_status, pending_location_requested_at, deposit_percent, delivery_enabled, default_slot_capacity, max_concurrent_bookings, special_hours, package_key, bookings_enabled, delivery_radius_km, delivery_fee, free_delivery_above, min_order_amount, delivery_prep_min, delivery_proof_allowed, operating_model, fulfillment_capabilities, package_mismatch_dismissed_category, upi_qr_path, enabled_features, features_configured, stay_profile, client_submission_id";
 
 export const PROVIDER_PUBLIC_COLUMNS =
-  "id, user_id, display_name, category_id, category_name, sub_category, bio, avatar, lat, lng, service_radius_km, starting_price, availability_note, status, is_verified, rating_avg, rating_count, jobs_done, response_time, is_new, skills, phone, created_at, is_available_now, available_until, view_count, verification_status, verification_document_url, lead_credits, owner_enabled, disabled_at, deleted_at, email, upi_id, show_phone_publicly, show_email_publicly, location_public, payment_timing, boost_reminder_sent, verification_reviewed_at, verification_documents, deposit_percent, is_open_now, package_key, bookings_enabled, upi_qr_url, enabled_features, features_configured";
+  "id, user_id, display_name, category_id, category_name, sub_category, bio, avatar, lat, lng, service_radius_km, starting_price, availability_note, status, is_verified, rating_avg, rating_count, jobs_done, response_time, is_new, skills, phone, created_at, is_available_now, available_until, view_count, verification_status, lead_credits, owner_enabled, disabled_at, deleted_at, email, has_upi, show_phone_publicly, show_email_publicly, location_public, payment_timing, boost_reminder_sent, verification_reviewed_at, deposit_percent, is_open_now, package_key, bookings_enabled, upi_qr_url, enabled_features, features_configured";
 
 interface PrivateContactRow {
   target_id: string;
@@ -15,6 +15,7 @@ interface PrivateContactRow {
   address_line1: string | null;
   lat: number | null;
   lng: number | null;
+  upi_id: string | null;
 }
 
 interface VerificationNoteRow {
@@ -40,7 +41,7 @@ async function fetchPrivateListingMeta(
     const [contactRes, noteRes] = await Promise.all([
       sb
         .from("listing_private_contacts")
-        .select("target_id, phone, whatsapp, email, address_line1, lat, lng")
+        .select("target_id, phone, whatsapp, email, address_line1, lat, lng, upi_id")
         .eq("target_type", targetType)
         .in("target_id", targetIds),
       sb
@@ -112,6 +113,7 @@ export async function hydrateOwnedBusinessesPrivacy(businesses: Business[]): Pro
       if (priv.whatsapp != null) merged.whatsapp = priv.whatsapp;
       if (priv.email != null) merged.email = priv.email;
       if (priv.address_line1 != null) merged.addressLine1 = priv.address_line1;
+      if (priv.upi_id != null) merged.upiId = priv.upi_id;
       if (priv.lat != null && priv.lng != null) {
         merged.lat = priv.lat;
         merged.lng = priv.lng;
@@ -143,6 +145,7 @@ export async function hydrateOwnedProvidersPrivacy(providers: Provider[]): Promi
     if (priv) {
       if (priv.phone != null) merged.phone = priv.phone;
       if (priv.email != null) merged.email = priv.email;
+      if (priv.upi_id != null) merged.upiId = priv.upi_id;
       if (priv.lat != null && priv.lng != null) {
         merged.lat = priv.lat;
         merged.lng = priv.lng;

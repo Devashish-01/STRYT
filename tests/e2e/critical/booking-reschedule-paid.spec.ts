@@ -1,5 +1,5 @@
 import { test, expect, uid, gotoConsole } from "../fixtures/staging";
-import { bookSlot, pickDay } from "../fixtures/booking";
+import { bookSlot, customerBooking, pickDay } from "../fixtures/booking";
 import { BUSINESS } from "../../../scripts/staging/personas.mjs";
 
 // A booking paid in cash (claimed by the customer, confirmed by the owner) is rescheduled: the new booking keeps
@@ -23,10 +23,13 @@ test("booking: rescheduling a paid booking keeps the payment and cancels the ori
 
   // Customer claims a cash payment.
   await customer.goto("/appointments");
-  const mine = () => customer.locator("div.card").filter({ hasText: note }).last();
+  const mine = () => customer.locator("div.card.queue-row-enter").filter({ hasText: note }).last();
+  await customerBooking(customer, note);
   await mine().getByRole("button", { name: /^Pay ₹800/ }).click();
   await customer.getByRole("button", { name: "I've paid in cash" }).click();
-  await expect(mine().getByText(/Waiting for confirmation/)).toBeVisible();
+  await expect(customer.getByText("Awaiting business verification")).toBeVisible();
+  await customer.getByRole("button", { name: "Done", exact: true }).click();
+  await expect((await customerBooking(customer, note)).getByText(/Waiting for confirmation/)).toBeVisible();
 
   // Owner confirms it was received.
   await owner.reload();
@@ -36,6 +39,7 @@ test("booking: rescheduling a paid booking keeps the payment and cancels the ori
 
   // Customer reschedules to another slot.
   await customer.reload();
+  await customerBooking(customer, note);
   await expect(mine().getByText("PAID", { exact: true })).toBeVisible();
   await mine().getByRole("button", { name: "Reschedule" }).click();
   await pickDay(customer, 3);
@@ -55,15 +59,11 @@ test("booking: rescheduling a paid booking keeps the payment and cancels the ori
 
   // New booking: same note, new time, still PAID, no Pay button. Original: in Past & cancelled.
   await customer.reload();
-  const upcoming = customer.locator("div.card").filter({ hasText: note }).filter({ hasText: newTime }).last();
+  const upcoming = await customerBooking(customer, note, newTime);
   await expect(upcoming.getByText("PAID", { exact: true })).toBeVisible();
   await expect(upcoming.getByRole("button", { name: /^Pay ₹/ })).toHaveCount(0);
   await customer.getByRole("button", { name: /Past & cancelled/ }).click();
-  const pastSummary = customer.locator("div.card").filter({ hasText: "Test Hair Spa" }).filter({ hasText: "Cancelled" }).first();
-  await expect(pastSummary).toBeVisible();
-  const pastToggle = pastSummary.locator('[role="button"][aria-expanded="false"]');
-  if (await pastToggle.count()) await pastToggle.first().click();
-  const original = customer.locator("div.card").filter({ hasText: note }).last();
+  const original = await customerBooking(customer, note);
   await expect(original.getByText(/Cancelled/i).first()).toBeVisible();
   await expect(original.getByText(/Rescheduled/)).toBeVisible();
 });

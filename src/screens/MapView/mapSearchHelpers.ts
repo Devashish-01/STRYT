@@ -14,6 +14,113 @@ export interface DeconflictedCoords {
   clusteredCount: number;
 }
 
+export interface MarkerCluster<T extends MarkerPointLike> {
+  id: string;
+  lat: number;
+  lng: number;
+  count: number;
+  targetZoom: number;
+  items: T[];
+}
+
+export interface ClusteredMarkerResult<T extends MarkerPointLike> {
+  clusters: MarkerCluster<T>[];
+  singles: T[];
+}
+
+export function lonLatToWorldPx(lat: number, lng: number, zoom: number): { x: number; y: number } {
+  const scale = 256 * Math.pow(2, zoom);
+  const clampedLat = Math.max(-85.05112878, Math.min(85.05112878, lat));
+  const sinLat = Math.sin((clampedLat * Math.PI) / 180);
+  const x = ((lng + 180) / 360) * scale;
+  const y = (0.5 - Math.log((1 + sinLat) / (1 - sinLat)) / (4 * Math.PI)) * scale;
+  return { x, y };
+}
+
+/**
+ * Screen-space clustering for overlapping markers at neighborhood/city zoom levels.
+ * Never folds the currently selected pin into a cluster, and cleanly expands into
+ * individual deconflicted markers once zoomed into street level (zoom >= 16.2).
+ */
+export function clusterMapMarkers<T extends MarkerPointLike>(
+  items: readonly T[],
+  zoom: number,
+  options: {
+    selectedKey?: string | null;
+    clusterBelowZoom?: number;
+    pixelRadius?: number;
+  } = {},
+): ClusteredMarkerResult<T> {
+  const valid = items
+    .filter((item) => hasValidCoordinates(item.lat, item.lng))
+    .slice()
+    .sort((a, b) => `${a.kind}:${a.id}`.localeCompare(`${b.kind}:${b.id}`));
+
+  const clusterBelowZoom = options.clusterBelowZoom ?? 16.2;
+  if (zoom >= clusterBelowZoom || valid.length <= 1) {
+    return { clusters: [], singles: valid };
+  }
+
+  // Tight searches (<= 8 items) keep distinct pins expanded unless nearly colliding in screen px.
+  const radiusPx = options.pixelRadius ?? (valid.length > 8 ? 46 : 18);
+  const radiusSq = radiusPx * radiusPx;
+  const selectedKey = options.selectedKey ?? null;
+
+  const projected = valid.map((item) => ({
+    item,
+    key: `${item.kind}:${item.id}`,
+    ...lonLatToWorldPx(item.lat, item.lng, zoom),
+  }));
+
+  const visited = new Set<string>();
+  const clusters: MarkerCluster<T>[] = [];
+  const singles: T[] = [];
+
+  for (let i = 0; i < projected.length; i++) {
+    const seed = projected[i];
+    if (visited.has(seed.key)) continue;
+
+    if (selectedKey && seed.key === selectedKey) {
+      visited.add(seed.key);
+      singles.push(seed.item);
+      continue;
+    }
+
+    const group: typeof projected = [seed];
+    visited.add(seed.key);
+
+    for (let j = i + 1; j < projected.length; j++) {
+      const cand = projected[j];
+      if (visited.has(cand.key)) continue;
+      if (selectedKey && cand.key === selectedKey) continue;
+      const dx = cand.x - seed.x;
+      const dy = cand.y - seed.y;
+      if (dx * dx + dy * dy <= radiusSq) {
+        group.push(cand);
+        visited.add(cand.key);
+      }
+    }
+
+    if (group.length === 1) {
+      singles.push(seed.item);
+      continue;
+    }
+
+    const avgLat = group.reduce((sum, g) => sum + g.item.lat, 0) / group.length;
+    const avgLng = group.reduce((sum, g) => sum + g.item.lng, 0) / group.length;
+    clusters.push({
+      id: `cluster:${seed.key}:${group.length}`,
+      lat: avgLat,
+      lng: avgLng,
+      count: group.length,
+      targetZoom: Math.min(17.5, Math.max(zoom + 2.5, clusterBelowZoom + 0.6)),
+      items: group.map((g) => g.item),
+    });
+  }
+
+  return { clusters, singles };
+}
+
 /**
  * Deterministically fans out overlapping pins (>1 item sharing nearly identical coordinates)
  * into a small ring (~22 m radius) so every venue/provider remains individually tappable without

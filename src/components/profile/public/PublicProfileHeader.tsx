@@ -95,9 +95,16 @@ export default function PublicProfileHeader({
   const avatarSize = isDesktop ? 92 : 78;
   const displayTitle = aliasName(u);
   const canSeeCity = isSelf || locStatus === "APPROVED" || (Boolean(u.area) && u.showCityPublicly !== false);
+  const bandLabel =
+    u.distanceBand === "under 1 km" ? t("distance_band_under_1")
+    : u.distanceBand === "1 to 3 km" ? t("distance_band_1_3")
+    : u.distanceBand === "3 to 5 km" ? t("distance_band_3_5")
+    : u.distanceBand === "5 to 10 km" ? t("distance_band_5_10")
+    : u.distanceBand === "10+ km" ? t("distance_band_10_plus")
+    : null;
   const distanceText =
-    !isSelf && u.distanceKm !== undefined
-      ? tf("km_away_suffix", { km: u.distanceKm.toFixed(1) })
+    !isSelf
+      ? bandLabel ?? (u.distanceKm !== undefined ? tf("km_away_suffix", { km: u.distanceKm.toFixed(1) }) : null)
       : null;
 
   const stats = [
@@ -196,7 +203,7 @@ export default function PublicProfileHeader({
             <MapPin size={13} color="var(--brand-600)" />
             <span>
               {canSeeCity
-                ? `${u.area || t("neighborhood_member_fallback")}${(isSelf || locStatus === "APPROVED") && distanceText ? ` · ${distanceText}` : ""}`
+                ? `${u.area || t("neighborhood_member_fallback")}${(isSelf || locStatus === "APPROVED" || Boolean(bandLabel)) && distanceText ? ` · ${distanceText}` : ""}`
                 : t("location_shared_on_request")}
             </span>
           </span>

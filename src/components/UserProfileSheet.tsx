@@ -13,7 +13,6 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { _subscribeProfileSheet, type ProfileSheetPayload } from "@/lib/profileSheet";
 import { userService, chatService, businessService, providerService, socialService } from "@/services";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { useI18n } from "@/lib/i18n";
 import { SafeImg } from "@/components/common";
 import { useApp } from "@/store";
@@ -49,7 +48,6 @@ export default function UserProfileSheet() {
   const nav = useNavigate();
   const { user: me, showToast, isFollowing, toggleFollow, refreshSocial } = useApp();
   const { t } = useI18n();
-  const requireAuth = useRequireAuth();
   // Following a person is a request they approve, so the button needs the server's state, not just the follow list.
   const [personal, setPersonal] = useState<{ id: string; status: "NONE" | "REQUESTED" | "FOLLOWING" }>();
   const [followBusy, setFollowBusy] = useState(false);
@@ -413,9 +411,7 @@ export default function UserProfileSheet() {
                 }
                 disabled={followBusy}
                 onClick={() => {
-                  if (me.id) { void toggleSheetFollow(); return; }
-                  close();
-                  requireAuth(() => {})();
+                  if (me.id) void toggleSheetFollow();
                 }}
               >
                 {following ? (

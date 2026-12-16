@@ -14,11 +14,13 @@ export default function PreciseLocationSheet({
   mode,
   onRetry,
   onPickOnMap,
+  onBrowseArea,
   onClose,
 }: {
   mode: PreciseIssueMode;
   onRetry: () => void;
   onPickOnMap?: () => void;
+  onBrowseArea?: () => void;
   onClose: () => void;
 }) {
   const { t } = useI18n();
@@ -106,6 +108,19 @@ export default function PreciseLocationSheet({
             >
               <MapPin size={15} color="var(--brand-600)" />
               <span>{t("map_pick_on_map_cta")}</span>
+            </button>
+          )}
+          {onBrowseArea && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-block row center gap-8"
+              onClick={() => {
+                onClose();
+                onBrowseArea();
+              }}
+            >
+              <MapPin size={15} color="var(--brand-600)" />
+              <span>{t("map_browse_area_cta")}</span>
             </button>
           )}
         </div>

@@ -73,11 +73,12 @@ describe("INDIAN_MOBILE", () => {
 
 describe("clientIp", () => {
   const h = (m: Record<string, string>) => ({ get: (k: string) => m[k.toLowerCase()] ?? null });
-  it("uses the first x-forwarded-for hop when cf-connecting-ip is absent", () => {
-    expect(clientIp(h({ "x-forwarded-for": "203.0.113.5, 10.0.0.1" }))).toBe("203.0.113.5");
+  it("uses the last trusted x-forwarded-for hop when cf-connecting-ip and x-real-ip are absent", () => {
+    expect(clientIp(h({ "x-forwarded-for": "1.2.3.4, 203.0.113.5, 10.0.0.1" }))).toBe("10.0.0.1");
   });
-  it("prioritizes trusted cf-connecting-ip over spoofed x-forwarded-for", () => {
+  it("prioritizes trusted cf-connecting-ip over x-real-ip and x-forwarded-for", () => {
     expect(clientIp(h({ "cf-connecting-ip": "198.51.100.7", "x-forwarded-for": "1.2.3.4" }))).toBe("198.51.100.7");
+    expect(clientIp(h({ "x-real-ip": "198.51.100.9", "x-forwarded-for": "1.2.3.4" }))).toBe("198.51.100.9");
     expect(clientIp(h({}))).toBe("unknown");
   });
 });

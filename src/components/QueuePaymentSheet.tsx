@@ -5,6 +5,7 @@ import { useApp } from "@/store";
 import { PaymentMethodPanel } from "@/components/PaymentMethodPanel";
 import { PaymentClaimStatusBanner } from "@/components/PaymentClaimStatusBanner";
 import { usePaymentClaimController } from "@/hooks/usePaymentClaimController";
+import { useResolvedPaymentUpi } from "@/hooks/useResolvedPaymentUpi";
 import { upiOrderNote } from "@/lib/dayNumber";
 import type { PaymentMethod } from "@/types";
 
@@ -36,6 +37,13 @@ export function QueuePaymentSheet({
   const [inlineAmountErr, setInlineAmountErr] = useState<string | null>(null);
 
   const numAmount = parseFloat(amount) || null;
+  const resolvedUpiId = useResolvedPaymentUpi({
+    initialUpiId: businessUpiId,
+    targetType: businessId ? "BUSINESS" : null,
+    targetId: businessId,
+    contextType: "QUEUE_TOKEN",
+    contextId: tokenId,
+  });
 
   const claimCtrl = usePaymentClaimController({
     userId: user?.id,
@@ -152,7 +160,7 @@ export function QueuePaymentSheet({
 
         {claimCtrl.phase !== "SAVED_PENDING" && (
           <PaymentMethodPanel
-            businessUpiId={businessUpiId}
+            businessUpiId={resolvedUpiId}
             businessName={businessName}
             amount={numAmount}
             txnNote={upiOrderNote({ dayNo, fallback: "Queue service" })}

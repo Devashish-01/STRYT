@@ -139,7 +139,7 @@ export default function BusinessOnboard() {
   // return path so signing in resumes here.
   useEffect(() => {
     if (authReady && !isAuthed) {
-      nav("/auth/phone", { replace: true, state: { next: "/onboard/business" } });
+      nav("/login", { replace: true, state: { next: "/onboard/business" } });
     }
   }, [authReady, isAuthed, nav]);
 

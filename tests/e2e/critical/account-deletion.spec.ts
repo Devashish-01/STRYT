@@ -18,10 +18,10 @@ async function keepAccountIfPending(owner: Page) {
 
 // Owner schedules account deletion → lands on the deletion-pending screen → their storefront is hidden from others →
 // owner keeps the account → the storefront is visible again.
-test("account deletion: schedule, storefront hidden, cancel restores it", async ({ owner, guest }) => {
+test("account deletion: schedule, storefront hidden, cancel restores it", async ({ owner, customer2 }) => {
   await keepAccountIfPending(owner);
-  await guest.goto(B);
-  await expect(guest.getByRole("heading", { name: "Test Salon One" })).toBeVisible();
+  await customer2.goto(B);
+  await expect(customer2.getByRole("heading", { name: "Test Salon One" })).toBeVisible();
 
   try {
     await owner.goto("/settings/data");
@@ -40,9 +40,9 @@ test("account deletion: schedule, storefront hidden, cancel restores it", async 
     await owner.goto("/home");
     await expect(owner).toHaveURL(/\/auth\/deletion-pending$/);
 
-    // The salon is hidden from everyone else while deletion is pending.
-    await expectAfterReload(guest, () => guest.getByRole("heading", { name: "Business not found" }));
-    await expect(guest.getByRole("heading", { name: "Test Salon One" })).toHaveCount(0);
+    // The salon is hidden from other members while deletion is pending.
+    await expectAfterReload(customer2, () => customer2.getByRole("heading", { name: "Business not found" }));
+    await expect(customer2.getByRole("heading", { name: "Test Salon One" })).toHaveCount(0);
   } finally {
     await keepAccountIfPending(owner);
   }
@@ -50,5 +50,5 @@ test("account deletion: schedule, storefront hidden, cancel restores it", async 
   // Restored: the owner is back in the app and the salon is public again.
   await owner.goto("/home");
   await expect(owner).not.toHaveURL(/deletion-pending/);
-  await expectAfterReload(guest, () => guest.getByRole("heading", { name: "Test Salon One" }));
+  await expectAfterReload(customer2, () => customer2.getByRole("heading", { name: "Test Salon One" }));
 });

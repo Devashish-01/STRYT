@@ -9,7 +9,6 @@ import { ListSkeleton, ErrorView } from "@/components/states";
 import { SafeImg, EmptyState } from "@/components/common";
 import { inr } from "@/lib/format";
 import { useApp } from "@/store";
-import GuestSignInPrompt from "@/components/GuestSignInPrompt";
 import ReportSheet from "@/components/ReportSheet";
 import PhotoViewer, { type PhotoViewerItem } from "@/components/PhotoViewer";
 import ListingPickerSheet, { type PickedListing } from "@/components/ListingPickerSheet";
@@ -62,7 +61,7 @@ export default function CommunityPostDetail() {
   const { id = "" } = useParams();
   const nav = useNavigate();
   const { state } = useLocation() as { state?: { post?: CommunityPost; openEdit?: boolean } };
-  const { user, votes, votePoll, showToast, activeContext, isGuest } = useApp();
+  const { user, votes, votePoll, showToast, activeContext } = useApp();
   const { t } = useI18n();
 
   const { data: activeBiz } = useQuery(
@@ -88,8 +87,8 @@ export default function CommunityPostDetail() {
   // server would reject.
   const authorUserId = post?.authorUserId;
   const { data: gateReason } = useQuery<CommentGateReason>(
-    () => (isGuest || !post) ? Promise.resolve("SIGN_IN" as CommentGateReason) : communityService.commentGate(id),
-    [id, isGuest, !!post, authorUserId]
+    () => !post ? Promise.resolve("SIGN_IN" as CommentGateReason) : communityService.commentGate(id),
+    [id, !!post, authorUserId]
   );
 
   const { data: initialComments, loading: commentsLoading, refetch: refetchComments } = useQueryWithRealtime(() => communityService.comments(id), "post_comments", [id], `post_id=eq.${id}`);
@@ -160,10 +159,10 @@ export default function CommunityPostDetail() {
   // Only queried while a mention is actually being typed.
   const mentionTerm = mentionQuery?.term ?? null;
   const { data: mentionResults } = useQuery<{ id: string; name: string; avatar: string }[]>(
-    () => (mentionTerm !== null && !isGuest)
+    () => (mentionTerm !== null)
       ? socialService.searchNeighbors(mentionTerm)
       : Promise.resolve([]),
-    [mentionTerm, isGuest]
+    [mentionTerm]
   );
 
   function pickMention(alias: string) {
@@ -257,8 +256,8 @@ export default function CommunityPostDetail() {
 
   // post is guaranteed non-undefined below this line.
   const safePost = post;
-  const isAuthor = !isGuest && !!user.id && safePost.authorUserId === user.id;
-  const isMyComment = (c: Comment) => !isGuest && !!user.id && c.authorUserId === user.id;
+  const isAuthor = !!user.id && safePost.authorUserId === user.id;
+  const isMyComment = (c: Comment) => !!user.id && c.authorUserId === user.id;
   // The author's chosen policy drives the header badge; the gate (which also
   // accounts for distance, blocks and rate limiting) drives the composer.
   // Until the gate resolves, EVERYONE/OFF can be predicted with confidence —
@@ -557,21 +556,19 @@ export default function CommunityPostDetail() {
         )}
         {/* Save and share, matching the feed card — the post you actually opened
             shouldn't offer fewer actions than its summary did. */}
-        {!isGuest && (
-          <button
-            className="icon-btn"
-            onClick={handleSave}
-            aria-pressed={saved}
-            aria-label={saved ? "Remove from saved" : "Save this post"}
-            style={{ color: saved ? "var(--brand-700)" : undefined }}
-          >
-            <Bookmark size={18} weight={saved ? "fill" : "regular"} />
-          </button>
-        )}
+        <button
+          className="icon-btn"
+          onClick={handleSave}
+          aria-pressed={saved}
+          aria-label={saved ? "Remove from saved" : "Save this post"}
+          style={{ color: saved ? "var(--brand-700)" : undefined }}
+        >
+          <Bookmark size={18} weight={saved ? "fill" : "regular"} />
+        </button>
         <button className="icon-btn" onClick={() => setSharing(true)} aria-label={t("card_share_post")}>
           <Share2 size={18} />
         </button>
-        {!isGuest && !isAuthor && (
+        {!isAuthor && (
           <button className="icon-btn" onClick={() => setReporting(true)} aria-label={t("card_report_post")}>
             <Flag size={18} />
           </button>
@@ -702,12 +699,12 @@ export default function CommunityPostDetail() {
                 return (
                   <button
                     key={o.id}
-                    disabled={isGuest || pollClosed}
-                    onClick={isGuest || pollClosed ? undefined : () => handleVote(o.id)}
+                    disabled={pollClosed}
+                    onClick={pollClosed ? undefined : () => handleVote(o.id)}
                     style={{
                       position: "relative", textAlign: "left", padding: "12px 14px", borderRadius: 14,
                       border: voted ? "1.5px solid var(--brand-500)" : "1.5px solid var(--ink-200)",
-                      overflow: "hidden", background: "var(--surface)", cursor: isGuest || pollClosed ? "default" : "pointer",
+                      overflow: "hidden", background: "var(--surface)", cursor: pollClosed ? "default" : "pointer",
                       boxShadow: voted ? "0 2px 10px rgba(232, 62, 160, 0.2)" : "none",
                       transition: "transform 0.15s ease, border-color 0.2s ease"
                     }}
@@ -750,7 +747,7 @@ export default function CommunityPostDetail() {
           )}
 
           {/* Recommendations */}
-          {safePost.type === "RECOMMENDATION" && !isGuest && (
+          {safePost.type === "RECOMMENDATION" && (
             <button
               className="btn btn-outline btn-sm row gap-6 center"
               style={{ marginTop: 12 }}
@@ -783,26 +780,17 @@ export default function CommunityPostDetail() {
             </div>
           )}
 
-          {/* Like row — a guest sees the count as plain text, not a control.
-              When the author hid the count, the button still works; only the
-              number goes away (the author themselves still sees it). */}
           <div className="divider" style={{ margin: "14px 0" }} />
           <div className="row between center-v">
-            {isGuest ? (
-              <span className="row gap-6 small semi" style={{ color: "var(--ink-500)" }}>
-                <Heart size={18} /> {showLikeCount ? `${likeCount} ${likeCount === 1 ? "like" : "likes"}` : "Like"}
-              </span>
-            ) : (
-              <button
-                className="row gap-6 small semi"
-                style={{ color: liked ? "var(--red-500)" : "var(--ink-500)" }}
-                onClick={handleLike}
-                aria-label={liked ? "Unlike this post" : "Like this post"}
-              >
-                <Heart size={18} weight={liked ? "fill" : "regular"} />
-                {showLikeCount ? `${likeCount} ${likeCount === 1 ? "like" : "likes"}` : liked ? "Liked" : "Like"}
-              </button>
-            )}
+            <button
+              className="row gap-6 small semi"
+              style={{ color: liked ? "var(--red-500)" : "var(--ink-500)" }}
+              onClick={handleLike}
+              aria-label={liked ? "Unlike this post" : "Like this post"}
+            >
+              <Heart size={18} weight={liked ? "fill" : "regular"} />
+              {showLikeCount ? `${likeCount} ${likeCount === 1 ? "like" : "likes"}` : liked ? "Liked" : "Like"}
+            </button>
             {/* Readers see the thread's rules before they start typing. */}
             {policyBadgeLabel && (
               <span className="tiny semi" style={{ color: "var(--ink-500)", background: "var(--ink-100)", border: "1px solid var(--ink-200)", padding: "3px 9px", borderRadius: 10, fontSize: 11.5 }}>
@@ -864,7 +852,7 @@ export default function CommunityPostDetail() {
                       onReact={(e) => reactTo(c, e)}
                       isMine={isMyComment(c)}
                       isPostAuthor={isAuthor}
-                      canReport={!isGuest}
+                      canReport
                       onDelete={() => setDeletingComment(c)}
                       onEdit={(body) => editComment(c, body)}
                       onTogglePin={() => toggleCommentPin(c)}
@@ -884,7 +872,7 @@ export default function CommunityPostDetail() {
                             onReact={(e) => reactTo(r, e)}
                             isMine={isMyComment(r)}
                             isPostAuthor={isAuthor}
-                            canReport={!isGuest}
+                            canReport
                             onDelete={() => setDeletingComment(r)}
                             onEdit={(body) => editComment(r, body)}
                             onReport={() => setReportingComment(r)}
@@ -904,14 +892,7 @@ export default function CommunityPostDetail() {
         </div>
       </div>
 
-      {/* Comment input — a guest reads the whole thread but gets the sign-in
-          prompt where the composer would be, rather than an input that can't
-          submit (and a "share my number" control they have no number for). */}
-      {isGuest ? (
-        <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: "#fff", borderTop: "1px solid var(--line)", padding: "10px 12px max(10px, var(--safe-area-bottom))" }}>
-          <GuestSignInPrompt message="Sign in to join the conversation" compact />
-        </div>
-      ) : gatePending ? (
+      {gatePending ? (
         <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: "var(--surface)", borderTop: "1px solid var(--line)", padding: "14px 12px max(14px, var(--safe-area-bottom))" }}>
           <p className="small muted center" style={{ margin: 0 }}>{t("cpd_checking_reply")}</p>
         </div>

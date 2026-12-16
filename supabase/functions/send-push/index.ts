@@ -66,6 +66,35 @@ const admin = createClient(
   secretKey(),
 );
 
+const EXACT_PUSH_HOSTS = new Set([
+  "fcm.googleapis.com",
+  "android.googleapis.com",
+  "push.services.mozilla.com",
+  "updates.push.services.mozilla.com",
+  "updates-autopush.sandbox.push.mozilla.com",
+  "updates-autopush.stage.mozaws.net",
+  "web.push.apple.com",
+]);
+
+function isAllowedWebPushEndpoint(raw: string): boolean {
+  if (!raw || raw.length > 2048) return false;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:") return false;
+    if (u.username || u.password || u.port) return false;
+    const host = u.hostname.toLowerCase();
+    if (EXACT_PUSH_HOSTS.has(host)) return true;
+    return (
+      /^[a-z0-9-]+\.push\.services\.mozilla\.com$/.test(host) ||
+      /^[a-z0-9-]+\.notify\.windows\.com$/.test(host) ||
+      /^[a-z0-9-]+\.push\.apple\.com$/.test(host) ||
+      /^[a-z0-9-]+\.push\.samsungosp\.com$/.test(host)
+    );
+  } catch {
+    return false;
+  }
+}
+
 // VAPID public key is PUBLIC by design (it's shipped to browsers via
 // VITE_VAPID_PUBLIC_KEY). Fall back to the known public key so web push works
 // even if the VAPID_PUBLIC_KEY edge secret was never set — the private key
@@ -169,6 +198,108 @@ const PREF_GATED_TYPES: Record<string, string> = {
   OFFER: "notif_offers",
 };
 
+const PLACEHOLDER_TITLES = new Set([
+  "",
+  "stryt activity",
+  "stryt update",
+  "booking or order update",
+  "delivery update",
+  "new message",
+  "notification",
+]);
+
+const PLACEHOLDER_BODIES = new Set([
+  "",
+  "open stryt to view this update.",
+  "you have a new notification",
+  "you have a new notification.",
+]);
+
+const TYPE_DEFAULT_TITLES: Record<string, string> = {
+  APPOINTMENT: "Booking update",
+  DELIVERY: "Delivery update",
+  CHAT: "New message",
+  NEARBY_REQUEST: "Nearby request",
+  QUOTE_BROADCAST: "New quote request",
+  PROPOSAL: "New proposal",
+  AGREEMENT: "Service agreement update",
+  FOLLOW_REQUEST: "New follow request",
+  FOLLOW_ACCEPTED: "Follow request accepted",
+  VERIFICATION_DECIDED: "Listing verification update",
+  BULK_DEAL_DEPOSIT_CONFIRMED: "Group buy deposit confirmed",
+  BULK_DEAL_DEPOSIT_REJECTED: "Deposit needs re-verification",
+  BULK_DEAL_UNLOCKED: "Group buy unlocked",
+  BULK_DEAL_REFUNDED: "Group buy refund update",
+  BULK_DEAL_EXTENDED: "Group buy extended",
+  GROUP_BUY_UNLOCKED: "Group buy unlocked",
+  STORY_REACTION: "Story reaction",
+  COMMUNITY_RESOLVED: "Community post updated",
+  TEAM_ACCESS: "Team access update",
+  SYSTEM: "STRYT update",
+};
+
+function isPlaceholderTitle(val: unknown): boolean {
+  return PLACEHOLDER_TITLES.has(String(val ?? "").trim().toLowerCase());
+}
+
+function isPlaceholderBody(val: unknown): boolean {
+  return PLACEHOLDER_BODIES.has(String(val ?? "").trim().toLowerCase());
+}
+
+function sanitizePushText(val: unknown): string {
+  return String(val ?? "")
+    .replace(/[\r\n]+/g, " · ")
+    .replace(/\s{2,}/g, " ")
+    .trim()
+    .replace(/\b(otp|verification code|code)\s*[:-]?\s*\d{4,8}\b/gi, "$1 [hidden]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[hidden email]")
+    .replace(/(?:\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}\b/g, "[hidden number]")
+    .replace(/upi:\/\/pay\S+/gi, "[UPI payment link]")
+    .replace(/\b[A-Z0-9._-]{2,}@[A-Z][A-Z0-9]{1,}\b(?![.\w])/gi, "[hidden UPI]");
+}
+
+function truncatePushText(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  return `${text.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`;
+}
+
+function formatNotificationContent(opts: {
+  type?: string | null;
+  title?: string | null;
+  body?: string | null;
+  targetName?: string | null;
+  entityType?: string | null;
+}): { title: string; body: string } {
+  const normType = String(opts.type ?? "SYSTEM").trim().toUpperCase() || "SYSTEM";
+  const cleanTitle = sanitizePushText(opts.title);
+  const cleanBody = sanitizePushText(opts.body);
+  const cleanTarget = sanitizePushText(opts.targetName);
+
+  let title = cleanTitle && !isPlaceholderTitle(cleanTitle)
+    ? cleanTitle
+    : (TYPE_DEFAULT_TITLES[normType] ?? "STRYT update");
+
+  if (
+    cleanTarget &&
+    (opts.entityType === "BUSINESS" || opts.entityType === "PROVIDER") &&
+    !title.toLowerCase().includes(cleanTarget.toLowerCase()) &&
+    !cleanBody.toLowerCase().includes(cleanTarget.toLowerCase())
+  ) {
+    title = `${title} · ${cleanTarget}`;
+  }
+
+  const body = cleanBody && !isPlaceholderBody(cleanBody)
+    ? cleanBody
+    : cleanTarget
+      ? `Tap to check your latest update for ${cleanTarget}.`
+      : "Tap to view full details in STRYT.";
+
+  return {
+    title: truncatePushText(title, 90),
+    body: truncatePushText(body, 220),
+  };
+}
+
 /** True when local time in `tz` is inside the 22:00–07:00 quiet window. */
 function isQuietHour(tz: string | null | undefined): boolean {
   try {
@@ -240,8 +371,43 @@ Deno.serve(async (req: Request) => {
       digestToken = data;
       digestAuthorizedAt = Date.now();
     }
-    const title = isDigest ? "Recent STRYT activity" : request.title;
-    const body = isDigest ? "Open your inbox to catch up on unread updates." : request.body;
+    let resolvedType = type;
+    let resolvedEntityType = entityType;
+    let rawTitle = isDigest ? "Recent STRYT activity" : request.title;
+    let rawBody = isDigest ? "Open your inbox to catch up on your latest unread updates." : request.body;
+    let targetName = typeof request.targetName === "string" ? request.targetName : undefined;
+
+    if (!isDigest && notificationId && (isPlaceholderTitle(rawTitle) || isPlaceholderBody(rawBody))) {
+      const { data: notifRow } = await admin
+        .from("notifications")
+        .select("title, body, type, entity_type, metadata")
+        .eq("id", notificationId)
+        .eq("user_id", userId)
+        .maybeSingle();
+
+      if (notifRow) {
+        if (notifRow.title) rawTitle = notifRow.title;
+        if (notifRow.body) rawBody = notifRow.body;
+        if (!resolvedType && notifRow.type) resolvedType = notifRow.type;
+        if (!resolvedEntityType && notifRow.entity_type) resolvedEntityType = notifRow.entity_type;
+        const meta = notifRow.metadata as Record<string, unknown> | null;
+        if (!targetName && meta) {
+          targetName = String(meta.targetName ?? meta.businessName ?? meta.providerName ?? meta.actorName ?? "").trim() || undefined;
+        }
+      }
+    }
+
+    const formatted = isDigest
+      ? { title: String(rawTitle), body: String(rawBody) }
+      : formatNotificationContent({
+          type: resolvedType,
+          title: rawTitle,
+          body: rawBody,
+          targetName,
+          entityType: resolvedEntityType,
+        });
+    const title = formatted.title;
+    const body = formatted.body;
     const deepLink = isDigest ? "/notifications?recent=1" : request.deepLink;
 
     // Load the recipient's push preferences once, up front. These columns were
@@ -256,7 +422,7 @@ Deno.serve(async (req: Request) => {
 
     // Discovery types the user has opted out of stop here. Transactional types
     // aren't in PREF_GATED_TYPES at all, so they always fall through.
-    const gateColumn = type ? PREF_GATED_TYPES[type as string] : undefined;
+    const gateColumn = resolvedType ? PREF_GATED_TYPES[resolvedType as string] : undefined;
     if (gateColumn && prefs && (prefs as Record<string, unknown>)[gateColumn] === false) {
       return json({ ok: true, webSent: 0, fcmSent: 0, skipped: "user-preference" }, 200, cors);
     }
@@ -285,13 +451,14 @@ Deno.serve(async (req: Request) => {
           title,
           body,
           url: deepLink || "/",
-          type: type || "SYSTEM",
-          entity_type: entityType,
+          type: resolvedType || "SYSTEM",
+          entity_type: resolvedEntityType,
           entity_id: entityId,
           silent: Boolean(silent),
         });
         await Promise.all(
           subs.map(async (s: { endpoint: string; p256dh: string; auth: string }) => {
+            if (!isAllowedWebPushEndpoint(s.endpoint)) return;
             try {
               await webpush.sendNotification(
                 { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
@@ -330,8 +497,6 @@ Deno.serve(async (req: Request) => {
             fcmTokens.map(async (t: { token: string; platform: string }) => {
               try {
                 if (isDigest && Date.now() - digestAuthorizedAt > 60_000) return;
-                const nativeTitle = isDigest ? title : type === "DELIVERY" ? "Delivery update"
-                  : type === "APPOINTMENT" ? "Booking or order update" : type === "CHAT" ? "New message" : "STRYT activity";
                 if (isDigest) digestOutcome = null;
                 const res = await fetch(
                   `https://fcm.googleapis.com/v1/projects/${projectId}/messages:send`,
@@ -346,8 +511,8 @@ Deno.serve(async (req: Request) => {
                       message: {
                         token: t.token,
                         notification: {
-                          title: nativeTitle,
-                          body: isDigest ? body : "Open STRYT to view this update.",
+                          title,
+                          body,
                         },
                         // Android: give the notification a channel with sound +
                         // heads-up priority so it behaves like a real app's push
@@ -378,9 +543,9 @@ Deno.serve(async (req: Request) => {
                           payload: { aps: silent ? {} : { sound: "default" } },
                         },
                         data: {
-                          url: deepLink || "/", type: type || "SYSTEM",
+                          url: deepLink || "/", type: resolvedType || "SYSTEM",
                           ...(notificationId ? { id: String(notificationId) } : {}),
-                          ...(entityType ? { entity_type: String(entityType) } : {}),
+                          ...(resolvedEntityType ? { entity_type: String(resolvedEntityType) } : {}),
                           ...(entityId ? { entity_id: String(entityId) } : {}),
                         },
                       },
@@ -422,6 +587,7 @@ Deno.serve(async (req: Request) => {
     }
     return json({ ok: true, webSent, fcmSent }, 200, cors);
   } catch (e) {
-    return json({ error: String(e) }, 500, cors);
+    console.error("[send-push] unhandled failure:", e);
+    return json({ error: "Notification delivery failed" }, 500, cors);
   }
 });

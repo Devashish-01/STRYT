@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { expect } from "./staging";
 
 /**
@@ -55,3 +55,18 @@ export async function expectToast(page: Page, text: string | RegExp) {
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * A customer's booking card on /appointments. Cards are collapsed by default and the note is inside the
+ * dropdown, so open every collapsed card until the one with this note is on screen.
+ */
+export async function customerBooking(page: Page, note: string, alsoText?: string): Promise<Locator> {
+  let card = page.locator("div.card.queue-row-enter").filter({ hasText: note });
+  if (alsoText) card = card.filter({ hasText: alsoText });
+  await expect(async () => {
+    const collapsed = page.locator('div.card.queue-row-enter [role="button"][aria-expanded="false"]');
+    for (let left = await collapsed.count(); left > 0; left--) await collapsed.first().click({ timeout: 3_000 });
+    await expect(card.last()).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 25_000 });
+  return card.last();
+}

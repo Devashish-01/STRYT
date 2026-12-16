@@ -50,6 +50,7 @@ export function PaymentMethodPanel({
   const { showToast } = useApp();
   const hasUpi = !!businessUpiId;
   const [method, setMethod] = useState<PaymentMethod>(() => initialMethod ?? (hasUpi ? "UPI" : "CASH"));
+  const [userPickedMethod, setUserPickedMethod] = useState(false);
   const [reference, setReference] = useState(initialReference);
 
   useEffect(() => {
@@ -61,8 +62,12 @@ export function PaymentMethodPanel({
   useEffect(() => {
     if (initialMethod && hasUpi) {
       setMethod(initialMethod);
+    } else if (!initialMethod && !userPickedMethod && hasUpi) {
+      setMethod("UPI");
+    } else if (!hasUpi && method === "UPI") {
+      setMethod("CASH");
     }
-  }, [initialMethod, hasUpi]);
+  }, [initialMethod, userPickedMethod, hasUpi, method]);
 
   const upiBase = hasUpi
     ? `upi://pay?pa=${encodeURIComponent(businessUpiId!)}&pn=${encodeURIComponent(businessName)}${amount ? `&am=${amount.toFixed(2)}` : ""}&cu=INR&tn=${encodeURIComponent(txnNote)}`
@@ -91,7 +96,7 @@ export function PaymentMethodPanel({
                 justifyContent: "center",
                 gap: 6,
               }}
-              onClick={() => setMethod(m)}
+              onClick={() => { setUserPickedMethod(true); setMethod(m); }}
             >
               {m === "UPI" ? <QrCode size={15} /> : <Banknote size={15} />} {m}
             </button>

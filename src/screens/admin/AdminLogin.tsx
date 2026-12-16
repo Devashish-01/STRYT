@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Shield, Lock, User, Loader, ArrowRight } from "@/components/Icons";
-import { authService } from "@/services";
-import { resolveAdminEmail } from "@/lib/adminAuth";
+import { getSupabase } from "@/lib/supabaseClient";
+import { signInAdmin } from "@/lib/adminAuth";
 import { useApp } from "@/store";
 import { returnTo } from "@/lib/returnTo";
 
@@ -17,22 +17,25 @@ export default function AdminLogin() {
     if (!adminId.trim() || !password) return;
     setLoading(true);
     try {
-      const email = await resolveAdminEmail(adminId);
-      if (!email) {
+      const res = await signInAdmin(adminId, password);
+      if (!res.ok || !res.accessToken || !res.refreshToken) {
         // Same generic error whether the ID doesn't exist or the password is
         // wrong — never reveal which, so the login can't be used to enumerate
-        // valid admin IDs.
+        // valid admin IDs (unless the rate limiter locked this IP).
+        showToast(res.message || "Invalid admin ID or password.");
+        return;
+      }
+      const { error } = await getSupabase().auth.setSession({
+        access_token: res.accessToken,
+        refresh_token: res.refreshToken,
+      });
+      if (error) {
         showToast("Invalid admin ID or password.");
         return;
       }
-      const res = await authService.signInWithPassword(email, password);
-      if (res.hasSession) {
-        signIn();
-        const dest = returnTo.consume();
-        nav(dest === "/home" ? "/admin" : dest, { replace: true });
-      } else {
-        showToast("This admin account isn't confirmed yet — check its email inbox.");
-      }
+      signIn();
+      const dest = returnTo.consume();
+      nav(dest === "/home" ? "/admin" : dest, { replace: true });
     } catch {
       showToast("Invalid admin ID or password.");
     } finally {

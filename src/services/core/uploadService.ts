@@ -223,3 +223,26 @@ export const uploadService = {
     return path;
   },
 };
+
+const KNOWN_SUPABASE_HOSTS = new Set([
+  "gnswxlfmcwyhmzlfipql.supabase.co",
+  "laswruzdyqehziyupmdm.supabase.co",
+]);
+
+/** True only when the URL points to STRYT's own public Supabase uploads bucket (prevents tracking pixels in chat). */
+export function isTrustedStorageImageUrl(url?: string | null): boolean {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:") return false;
+    const configured = import.meta.env.VITE_SUPABASE_URL;
+    const configuredHost = configured ? new URL(configured).hostname : null;
+    if (!KNOWN_SUPABASE_HOSTS.has(parsed.hostname) && parsed.hostname !== configuredHost) {
+      return false;
+    }
+    if (parsed.pathname.includes("..")) return false;
+    return parsed.pathname.startsWith(`/storage/v1/object/public/${BUCKET}/`);
+  } catch {
+    return false;
+  }
+}

@@ -1,16 +1,12 @@
 name: Publish Over-The-Air (OTA) Update
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - 'android/**'
-      - '.github/workflows/android-release.yml'
-      - 'README.md'
-      - 'archive/**'
-      - 'package.json'
-      - 'package-lock.json'
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PUBLISH_IOS_OTA to sign and release the iOS OTA bundle"
+        required: true
+        type: string
 
 jobs:
   verify:
@@ -21,7 +17,9 @@ jobs:
 
   ota-release:
     name: Publish OTA Update
+    if: github.event.inputs.confirm == 'PUBLISH_IOS_OTA' && github.ref == 'refs/heads/main'
     needs: verify
+    environment: production-ota
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -97,6 +95,7 @@ jobs:
       - name: Publish OTA bundle to Supabase Storage
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          CAPGO_PRIVATE_KEY: ${{ secrets.CAPGO_PRIVATE_KEY }}
         run: node scripts/publish-ota-update.mjs
 
       # Only reached if the publish step above succeeded — this is what makes

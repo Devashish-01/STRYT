@@ -3,8 +3,7 @@ import type { Tables } from "@/lib/dbTypes";
 import { cursorToRange, throwIfError } from "@/lib/supabasePage";
 import { toCamel } from "@/lib/caseMap";
 import type { CommunityPost, Comment, BookmarkTarget } from "@/types";
-import { haversineKm } from "@/lib/geocode";
-import { clampRadiusForViewer } from "@/lib/guestMode";
+import { haversineKm, roundCoarseCoords } from "@/lib/geocode";
 import { currentRadiusKm } from "@/lib/viewerRadius";
 import { aliasName } from "@/lib/publicName";
 import { MAX_POST_MEDIA } from "@/lib/communityTypes";
@@ -171,8 +170,7 @@ export const communityService = {
     const sb = getSupabase();
     const uid = await currentUserId();
 
-    const radius = opts.radiusKm ?? currentRadiusKm();
-    const radiusLimit = clampRadiusForViewer(radius) ?? radius;
+    const radiusLimit = opts.radiusKm ?? currentRadiusKm();
     const { from, to, limit } = cursorToRange(opts.cursor, 20);
     const sort = normalizeFeedSort(opts.sort);
     const typeFilter = opts.type ?? undefined;
@@ -273,18 +271,15 @@ export const communityService = {
       (saves ?? []).forEach((s) => savedIds.add(s.post_id));
     }
 
-    // 4. All vote counts for poll posts
+    // 4. All vote counts for poll posts (aggregate-only RPC so voter identities stay private)
     const voteCounts: Record<string, Record<string, number>> = {};
     const pollIds = rows.filter((r) => r.poll_options).map((r) => r.id);
     if (pollIds.length > 0) {
-      const { data: allVotes } = await sb
-        .from("poll_votes")
-        .select("post_id, option_id")
-        .in("post_id", pollIds);
-      (allVotes ?? []).forEach((v) => {
-        if (!voteCounts[v.post_id]) voteCounts[v.post_id] = {};
-        voteCounts[v.post_id][v.option_id] = (voteCounts[v.post_id][v.option_id] ?? 0) + 1;
-      });
+      const { data: totals } = await (sb.rpc as any)("poll_vote_totals", { p_post_ids: pollIds });
+      for (const row of (totals ?? []) as Array<{ post_id: string; option_id: string; vote_count: number | string }>) {
+        if (!voteCounts[row.post_id]) voteCounts[row.post_id] = {};
+        voteCounts[row.post_id][row.option_id] = Number(row.vote_count ?? 0);
+      }
     }
 
     // The radius is enforced server-side (community_posts_feed, and the legacy
@@ -329,11 +324,11 @@ export const communityService = {
     }
     const voteCounts: Record<string, Record<string, number>> = {};
     if (row.poll_options) {
-      const { data } = await sb.from("poll_votes").select("option_id").eq("post_id", id);
+      const { data: totals } = await (sb.rpc as any)("poll_vote_totals", { p_post_ids: [id] });
       voteCounts[id] = {};
-      (data ?? []).forEach((v) => {
-        voteCounts[id][v.option_id] = (voteCounts[id][v.option_id] ?? 0) + 1;
-      });
+      for (const t of (totals ?? []) as Array<{ option_id: string; vote_count: number | string }>) {
+        voteCounts[id][t.option_id] = Number(t.vote_count ?? 0);
+      }
     }
     const savedIds = new Set<string>();
     if (uid) {
@@ -404,8 +399,11 @@ export const communityService = {
       sb.from("users").select("name, alias, avatar, show_name_publicly").eq("id", uid).maybeSingle(),
       sb.rpc("get_own_coords").maybeSingle(),
     ]);
-    const lat = data.lat ?? (coords as any)?.lat ?? null;
-    const lng = data.lng ?? (coords as any)?.lng ?? null;
+    const rawLat = data.lat ?? (coords as any)?.lat ?? null;
+    const rawLng = data.lng ?? (coords as any)?.lng ?? null;
+    const roundedCoords = roundCoarseCoords(rawLat, rawLng);
+    const lat = roundedCoords.lat ?? null;
+    const lng = roundedCoords.lng ?? null;
 
     const pollOpts = data.pollOptions?.map((o) => ({ id: o.id, label: o.label })) ?? null;
 

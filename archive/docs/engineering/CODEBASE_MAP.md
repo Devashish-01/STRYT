@@ -60,16 +60,15 @@ so an unused import fails the build, and all PRs and releases are gated on `veri
 
 ## 3. Route map (from `src/App.tsx`)
 
-Four layout guards gate the tree: `PublicOnlyLayout` (bounces OUT if already signed in),
-fully-unguarded routes, `GuestOrAuthLayout` (browsable signed-out, capped; writes gated per-action via
-`useRequireAuth()`), and `ProtectedLayout` (bounces to `/auth/phone` if signed out).
+Two main layout guards gate the tree: `PublicOnlyLayout` (bounces OUT if already signed in),
+fully-unguarded routes, and `ProtectedLayout` (remembers `returnTo` and bounces to `/login` if signed out). Guest browsing was retired on `2026-12-16` (see `GUEST_MODE_PLAN.md` historical archive).
 
-**Public-only (`PublicOnlyLayout`):** `/` `Splash` · `/auth/phone` `PhoneEntry` · `/auth/otp` `OtpVerify`
+**Public-only (`PublicOnlyLayout`):** `/` (`Landing` on web, `Splash` on native) · `/login` `Splash` · `/auth/phone` `PhoneEntry` · `/auth/otp` `OtpVerify`
 
-**Fully public / unguarded:** `/track/:token` `TrackingPage` · `/admin/login` `AdminLogin` ·
+**Fully public / unguarded:** `/track/:token` `TrackingPage` · `/admin/login` `AdminLogin` · `/auth/suspended` `AccountSuspended` ·
 `/legal` `LegalIndex` · `/legal/:slug` `LegalDoc` · `/guide` `GuideIndex` · `/guide/:slug` `GuideDoc`
 
-**Guest-or-auth browsable (`GuestOrAuthLayout`, see `GUEST_MODE_PLAN.md`):** `/home` `Home` ·
+**Protected (`ProtectedLayout`) — customer discovery, profiles & feeds:** `/home` `Home` ·
 `/explore` `Explore` · `/requests` → redirects to `/explore?tab=requests` · `/request/:id` `RequestDetail` ·
 `/business/:id` `BusinessDetail` · `/provider/:id` `ProviderDetail` · `/place/:id` `PlaceDetail` ·
 `/bulk` → redirects to `/community-hub` · `/community/activity` `CommunityActivity` · `/search` `Search` ·
@@ -302,14 +301,11 @@ A good template for an end-to-end flow.
 
 **Root / customer:** `AccountSettings`, `Achievements`, `AllCategories`, `Bookmarks`, `BusinessAccess`,
 `CategoryListing`, `CommunityActivity`, `CommunityCompose`, `CommunityHub`, `CommunityPostDetail`,
-`Explore`, `Followers`, `Home`, `Lists`, `ManageHub`, `MapView/` (folder — see below), `MyActivity`,
+`Explore`, `Followers`, `Home`, `Landing`, `Lists`, `ManageHub`, `MapView/` (folder — see below), `MyActivity`,
 `MyQueues`, `Notifications`, `Profile`, `ProfileCommunity`, `ProfileEdit`, `PublicProfile`, `Search`,
 `Splash`, `StoryCompose`, `Support`, `TrackingPage`.
 
-**`MapView/`** is a folder, not a file — entry is `index.tsx`, plus `AvatarPin`, `LocationPinDrop`,
-`MapCarousel`, `MapControllers`, `MapFilterStrip`, `MapMarkers`, `MapSheet`, `SearchBar`,
-`SearchThisArea`, `mapCameraPadding.ts`, `mapIcons.ts`, `mapPalette.ts`, `mapSearchHelpers.ts`,
-`mapboxFallback.ts`, `useLocationPinDrop.ts`, `useMapViewport.ts`, `__tests__/`.
+**`MapView/`** is a folder, not a file — entry is `index.tsx` (1-tap `Use GPS` button + browse-only area switching, no customer manual pin drop per `ISSUE-048`), plus `AvatarPin`, `MapCarousel`, `MapControllers`, `MapFilterStrip`, `MapMarkers`, `MapSheet`, `SearchBar`, `SearchThisArea`, `mapCameraPadding.ts`, `mapIcons.ts`, `mapPalette.ts`, `mapSearchHelpers.ts`, `mapboxFallback.ts`, `useMapViewport.ts`, `__tests__/`. (`NativeUpdateGate.tsx`, `versionGate.ts`, `sessionValidity.ts`, `pushPayload.ts`, `adminAuth.ts` live under `src/components/` & `src/lib/`.)
 
 **auth/** `PhoneEntry`, `OtpVerify`, `TermsAccept`, `UserOnboard`, `DeletionPending`;
 **auth/onboard/** (`UserOnboard`'s beats) `BeatFrame`, `BeatHandle`, `BeatIdentity`, `BeatInterests`,

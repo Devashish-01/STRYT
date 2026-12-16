@@ -21,6 +21,7 @@ import { useI18n } from "@/lib/i18n";
 import { haptics } from "@/lib/haptics";
 import { useQuery } from "@/hooks/useApi";
 import { deliveryService } from "@/services/engagement/deliveryService";
+import { isTrustedStorageImageUrl } from "@/services/core/uploadService";
 
 interface DeliveryNotificationCardProps {
   metadata: NotificationMetadata;
@@ -52,10 +53,11 @@ function formatOtp(code?: string): string {
 function ProofPhoto({ deliveryId }: { deliveryId: string }) {
   const { t } = useI18n();
   const { data } = useQuery(() => deliveryService.proofInfo(deliveryId), [deliveryId], `delivery:proof:${deliveryId}`);
-  if (!data?.photoUrl) return null;
+  if (!isTrustedStorageImageUrl(data?.photoUrl)) return null;
+  const safePhotoUrl = data!.photoUrl!;
   return (
-    <a href={data.photoUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label={t("dlv_proof_view")}>
-      <SafeImg src={data.photoUrl} variant="photo" className="notif-dlv-proof-img" />
+    <a href={safePhotoUrl} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} aria-label={t("dlv_proof_view")}>
+      <SafeImg src={safePhotoUrl} variant="photo" className="notif-dlv-proof-img" />
     </a>
   );
 }

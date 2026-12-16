@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { ChevronDown, MapPin } from "@/components/Icons";
 import RadiusSelector from "@/components/RadiusSelector";
 import { haptics } from "@/lib/haptics";
-import { clampRadiusForViewer, isGuestMode } from "@/lib/guestMode";
 
 /**
  * Compact radius pill whose popover portals to `document.body` so horizontal
@@ -17,8 +16,6 @@ export default function RadiusDropdown({
   label,
   align = "left",
   maxKm,
-  isGuest,
-  onSignIn,
 }: {
   value: number;
   onChange: (v: number) => void;
@@ -26,16 +23,13 @@ export default function RadiusDropdown({
   label: string;
   align?: "left" | "right";
   maxKm?: number;
-  isGuest?: boolean;
-  onSignIn?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
 
-  const effectiveGuest = isGuest ?? isGuestMode();
-  const displayValue = clampRadiusForViewer(value) ?? value;
+  const displayValue = value;
 
   const updatePos = useCallback(() => {
     const el = triggerRef.current;
@@ -128,8 +122,6 @@ export default function RadiusDropdown({
             accentColor={accentColor}
             label={label}
             maxKm={maxKm}
-            isGuest={effectiveGuest}
-            onSignIn={onSignIn ? () => { setOpen(false); onSignIn(); } : undefined}
           />
         </div>,
         document.body

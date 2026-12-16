@@ -8,7 +8,7 @@ import { LEGAL_VERSION } from "@/lib/legal";
  *   ONBOARD           first-login onboarding is not finished -> /auth/onboard
  *   READY             nothing outstanding
  *
- * The three route layouts in App.tsx (GuestOrAuthLayout, ProtectedLayout, PublicOnlyLayout) each used to re-implement this
+ * The route layouts in App.tsx (ProtectedLayout, PublicOnlyLayout) each used to re-implement this
  * order by hand (GAPS #46). They still decide what to do on their own paths; the order lives only here.
  */
 export type AccountGate = "SUSPENDED" | "DELETION_PENDING" | "TERMS" | "ONBOARD" | "READY";

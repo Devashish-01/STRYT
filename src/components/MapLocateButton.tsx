@@ -18,6 +18,8 @@ export interface MapLocateButtonProps {
   busy?: boolean;
   icon?: "target" | "navigation";
   compact?: boolean;
+  /** Optional visible button label (renders as an accessible pill instead of a square icon button). */
+  label?: string;
   className?: string;
   style?: React.CSSProperties;
   ariaLabel?: string;
@@ -36,6 +38,7 @@ export function MapLocateButton({
   busy = false,
   icon = "target",
   compact = false,
+  label,
   className = "",
   style,
   ariaLabel,
@@ -105,8 +108,9 @@ export function MapLocateButton({
 
   const isBusy = busy || internalBusy;
   const sizePx = compact ? 34 : 44;
-  const iconSize = compact ? 15 : 19;
+  const iconSize = compact ? 15 : label ? 16 : 19;
   const hint = title || t("map_locate_hint");
+  const usesExternalPosition = /\bmap-fab-/.test(className) || style?.position != null;
   const dotColor =
     precision === "precise"
       ? "var(--green-500)"
@@ -125,14 +129,18 @@ export function MapLocateButton({
       }}
       disabled={isBusy}
       className={`${className}${isBusy ? " is-calibrating" : ""}`.trim()}
-      aria-label={ariaLabel || hint}
+      aria-label={ariaLabel || label || hint}
       aria-busy={isBusy}
       title={hint}
       style={{
-        position: "relative",
-        width: sizePx,
+        // Never overwrite CSS positioning on floating map chrome like `.map-fab-recenter`.
+        ...(usesExternalPosition ? {} : { position: "relative" }),
+        width: label ? "auto" : sizePx,
+        minWidth: sizePx,
         height: sizePx,
-        borderRadius: compact ? 10 : "50%",
+        padding: label ? "0 14px" : undefined,
+        gap: label ? 7 : undefined,
+        borderRadius: label ? 999 : compact ? 10 : "50%",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -152,13 +160,18 @@ export function MapLocateButton({
       ) : (
         <Target size={iconSize} />
       )}
+      {label && (
+        <span className="semi small" style={{ whiteSpace: "nowrap", lineHeight: 1 }}>
+          {label}
+        </span>
+      )}
       {dotColor && !isBusy && (
         <span
           aria-hidden="true"
           style={{
             position: "absolute",
-            top: compact ? 4 : 7,
-            right: compact ? 4 : 7,
+            top: label ? 6 : compact ? 4 : 7,
+            right: label ? 8 : compact ? 4 : 7,
             width: 7,
             height: 7,
             borderRadius: "50%",

@@ -99,7 +99,7 @@ STRYT is built using a modern, lightweight, reactive architecture:
 
 To orient yourself in the codebase:
 * [src/main.tsx](./src/main.tsx) — Entry point mounting the app.
-* [src/App.tsx](./src/App.tsx) — Central route registry (`react-router-dom`) and auth-guarded layouts.
+* [src/App.tsx](./src/App.tsx) — Central route registry (`react-router-dom`) and login-first auth-guarded layouts (`Landing.tsx` for web visitors, `/login` `Splash.tsx` on Capacitor native).
 * [src/store.ts](./src/store.ts) — Global state context (`useApp()`, backed by [src/store/AppProvider.tsx](./src/store/AppProvider.tsx)) managing user authentication, hats, bookmarks, and local social state.
 * [src/index.css](./src/index.css) — Hand-crafted CSS tokens, variables, typography, and utility classes.
 * [capacitor.config.ts](./capacitor.config.ts) — Mobile bridge configurations.

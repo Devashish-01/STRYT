@@ -66,7 +66,7 @@ export default function PhoneEntry() {
 
         <div style={{ position: "relative", zIndex: 2 }}>
           <div style={{ marginBottom: 48 }}>
-            <BrandLockup glow={LOGIN_GLOW} size={26} onClick={() => nav("/")} />
+            <BrandLockup glow={LOGIN_GLOW} size={26} onClick={() => nav("/login")} />
           </div>
 
           <h2 style={{ fontSize:36, fontWeight:900, letterSpacing:-1.5, lineHeight:1.1, marginBottom:16, color:"#fff" }}>
@@ -100,7 +100,7 @@ export default function PhoneEntry() {
 
       {/* ── RIGHT PANEL: on phones this is a brand hero with a bottom sheet; on desktop a centred card ── */}
       <div className="login-form-panel">
-        <button type="button" className="login-back" onClick={() => nav("/")} aria-label={t("back_word")}>
+        <button type="button" className="login-back" onClick={() => nav("/login")} aria-label={t("back_word")}>
           <ArrowLeft size={20} />
         </button>
 
@@ -110,7 +110,7 @@ export default function PhoneEntry() {
             <StreetScene />
           </span>
           <div className="login-lockup">
-            <BrandLockup glow={LOGIN_GLOW} size={34} onClick={() => nav("/")} />
+            <BrandLockup glow={LOGIN_GLOW} size={34} onClick={() => nav("/login")} />
           </div>
         </div>
 

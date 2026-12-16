@@ -27,14 +27,16 @@ interface Props {
    * relocated the author.
    */
   onPick?: (place: { lat: number; lng: number; area: string }) => void;
+  /** Optional handler when GPS is triggered inside a browse-only sheet (e.g. /map) so GPS updates own spot cleanly. */
+  onUseCurrentGps?: () => void | Promise<void>;
   /** Overrides the sheet's heading and its "current selection" line, so a
    *  one-off pick can say what it's actually choosing. */
   title?: string;
   currentLabel?: string;
 }
 
-export default function LocationPickerSheet({ onClose, onLocationChanged, onPickOnMap, onPick, title, currentLabel }: Props) {
-  const { user, area, refreshUser, showToast, setArea, isGuest, setGuestLocation } = useApp();
+export default function LocationPickerSheet({ onClose, onLocationChanged, onPickOnMap, onPick, onUseCurrentGps, title, currentLabel }: Props) {
+  const { user, area, refreshUser, showToast, setArea } = useApp();
   const { t } = useI18n();
   const [locating, setLocating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -90,19 +92,6 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
       onClose();
       return;
     }
-    // G3 — a guest has no account, so userService.setLocation() throws 401 and
-    // the sheet showed "Couldn't set location". That left a visitor whose GPS
-    // was denied permanently pinned to the discoveryService default (Pune) with
-    // no control anywhere that could move them (G2). Guest locations live in
-    // sessionStorage for the tab, exactly like the GPS fix does.
-    if (isGuest) {
-      setGuestLocation({ lat: p.lat, lng: p.lng });
-      setArea(p.area);
-      showToast(`Showing places near ${p.area}`);
-      onLocationChanged?.(p.lat, p.lng);
-      onClose();
-      return;
-    }
     setSaving(true);
     try {
       await userService.setLocation(p.lat, p.lng, p.area, user.id);
@@ -120,6 +109,16 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
 
   async function handleGPS() {
     if (locating || saving) return;
+    if (onUseCurrentGps) {
+      setLocating(true);
+      try {
+        await onUseCurrentGps();
+        if (mounted.current) onClose();
+      } finally {
+        if (mounted.current) setLocating(false);
+      }
+      return;
+    }
     if (!onPick) noteManualLocationChoice();
     setLocating(true);
     try {
@@ -132,14 +131,6 @@ export default function LocationPickerSheet({ onClose, onLocationChanged, onPick
         const accSuffix = typeof accuracy === "number" ? ` (±${Math.max(1, Math.round(accuracy))}m)` : "";
         if (onPick) {
           onPick({ lat, lng, area: areaName ?? "" });
-          onClose();
-          return;
-        }
-        if (isGuest) {
-          setGuestLocation({ lat, lng });
-          if (areaName) setArea(areaName);
-          showToast(`Showing places near ${areaName || "you"}${accSuffix}`);
-          onLocationChanged?.(lat, lng);
           onClose();
           return;
         }

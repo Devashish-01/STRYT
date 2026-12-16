@@ -8,7 +8,6 @@ import UnderReviewNotice from "@/features/moderation/UnderReviewNotice";
 import { chatService, socialService } from "@/services";
 import { useApp } from "@/store";
 import { useI18n } from "@/lib/i18n";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { haptics } from "@/lib/haptics";
 import { errorMessage } from "@/lib/errorMessage";
 import { groupStories, hoursLeft, storyAge, storyOwnerKey, type StoryGroup, type StoryPointer } from "@/lib/stories";
@@ -39,8 +38,7 @@ type Pending = null | "menu" | "details" | "report" | "delete" | "block";
 export function StoryViewer({ groups: inputGroups, startGroupIndex, startStoryIndex, stories, startIndex, onClose, onChanged }: StoryViewerProps) {
   const nav = useNavigate();
   const { t, tf } = useI18n();
-  const { user, ownedBusinessIds, ownedProviderId, showToast, isGuest, markStoryViewed } = useApp();
-  const requireAuth = useRequireAuth();
+  const { user, ownedBusinessIds, ownedProviderId, showToast, markStoryViewed } = useApp();
 
   // ── what is being shown ─────────────────────────────────
   const baseGroups = useMemo<StoryGroup[]>(() => inputGroups ?? groupStories(stories ?? []), [inputGroups, stories]);
@@ -89,10 +87,10 @@ export function StoryViewer({ groups: inputGroups, startGroupIndex, startStoryIn
   useEffect(() => {
     if (!storyId) return;
     markStoryViewed(storyId);
-    if (!isOwn && !isGuest) {
+    if (!isOwn) {
       socialService.recordStoryView(storyId).catch((err) => console.warn("recordStoryView failed:", err));
     }
-  }, [storyId, isOwn, isGuest, markStoryViewed]);
+  }, [storyId, isOwn, markStoryViewed]);
 
   // Nothing left to show (the last story was deleted): leave.
   useEffect(() => { if (groups.length === 0) close(); }, [groups.length, close]);
@@ -170,11 +168,11 @@ export function StoryViewer({ groups: inputGroups, startGroupIndex, startStoryIn
   const ownerType = story?.authorType ?? "user";
   const [mutedNow, setMutedNow] = useState(false);
   useEffect(() => {
-    if (!story || isOwn || isGuest) { setMutedNow(false); return; }
+    if (!story || isOwn) { setMutedNow(false); return; }
     let live = true;
     void socialService.myStoryMutes().then((set) => { if (live) setMutedNow(set.has(storyOwnerKey(story))); });
     return () => { live = false; };
-  }, [story, isOwn, isGuest]);
+  }, [story, isOwn]);
 
   const authorLabel = group?.authorName ?? "";
 
@@ -247,10 +245,10 @@ export function StoryViewer({ groups: inputGroups, startGroupIndex, startStoryIn
         { key: "delete", icon: <Trash2 size={20} />, label: t("story_menu_delete"), danger: true, onClick: () => setPending("delete") },
       ]
     : [
-        { key: "report", icon: <Flag size={20} />, label: t("story_menu_report"), danger: true, onClick: () => (isGuest ? requireAuth(() => undefined, t("story_signin_to_report"))() : setPending("report")) },
-        { key: "mute", icon: <EyeOff size={20} />, label: tf(mutedNow ? "story_menu_unmute" : "story_menu_mute", { name: authorLabel }), hint: mutedNow ? undefined : t("story_mute_hint"), onClick: () => (isGuest ? requireAuth(() => undefined, t("story_signin_to_mute"))() : void doMute()) },
+        { key: "report", icon: <Flag size={20} />, label: t("story_menu_report"), danger: true, onClick: () => setPending("report") },
+        { key: "mute", icon: <EyeOff size={20} />, label: tf(mutedNow ? "story_menu_unmute" : "story_menu_mute", { name: authorLabel }), hint: mutedNow ? undefined : t("story_mute_hint"), onClick: () => void doMute() },
         ...(story.authorType === "user" && story.userId
-          ? [{ key: "block", icon: <Ban size={20} />, label: tf("story_menu_block", { name: authorLabel }), danger: true, onClick: () => (isGuest ? requireAuth(() => undefined, t("story_signin_to_block"))() : setPending("block")) } satisfies MenuItem]
+          ? [{ key: "block", icon: <Ban size={20} />, label: tf("story_menu_block", { name: authorLabel }), danger: true, onClick: () => setPending("block") } satisfies MenuItem]
           : []),
       ];
 
@@ -378,7 +376,7 @@ export function StoryViewer({ groups: inputGroups, startGroupIndex, startStoryIn
           </div>
         ) : (
           <div className="sv-chrome sv-reply">
-            {inputFocused && !isGuest && (
+            {inputFocused && (
               <div className="sv-emoji-row">
                 {REACTIONS.map((emoji) => (
                   <button key={emoji} className={mine === emoji ? "on" : ""} aria-label={tf("story_react_aria", { emoji })} onPointerDown={(e) => e.preventDefault()} onClick={() => void react(emoji)}>{emoji}</button>
@@ -386,29 +384,23 @@ export function StoryViewer({ groups: inputGroups, startGroupIndex, startStoryIn
               </div>
             )}
             <div className="sv-reply-row">
-              {isGuest ? (
-                <button className="sv-input guest" onClick={requireAuth(() => undefined, t("story_signin_to_reply"))}>{t("story_signin_to_reply")}</button>
+              <input
+                ref={inputRef}
+                className="sv-input"
+                value={draft}
+                maxLength={500}
+                placeholder={tf("story_reply_to", { name: story.authorName })}
+                aria-label={t("story_reply_aria")}
+                enterKeyHint="send"
+                onChange={(e) => setDraft(e.target.value)}
+                onFocus={() => setInputFocused(true)}
+                onBlur={() => setInputFocused(false)}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void sendReply(); } }}
+              />
+              {draft.trim() ? (
+                <button className="sv-send" onPointerDown={(e) => e.preventDefault()} onClick={() => void sendReply()} disabled={sending} aria-label={t("story_reply_send")}><Send size={20} weight="fill" /></button>
               ) : (
-                <>
-                  <input
-                    ref={inputRef}
-                    className="sv-input"
-                    value={draft}
-                    maxLength={500}
-                    placeholder={tf("story_reply_to", { name: story.authorName })}
-                    aria-label={t("story_reply_aria")}
-                    enterKeyHint="send"
-                    onChange={(e) => setDraft(e.target.value)}
-                    onFocus={() => setInputFocused(true)}
-                    onBlur={() => setInputFocused(false)}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void sendReply(); } }}
-                  />
-                  {draft.trim() ? (
-                    <button className="sv-send" onPointerDown={(e) => e.preventDefault()} onClick={() => void sendReply()} disabled={sending} aria-label={t("story_reply_send")}><Send size={20} weight="fill" /></button>
-                  ) : (
-                    <button className={`sv-heart${mine === "❤️" ? " on" : ""}`} onClick={() => void react("❤️")} aria-label={tf("story_react_aria", { emoji: "❤️" })}>{mine ?? "🤍"}</button>
-                  )}
-                </>
+                <button className={`sv-heart${mine === "❤️" ? " on" : ""}`} onClick={() => void react("❤️")} aria-label={tf("story_react_aria", { emoji: "❤️" })}>{mine ?? "🤍"}</button>
               )}
             </div>
           </div>

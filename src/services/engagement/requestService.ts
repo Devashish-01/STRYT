@@ -4,10 +4,10 @@ import { getSupabase, currentUserId } from "@/lib/supabaseClient";
 import { cursorToRange, throwIfError, toApiError } from "@/lib/supabasePage";
 import { toCamel, toSnake } from "@/lib/caseMap";
 import type { RequestPost, Proposal, Agreement, AgreementStatus, ProposalCounter } from "@/types";
-import { clampRadiusForViewer, isGuestMode } from "@/lib/guestMode";
 import { currentRadiusKm } from "@/lib/viewerRadius";
 import { firstName, aliasName, greetingName } from "@/lib/publicName";
 import { notificationService } from "@/services/engagement/notificationService";
+import { roundCoarseCoords } from "@/lib/geocode";
 import { RESTRICTED_ANDROID_MARKETPLACE } from "@/lib/marketplaceScope";
 import { requireMarketplaceEntry, visibleMarketplaceEntries } from "@/services/marketplace/catalogService";
 import { notifyEngagementChanged } from "@/lib/optInSurfaces";
@@ -38,7 +38,7 @@ function pickColumns<T extends Record<string, unknown>>(obj: T, allowed: Set<str
 
 // Join requester user info, proposal responder ratings, and counter-offer history.
 const REQUEST_SELECT =
-  "*, requester:users!requester_user_id(name, alias, avatar, rating_avg, show_name_publicly), proposals:proposals(*, responder:users!responder_user_id(rating_avg), counters:proposal_counters(id, by_user_id, amount, message, created_at))";
+  "*, requester:users!requester_user_id(name, alias, avatar, rating_avg, show_name_publicly), proposals:proposals(*, responder:users!responder_user_id(rating_avg), counters:proposal_counters(id, by_role, by_user_id, amount, message, created_at))";
 
 /**
  * Same as REQUEST_SELECT minus the `proposal_counters` embed.
@@ -54,11 +54,8 @@ const REQUEST_SELECT =
  * proposal_counters' RLS is scoped to the two parties, so anon would read zero
  * rows anyway — but the grant itself is the wrong signal to leave in the schema.)
  */
-const REQUEST_SELECT_PUBLIC =
-  "*, requester:users!requester_user_id(name, alias, avatar, rating_avg, show_name_publicly), proposals:proposals(*, responder:users!responder_user_id(rating_avg))";
-
 function requestSelect(): string {
-  return isGuestMode() ? REQUEST_SELECT_PUBLIC : REQUEST_SELECT;
+  return REQUEST_SELECT;
 }
 
 // ── Row mappers ───────────────────────────────────────────────────────────────
@@ -118,7 +115,9 @@ function rowToProposal(row: ProposalRow, requesterUserId = ""): Proposal {
     .sort((a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
     .map((c: any): ProposalCounter => ({
       id: c.id,
-      by: c.by_user_id === requesterUserId ? "requester" : "responder",
+      by: c.by_role === "requester" || c.by_role === "responder"
+        ? c.by_role
+        : (c.by_user_id === requesterUserId ? "requester" : "responder"),
       amount: c.amount,
       message: c.message ?? "",
       time: timeAgo(c.created_at),
@@ -131,18 +130,21 @@ function rowToProposal(row: ProposalRow, requesterUserId = ""): Proposal {
   };
 }
 
-function rowToRequest(row: RequestRow, userLat = 0, userLng = 0): RequestPost {
+function rowToRequest(row: RequestRow, userLat = 0, userLng = 0, isMineOverride?: boolean): RequestPost {
   const requester = row.requester ?? {};
   const { requester: _req, proposals: rawProposals, ...rest } = row;
   const base = toCamel<RequestPost>(rest);
+  const maskedRequesterId = row.is_anonymous ? "" : (base.requesterUserId ?? "");
   return {
     ...base,
+    requesterUserId: maskedRequesterId,
+    ...(isMineOverride !== undefined ? { isMine: isMineOverride } : {}),
     // #6 privacy: show the requester's first name publicly; "Someone nearby" if posted anonymously.
     // Anonymous must hide the avatar too — a real face next to "Someone nearby"
     // de-anonymises the poster to anyone who knows them.
     requesterName:   row.is_anonymous ? "Someone nearby" : aliasName({ alias: requester.alias, name: requester.name, showNamePublicly: requester.show_name_publicly }),
     requesterAvatar: row.is_anonymous ? "" : (requester.avatar ?? ""),
-    requesterRating: Number(requester.rating_avg ?? 0),
+    requesterRating: row.is_anonymous ? 0 : Number(requester.rating_avg ?? 0),
     postedAt:        timeAgo(row.created_at),
     distanceKm:      (userLat && userLng && row.lat && row.lng)
                        ? haversineKm(userLat, userLng, row.lat, row.lng)
@@ -264,11 +266,7 @@ export const requestService = {
       .range(from, to);
     throwIfError(error);
 
-    // Clamped last so a guest stays pinned to 1 km regardless of the caller's
-    // radiusKm or a saved radius left behind by a signed-in session on this
-    // device. Non-guests are unaffected.
-    const radius = p.radiusKm ?? currentRadiusKm();
-    const radiusLimit = clampRadiusForViewer(radius) ?? radius;
+    const radiusLimit = p.radiusKm ?? currentRadiusKm();
 
     // rawRows (this page's full width from the server) drives pagination;
     // rows (radius-filtered) is what's returned. Using the filtered length for
@@ -281,7 +279,21 @@ export const requestService = {
     // PostgREST types an embedded select's rows as a union with GenericStringError. throwIfError above has
     // already thrown if the query failed, so what is left here is the row.
     const rawRows = ((data ?? []) as unknown as RequestRow[]).map((r) => rowToRequest(r, p.lat, p.lng));
-    let rows = rawRows;
+    const uid = await currentUserId();
+    let myIds: Set<string> | null = null;
+    if (uid && rawRows.some((r) => r.isAnonymous) && typeof sb.rpc === "function") {
+      const { data: idRows, error: idErr } = await sb.rpc("my_request_ids");
+      if (!idErr && Array.isArray(idRows)) {
+        myIds = new Set(idRows as string[]);
+      }
+    }
+    const taggedRows = uid
+      ? rawRows.map((r) => ({
+          ...r,
+          isMine: r.isMine ?? (r.requesterUserId === uid || myIds?.has(r.id) === true),
+        }))
+      : rawRows;
+    let rows = taggedRows;
     if (p.lat && p.lng) {
       // A request is only visible within the SMALLER of (a) the viewer's own
       // radius preference and (b) the radius the poster chose for that post —
@@ -299,13 +311,29 @@ export const requestService = {
     await sweepExpired(sb);
     const uid = await currentUserId();
     if (!uid) return [];
-    const { data, error } = await sb
-      .from("requests")
-      .select(requestSelect())
-      .eq("requester_user_id", uid)
-      .order("created_at", { ascending: false });
-    throwIfError(error);
-    return visibleRequests(((data ?? []) as unknown as RequestRow[]).map((r) => rowToRequest(r, userLat, userLng)));
+    let rows: RequestRow[] = [];
+    if (typeof sb.rpc === "function") {
+      const { data: idRows, error: idErr } = await sb.rpc("my_request_ids");
+      throwIfError(idErr);
+      const ids = Array.isArray(idRows) ? (idRows as string[]) : [];
+      if (ids.length === 0) return [];
+      const { data, error } = await sb
+        .from("requests")
+        .select(requestSelect())
+        .in("id", ids)
+        .order("created_at", { ascending: false });
+      throwIfError(error);
+      rows = (data ?? []) as unknown as RequestRow[];
+    } else {
+      const { data, error } = await sb
+        .from("requests")
+        .select(requestSelect())
+        .eq("requester_user_id", uid)
+        .order("created_at", { ascending: false });
+      throwIfError(error);
+      rows = (data ?? []) as unknown as RequestRow[];
+    }
+    return visibleRequests(rows.map((r) => rowToRequest(r, userLat, userLng, true)));
   },
 
   async get(id: string, userLat = 0, userLng = 0): Promise<RequestPost | undefined> {
@@ -313,7 +341,15 @@ export const requestService = {
     await sweepExpired(sb);
     const { data, error } = await sb.from("requests").select(requestSelect()).eq("id", id).maybeSingle();
     throwIfError(error);
-    return data ? (await visibleRequests([rowToRequest(data as any, userLat, userLng)]))[0] : undefined;
+    if (!data) return undefined;
+    const raw = data as unknown as RequestRow;
+    const uid = await currentUserId();
+    let isMine = Boolean(uid && raw.requester_user_id === uid);
+    if (!isMine && uid && raw.is_anonymous && typeof sb.rpc === "function") {
+      const { data: ownerFlag, error: ownerErr } = await sb.rpc("is_request_owner", { p_request_id: id });
+      if (!ownerErr && ownerFlag === true) isMine = true;
+    }
+    return (await visibleRequests([rowToRequest(raw, userLat, userLng, isMine)]))[0];
   },
 
   async create(data: Partial<RequestPost>) {
@@ -322,10 +358,23 @@ export const requestService = {
     const uid = await currentUserId();
     if (!uid) throw toApiError({ code: "UNAUTHENTICATED", message: "Sign in to post a request" }, 401);
     const cols = pickColumns(data as Record<string, unknown>, REQUEST_COLUMNS);
-    const row = { ...toSnake(cols), requester_user_id: uid, status: "OPEN" };
+    const roundedCoords = roundCoarseCoords(
+      cols.lat as number | null | undefined,
+      cols.lng as number | null | undefined,
+    );
+    const row = {
+      ...toSnake({ ...cols, ...roundedCoords }),
+      requester_user_id: data.isAnonymous ? null : uid,
+      status: "OPEN",
+    };
     const { data: created, error } = await sb.from("requests").insert(row).select().maybeSingle();
     throwIfError(error);
-    return toCamel<RequestPost>(created);
+    const mapped = toCamel<RequestPost>(created);
+    return {
+      ...mapped,
+      requesterUserId: data.isAnonymous ? "" : (mapped.requesterUserId ?? uid),
+      isMine: true,
+    };
   },
 
   async update(id: string, data: Partial<RequestPost>): Promise<RequestPost> {
@@ -334,16 +383,26 @@ export const requestService = {
     const uid = await currentUserId();
     if (!uid) throw toApiError({ code: "UNAUTHENTICATED" }, 401);
     const cols = pickColumns(data as Record<string, unknown>, REQUEST_COLUMNS);
-    const { data: updated, error } = await sb.from("requests").update(toSnake(cols)).eq("id", id).eq("requester_user_id", uid).select().maybeSingle();
+    const roundedCoords = roundCoarseCoords(
+      cols.lat as number | null | undefined,
+      cols.lng as number | null | undefined,
+    );
+    const { data: updated, error } = await sb.from("requests").update(toSnake({ ...cols, ...roundedCoords })).eq("id", id).select().maybeSingle();
     throwIfError(error);
-    return toCamel<RequestPost>(updated);
+    if (!updated) throw toApiError({ code: "NOT_ALLOWED", message: "You do not have permission to edit this request" }, 403);
+    const mapped = toCamel<RequestPost>(updated);
+    return {
+      ...mapped,
+      ...(mapped.isAnonymous ? { requesterUserId: "" } : {}),
+      isMine: true,
+    };
   },
 
   async delete(id: string): Promise<void> {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) throw toApiError({ code: "UNAUTHENTICATED" }, 401);
-    const { error } = await sb.from("requests").delete().eq("id", id).eq("requester_user_id", uid);
+    const { error } = await sb.from("requests").delete().eq("id", id);
     throwIfError(error);
   },
 

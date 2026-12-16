@@ -18,10 +18,6 @@ vi.mock("@/store", () => ({
   useApp: () => ({ isOffline: false }),
 }));
 
-vi.mock("@/components/GuestSignInPrompt", () => ({
-  default: ({ message }: { message: string }) => createElement("div", null, message),
-}));
-
 import AvatarRing from "@/components/AvatarRing";
 import BusinessHeaderCard from "./BusinessHeaderCard";
 import ProviderHeaderCard from "./ProviderHeaderCard";
@@ -71,7 +67,6 @@ describe("Distinct Business and Provider profile headers", () => {
         ],
         onSelectStatTab: vi.fn(),
         quickTags: [],
-        isGuest: false,
         isOwner: false,
         following: false,
         onToggleFollow: vi.fn(),
@@ -116,7 +111,6 @@ describe("Distinct Business and Provider profile headers", () => {
         ],
         onSelectStatTab: vi.fn(),
         quickTags: [],
-        isGuest: false,
         isOwner: false,
         following: true,
         onToggleFollow: vi.fn(),
@@ -157,7 +151,6 @@ describe("Distinct Business and Provider profile headers", () => {
         ],
         onSelectStatTab: vi.fn(),
         quickTags: [],
-        isGuest: false,
         isOwner: false,
         following: false,
         onToggleFollow: vi.fn(),

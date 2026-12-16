@@ -29,12 +29,12 @@ export function useCommerceSlice(showToast: (msg: string) => void) {
   );
 
   const addStamp = useCallback(
-    (cardId: string) => {
+    (cardId: string, code?: string) => {
       setExtraStamps((p) => ({ ...p, [cardId]: (p[cardId] ?? 0) + 1 }));
       showToast("Stamp added 🎉");
       void (async () => {
         try {
-          await walletService.addStamp(cardId);
+          await walletService.addStamp(cardId, code);
         } catch {
           setExtraStamps((p) => ({ ...p, [cardId]: Math.max(0, (p[cardId] ?? 1) - 1) }));
           showToast("Couldn't add stamp — try again");

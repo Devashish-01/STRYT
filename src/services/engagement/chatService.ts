@@ -1,5 +1,6 @@
 import { getSupabase, currentUserId } from "@/lib/supabaseClient";
 import { throwIfError } from "@/lib/supabasePage";
+import { isTrustedStorageImageUrl } from "@/services/core/uploadService";
 import { toCamel } from "@/lib/caseMap";
 import { aliasName } from "@/lib/publicName";
 import type { Conversation, Message, ChatSubject, ChatCounterpart } from "@/types";
@@ -249,6 +250,10 @@ export const chatService = {
     const sb = getSupabase();
     const uid = await currentUserId();
     if (!uid) throw new Error("Not authenticated");
+
+    if (imageUrl && !isTrustedStorageImageUrl(imageUrl)) {
+      throw new Error("Only uploaded STRYT photos can be sent in chat");
+    }
 
     const { data: msg, error: msgErr } = await sb
       .from("messages")

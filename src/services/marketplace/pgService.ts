@@ -287,6 +287,8 @@ export const pgService = {
       p_invite_code: opts.inviteCode?.trim().toUpperCase() || undefined,
     });
     throwIfError(error);
+    // A wrong code comes back as an empty row, so the server can keep its count of failed guesses.
+    if (!(data as { id?: string } | null)?.id) throw new Error("Invalid or expired PG join code");
     notifyEngagementChanged();
     return mapResident(data as Record<string, any>);
   },

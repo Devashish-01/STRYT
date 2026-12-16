@@ -126,15 +126,29 @@ self.addEventListener("push", function (event) {
   );
 });
 
+function sanitizeSameOriginDeepLink(raw) {
+  if (typeof raw !== "string") return "/";
+  const trimmed = raw.trim();
+  if (!trimmed) return "/";
+  try {
+    const resolved = new URL(trimmed, self.location.origin);
+    if (resolved.origin !== self.location.origin) return "/";
+    return resolved.pathname + resolved.search + resolved.hash;
+  } catch {
+    return "/";
+  }
+}
+
 self.addEventListener("notificationclick", function (event) {
   event.notification.close();
-  const deepLink = (event.notification.data && event.notification.data.deepLink) || "/";
+  const rawDeepLink = (event.notification.data && event.notification.data.deepLink) || "/";
+  const deepLink = sanitizeSameOriginDeepLink(rawDeepLink);
   // The page records notification_opened from this; a tap that has to open a new window goes untracked.
   const notificationType = (event.notification.data && event.notification.data.type) || "SYSTEM";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
       for (const c of cs) {
-        if (c.url.includes(self.location.origin) && "focus" in c) {
+        if (c.url.startsWith(self.location.origin) && "focus" in c) {
           c.postMessage({ type: "NAVIGATE", path: deepLink, notificationType });
           return c.focus();
         }

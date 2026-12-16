@@ -1,7 +1,6 @@
 import { Pencil } from "@/components/Icons";
 import { useRadiusPresets } from "@/hooks/useRadiusPresets";
 import { haptics } from "@/lib/haptics";
-import { GUEST_RADIUS_KM } from "@/lib/guestMode";
 import { useI18n } from "@/lib/i18n";
 
 interface RadiusSelectorProps {
@@ -11,8 +10,6 @@ interface RadiusSelectorProps {
   label?: string; // Optional custom label
   description?: string; // Optional helper text
   maxKm?: number;
-  isGuest?: boolean;
-  onSignIn?: () => void;
 }
 
 export default function RadiusSelector({
@@ -22,8 +19,6 @@ export default function RadiusSelector({
   label,
   description,
   maxKm,
-  isGuest = false,
-  onSignIn,
 }: RadiusSelectorProps) {
   const { t } = useI18n();
   const displayLabel = label ?? t("explore_radius_label");
@@ -104,13 +99,11 @@ export default function RadiusSelector({
         >
           {presets.map((opt) => {
             const active = isActive(opt.km);
-            const locked = isGuest && opt.km > GUEST_RADIUS_KM;
             return (
               <button
                 key={opt.km}
                 type="button"
-                disabled={locked}
-                onClick={() => { if (!locked) { haptics.selection(); selectPreset(opt.km); } }}
+                onClick={() => { haptics.selection(); selectPreset(opt.km); }}
                 style={{
                   padding: "8px 14px",
                   minHeight: 36,
@@ -118,10 +111,9 @@ export default function RadiusSelector({
                   border: "none",
                   background: active ? accentColor : "var(--ink-100)",
                   color: active ? "#fff" : "var(--ink-700)",
-                  opacity: locked ? 0.45 : 1,
                   fontWeight: active ? 700 : 500,
                   fontSize: 12.5,
-                  cursor: locked ? "not-allowed" : "pointer",
+                  cursor: "pointer",
                   whiteSpace: "nowrap",
                   flexShrink: 0,
                   transition: "background 0.15s, color 0.15s",
@@ -131,49 +123,30 @@ export default function RadiusSelector({
               </button>
             );
           })}
-          {!isGuest && (
-            <button
-              type="button"
-              onClick={() => { haptics.selection(); openCustom(); }}
-              style={{
-                padding: "8px 14px",
-                minHeight: 36,
-                borderRadius: 999,
-                border: "none",
-                background: isCustomActive ? accentColor : "var(--ink-100)",
-                color: isCustomActive ? "#fff" : "var(--ink-700)",
-                fontWeight: isCustomActive ? 700 : 500,
-                fontSize: 12.5,
-                cursor: "pointer",
-                whiteSpace: "nowrap",
-                flexShrink: 0,
-                display: "flex",
-                alignItems: "center",
-                gap: "var(--space-xxs)",
-                transition: "background 0.15s, color 0.15s",
-              }}
-            >
-              <Pencil size={11} strokeWidth={2.5} />
-              {isCustomActive ? `${value} km` : t("custom")}
-            </button>
-          )}
-        </div>
-      )}
-      {isGuest && (
-        <div
-          className="row between center-v gap-8"
-          style={{
-            marginTop: "var(--space-sm)",
-            paddingTop: "var(--space-xs)",
-            borderTop: "1px solid var(--line)",
-          }}
-        >
-          <span className="tiny muted">{t("radius_guest_limit_hint")}</span>
-          {onSignIn && (
-            <button type="button" className="btn btn-primary btn-sm" style={{ flexShrink: 0 }} onClick={onSignIn}>
-              {t("sign_in")}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => { haptics.selection(); openCustom(); }}
+            style={{
+              padding: "8px 14px",
+              minHeight: 36,
+              borderRadius: 999,
+              border: "none",
+              background: isCustomActive ? accentColor : "var(--ink-100)",
+              color: isCustomActive ? "#fff" : "var(--ink-700)",
+              fontWeight: isCustomActive ? 700 : 500,
+              fontSize: 12.5,
+              cursor: "pointer",
+              whiteSpace: "nowrap",
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              gap: "var(--space-xxs)",
+              transition: "background 0.15s, color 0.15s",
+            }}
+          >
+            <Pencil size={11} strokeWidth={2.5} />
+            {isCustomActive ? `${value} km` : t("custom")}
+          </button>
         </div>
       )}
       {description && (

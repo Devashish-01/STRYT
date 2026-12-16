@@ -1,5 +1,7 @@
 # Guest Mode — browse before you sign up
 
+> **Status · 2026-12-16 · RETIRED:** Guest mode has been closed per the owner's 2026-12-16 login-required directive ([`AGENTS.md`](../../../AGENTS.md#4-owner-directives-standing-instructions--read-first)). Signed-out web visitors see the public `Landing` website (`/`) and reach the app via `/login` (`Splash`), native Capacitor apps open on login (`/login`), all discovery/detail routes require authentication with `returnTo`, `guestMode` helpers/components (`useGuestLocation`, `GuestRadiusNotice`, `GuestSignInPrompt`, `useRequireAuth`) have been removed, and migration `20261216105000_revoke_anon_user_content_reads.sql` revokes anonymous reads of user content (`DEC-4`). Retained below for historical context only.
+
 > Implementation plan for letting a signed-out visitor land on STRYT, see real
 > nearby activity within **1 km**, and hit a sign-in wall only when they try to
 > *do* something. Grounded in the current code — every claim below was checked

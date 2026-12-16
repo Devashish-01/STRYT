@@ -39,6 +39,7 @@ import { uploadService } from "@/services/core/uploadService";
 import { leadText } from "@/lib/leadText";
 import { requireMarketplaceEntry, visibleMarketplaceEntries } from "./catalogService";
 import { PROVIDER_PUBLIC_COLUMNS, hydrateOwnedProvidersPrivacy } from "./listingPrivacy";
+import { clearListingUpi } from "@/services/engagement/upiDestination";
 
 // Columns on the providers table; everything else (portfolio, distanceKm…) stripped.
 const PROVIDER_COLUMNS = new Set([
@@ -168,11 +169,60 @@ export const providerService = {
     const sb = getSupabase();
     const cols = pickColumns(patch as Record<string, unknown>, PROVIDER_COLUMNS);
     if ("phone" in cols) cols.phone = requireContactNumber(cols.phone);
+    if (Object.prototype.hasOwnProperty.call(cols, "upiId") && (cols.upiId === null || String(cols.upiId).trim() === "")) {
+      delete (cols as Record<string, unknown>).upiId;
+      await clearListingUpi("PROVIDER", id);
+      bustProviderGetCache(id);
+    }
+    let updatedLocationRow: unknown = null;
+    if (typeof cols.lat === "number" && typeof cols.lng === "number") {
+      const { data: locData, error: locErr } = await sb.rpc("provider_update_service_location", {
+        p_provider_id: id,
+        p_lat: cols.lat,
+        p_lng: cols.lng,
+        p_area: typeof cols.area === "string" ? cols.area : undefined,
+      });
+      throwIfError(locErr);
+      updatedLocationRow = locData;
+      delete cols.lat;
+      delete cols.lng;
+      delete cols.area;
+    }
+    if (Object.keys(cols).length === 0) {
+      if (updatedLocationRow) {
+        bustProviderGetCache(id);
+        const [updated] = await hydrateOwnedProvidersPrivacy([toCamel<Provider>(updatedLocationRow)]);
+        return updated;
+      }
+      const { data: row, error: fetchErr } = await sb
+        .from("providers")
+        .select(PROVIDER_PUBLIC_COLUMNS)
+        .eq("id", id)
+        .maybeSingle();
+      throwIfError(fetchErr);
+      if (!row) throw new Error("Couldn't save — you may not have permission to change this.");
+      bustProviderGetCache(id);
+      const [updated] = await hydrateOwnedProvidersPrivacy([toCamel<Provider>(row)]);
+      return updated;
+    }
     const { data, error } = await sb.from("providers").update(toSnake(cols)).eq("id", id).select(PROVIDER_PUBLIC_COLUMNS).maybeSingle();
     const contactMessage = contactGuardMessage(error);
     if (contactMessage) throw new Error(contactMessage);
     throwIfError(error);
     if (!data) throw new Error("Couldn't save — you may not have permission to change this.");
+    bustProviderGetCache(id);
+    const [updated] = await hydrateOwnedProvidersPrivacy([toCamel<Provider>(data)]);
+    return updated;
+  },
+  async updateServiceLocation(id: string, lat: number, lng: number, area?: string) {
+    const sb = getSupabase();
+    const { data, error } = await sb.rpc("provider_update_service_location", {
+      p_provider_id: id,
+      p_lat: lat,
+      p_lng: lng,
+      p_area: area ?? undefined,
+    });
+    throwIfError(error);
     bustProviderGetCache(id);
     const [updated] = await hydrateOwnedProvidersPrivacy([toCamel<Provider>(data)]);
     return updated;

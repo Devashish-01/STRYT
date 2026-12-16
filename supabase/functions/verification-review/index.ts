@@ -66,6 +66,15 @@ const TABLE: Record<string, string> = { BUSINESS: "businesses", PROVIDER: "provi
 const OWNER_COL: Record<string, string> = { BUSINESS: "owner_user_id", PROVIDER: "user_id" };
 const NAME_COL: Record<string, string> = { BUSINESS: "name", PROVIDER: "display_name" };
 
+const isOwnedVerificationDocPath = (p: unknown, ownerId: string): p is string =>
+  typeof p === "string" &&
+  ownerId.length > 0 &&
+  p.length > ownerId.length + 1 &&
+  !p.startsWith("/") &&
+  !p.includes("..") &&
+  !/\s/.test(p) &&
+  p.startsWith(`${ownerId}/`);
+
 serve(async (req) => {
   const CORS = corsHeaders(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -122,6 +131,26 @@ serve(async (req) => {
       if (bizRes.error) throw bizRes.error;
       if (provRes.error) throw provRes.error;
 
+      const bizIds = (bizRes.data ?? []).map((b: any) => b.id).filter(Boolean);
+      const provIds = (provRes.data ?? []).map((p: any) => p.id).filter(Boolean);
+      const [bizDocRes, provDocRes] = await Promise.all([
+        bizIds.length
+          ? sb.from("listing_verification_docs")
+              .select("target_id, verification_documents, verification_document_url")
+              .eq("target_type", "BUSINESS")
+              .in("target_id", bizIds)
+          : { data: [] as any[], error: null },
+        provIds.length
+          ? sb.from("listing_verification_docs")
+              .select("target_id, verification_documents, verification_document_url")
+              .eq("target_type", "PROVIDER")
+              .in("target_id", provIds)
+          : { data: [] as any[], error: null },
+      ]);
+      const docsMap = new Map<string, any>();
+      for (const d of bizDocRes.data ?? []) docsMap.set(`BUSINESS:${d.target_id}`, d);
+      for (const d of provDocRes.data ?? []) docsMap.set(`PROVIDER:${d.target_id}`, d);
+
       const ownerIds = [
         ...(bizRes.data ?? []).map((b: any) => b.owner_user_id),
         ...(provRes.data ?? []).map((p: any) => p.user_id),
@@ -131,16 +160,25 @@ serve(async (req) => {
         ? await sb.from("users").select("id, name").in("id", ownerIds)
         : { data: [] as { id: string; name: string }[] };
       const ownerName = (id: string) => owners?.find((o) => o.id === id)?.name ?? "Unknown";
-      const docCount = (row: any) => (row.verification_documents?.length ?? 0) || (row.verification_document_url ? 1 : 0);
+      const ownedPathsFor = (targetType: string, row: any, ownerId: string): string[] => {
+        const priv = docsMap.get(`${targetType}:${row.id}`);
+        const raw = [
+          ...(Array.isArray(priv?.verification_documents) ? priv.verification_documents : []),
+          priv?.verification_document_url,
+          ...(Array.isArray(row.verification_documents) ? row.verification_documents : []),
+          row.verification_document_url,
+        ];
+        return Array.from(new Set(raw.filter((p): p is string => isOwnedVerificationDocPath(p, ownerId))));
+      };
 
       const items = [
         ...(bizRes.data ?? []).map((b: any) => ({
           targetType: "BUSINESS", targetId: b.id, name: b.name,
-          ownerName: ownerName(b.owner_user_id), documentCount: docCount(b), submittedAt: b.created_at,
+          ownerName: ownerName(b.owner_user_id), documentCount: ownedPathsFor("BUSINESS", b, b.owner_user_id).length, submittedAt: b.created_at,
         })),
         ...(provRes.data ?? []).map((p: any) => ({
           targetType: "PROVIDER", targetId: p.id, name: p.display_name,
-          ownerName: ownerName(p.user_id), documentCount: docCount(p), submittedAt: p.created_at,
+          ownerName: ownerName(p.user_id), documentCount: ownedPathsFor("PROVIDER", p, p.user_id).length, submittedAt: p.created_at,
         })),
       ];
 
@@ -151,22 +189,36 @@ serve(async (req) => {
     if (action === "view") {
       const { targetType, targetId } = body;
       const table = TABLE[targetType];
-      if (!table) {
+      const ownerCol = OWNER_COL[targetType];
+      if (!table || !ownerCol) {
         return new Response(JSON.stringify({ ok: false, message: "Invalid targetType" }), { status: 400, headers: CORS });
       }
 
-      const { data: row, error } = await sb
-        .from(table)
-        .select("verification_documents, verification_document_url")
-        .eq("id", targetId)
-        .maybeSingle();
+      const [{ data: row, error }, { data: priv }] = await Promise.all([
+        sb.from(table)
+          .select(`${ownerCol}, verification_documents, verification_document_url`)
+          .eq("id", targetId)
+          .maybeSingle(),
+        sb.from("listing_verification_docs")
+          .select("verification_documents, verification_document_url")
+          .eq("target_type", targetType)
+          .eq("target_id", targetId)
+          .maybeSingle(),
+      ]);
       if (error || !row) {
         return new Response(JSON.stringify({ ok: false, message: "Not found" }), { status: 404, headers: CORS });
       }
 
-      const paths: string[] = row.verification_documents?.length
-        ? row.verification_documents
-        : (row.verification_document_url ? [row.verification_document_url] : []);
+      const ownerId = String((row as Record<string, unknown>)[ownerCol] ?? "");
+      const rawPaths = [
+        ...(Array.isArray(priv?.verification_documents) && priv.verification_documents.length
+          ? priv.verification_documents
+          : (priv?.verification_document_url ? [priv.verification_document_url] : [])),
+        ...(Array.isArray((row as any).verification_documents) && (row as any).verification_documents.length
+          ? (row as any).verification_documents
+          : ((row as any).verification_document_url ? [(row as any).verification_document_url] : [])),
+      ];
+      const paths = Array.from(new Set(rawPaths.filter((p): p is string => isOwnedVerificationDocPath(p, ownerId))));
 
       const urls = (await Promise.all(
         paths.map(async (p) => {

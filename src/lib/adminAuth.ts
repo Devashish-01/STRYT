@@ -1,11 +1,50 @@
-import { getSupabase } from "@/lib/supabaseClient";
+import { config } from "@/config";
 
-/** Resolves an admin login ID to its underlying auth email. Never reveals
- *  whether the ID exists — an unmatched ID just resolves to null, same as
- *  a wrong password, so the caller can show one generic "invalid" error. */
-export async function resolveAdminEmail(loginId: string): Promise<string | null> {
-  const sb = getSupabase();
-  const { data, error } = await sb.rpc("resolve_admin_email", { p_login_id: loginId.trim().toLowerCase() });
-  if (error) return null;
-  return (data as string | null) ?? null;
+export interface AdminLoginResult {
+  ok: boolean;
+  accessToken?: string;
+  refreshToken?: string;
+  message?: string;
+}
+
+/** Authenticates an admin ID + password via the server-side admin-login
+ *  Edge Function so admin email addresses are never exposed to browsers and
+ *  IP + per-ID rate limits are enforced together (SEC-21). */
+export async function signInAdmin(loginId: string, password: string): Promise<AdminLoginResult> {
+  const cleanId = loginId.trim().toLowerCase();
+  if (!cleanId || !password) {
+    return { ok: false, message: "Invalid admin ID or password." };
+  }
+  const url = config.supabaseUrl;
+  const key = config.supabaseAnonKey;
+  if (!url || !key) {
+    return { ok: false, message: "Admin auth service unavailable." };
+  }
+  try {
+    const res = await fetch(`${url}/functions/v1/admin-login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: key,
+      },
+      body: JSON.stringify({ loginId: cleanId, password }),
+    });
+    const body = await res.json().catch(() => null);
+    const session = body?.session;
+    if (res.ok && body?.ok && typeof session?.access_token === "string" && typeof session?.refresh_token === "string") {
+      return {
+        ok: true,
+        accessToken: session.access_token,
+        refreshToken: session.refresh_token,
+      };
+    }
+    return {
+      ok: false,
+      message: typeof body?.message === "string" && body.message.trim()
+        ? body.message.trim()
+        : "Invalid admin ID or password.",
+    };
+  } catch {
+    return { ok: false, message: "Invalid admin ID or password." };
+  }
 }

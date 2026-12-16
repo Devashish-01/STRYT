@@ -30,7 +30,7 @@ export function ProviderCard({
 }) {
   const { t, tf } = useI18n();
   const nav = useNavigate();
-  const { isBookmarked, toggleBookmark, isGuest } = useApp();
+  const { isBookmarked, toggleBookmark } = useApp();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const drawerId = useId();
   const saved = isBookmarked("PROVIDER", p.id);
@@ -77,9 +77,7 @@ export function ProviderCard({
               {p.isVerified && <BadgeCheck size={15} color="var(--brand-600)" fill="var(--brand-100)" style={{ flexShrink: 0 }} />}
             </div>
             <div className="row gap-6 center-v" style={{ flexShrink: 0 }}>
-              {!isGuest && (
-                <CardBookmarkButton saved={saved} onToggle={() => toggleBookmark("PROVIDER", p.id)} />
-              )}
+              <CardBookmarkButton saved={saved} onToggle={() => toggleBookmark("PROVIDER", p.id)} />
               {expandable && (
                 <CardExpandButton
                   expanded={expanded}
@@ -168,7 +166,7 @@ export function ProviderCard({
 export function ProviderCardSmall({ p, style, entranceClass = "fade-up" }: { p: Provider; style?: CSSProperties; entranceClass?: string }) {
   const { t } = useI18n();
   const nav = useNavigate();
-  const { isBookmarked, toggleBookmark, isGuest } = useApp();
+  const { isBookmarked, toggleBookmark } = useApp();
   const saved = isBookmarked("PROVIDER", p.id);
   const evalRes = evaluateProviderAvailability(p.availabilityNote, p.isAvailableNow, p.availableUntil);
   return (
@@ -184,25 +182,23 @@ export function ProviderCardSmall({ p, style, entranceClass = "fade-up" }: { p: 
       }}
       onClick={() => nav(`/provider/${p.id}`)}
     >
-      {!isGuest && (
-        <button
-          className="icon-btn"
-          style={{
-            position: "absolute", top: 8, right: 8, width: 28, height: 28,
-            background: saved ? "var(--red-50)" : "var(--ink-100)",
-            border: saved ? "1px solid var(--red-100)" : "1px solid var(--ink-200)",
-            boxShadow: "0 2px 6px rgba(0,0,0,0.08)",
-          }}
-          onClick={(e) => {
-            e.stopPropagation();
-            haptics.selection();
-            toggleBookmark("PROVIDER", p.id);
-          }}
-          aria-label={t("card_save_aria")}
-        >
-          <Heart size={13} weight={saved ? "fill" : "regular"} color={saved ? "var(--red-500)" : "var(--ink-600)"} />
-        </button>
-      )}
+      <button
+        className="icon-btn"
+        style={{
+          position: "absolute", top: 8, right: 8, width: 28, height: 28,
+          background: saved ? "var(--red-50)" : "var(--ink-100)",
+          border: saved ? "1px solid var(--red-100)" : "1px solid var(--ink-200)",
+          boxShadow: "0 2px 6px rgba(0,0,0,0.08)",
+        }}
+        onClick={(e) => {
+          e.stopPropagation();
+          haptics.selection();
+          toggleBookmark("PROVIDER", p.id);
+        }}
+        aria-label={t("card_save_aria")}
+      >
+        <Heart size={13} weight={saved ? "fill" : "regular"} color={saved ? "var(--red-500)" : "var(--ink-600)"} />
+      </button>
       <div className="col center" style={{ textAlign: "center", gap: 6 }}>
         <div style={{ position: "relative" }}>
           <SafeImg src={p.avatar} alt={p.displayName} variant="avatar" className="avatar" style={{ width: 60, height: 60, borderRadius: "50%", border: "2px solid #fff", boxShadow: "0 2px 8px rgba(0,0,0,0.08)" }} />

@@ -17,12 +17,12 @@
 // will crash on that call. Only publish OTA updates that are pure web-layer
 // changes; anything touching native code/plugins needs a new APK release.
 
-import { createReadStream, createWriteStream, existsSync, readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createWriteStream, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import archiver from "archiver";
 import { createClient } from "@supabase/supabase-js";
+import { signBundleChecksum } from "./ota-crypto.mjs";
 
 // Auto-load .env from project root so SUPABASE_SERVICE_ROLE_KEY works
 // without needing to set it manually in the terminal every time.
@@ -52,6 +52,11 @@ async function main() {
     console.error("Missing SUPABASE_SERVICE_ROLE_KEY env var (Project Settings -> API -> service_role).");
     process.exit(1);
   }
+  const signingKey = (process.env.CAPGO_PRIVATE_KEY ?? "").replace(/\\n/g, "\n").trim();
+  if (!signingKey) {
+    console.error("Missing CAPGO_PRIVATE_KEY env var (RSA-2048 private key PEM required for SEC-25 bundle signing).");
+    process.exit(1);
+  }
 
   if (!existsSync(DIST_DIR) || !existsSync(join(DIST_DIR, "index.html"))) {
     console.error(`dist/index.html not found. Run "npm run build" first.`);
@@ -70,13 +75,14 @@ async function main() {
   await zipDir(DIST_DIR, zipPath);
   console.log(`Zipped dist/ -> ${zipPath}`);
 
-  const checksum = await sha256File(zipPath);
-  console.log(`SHA256: ${checksum}`);
+  const zipBuffer = readFileSync(zipPath);
+  const { sha256Hex, signedChecksum } = signBundleChecksum(zipBuffer, signingKey);
+  console.log(`SHA256: ${sha256Hex}`);
+  console.log(`RSA-2048 Signed Checksum: ${signedChecksum.slice(0, 24)}... (${signedChecksum.length} hex chars)`);
 
   const sb = createClient(SUPABASE_URL, serviceRoleKey);
   const bundleObjectPath = `bundle-${version}.zip`;
 
-  const zipBuffer = readFileSync(zipPath);
   const { error: uploadErr } = await sb.storage
     .from(BUCKET)
     .upload(bundleObjectPath, zipBuffer, { contentType: "application/zip", upsert: true });
@@ -87,7 +93,7 @@ async function main() {
   console.log(`Uploaded ${bundleObjectPath} to bucket "${BUCKET}".`);
 
   const { data: pub } = sb.storage.from(BUCKET).getPublicUrl(bundleObjectPath);
-  const manifest = { version, url: pub.publicUrl, checksum };
+  const manifest = { version, url: pub.publicUrl, checksum: signedChecksum };
 
   const { error: manifestErr } = await sb.storage
     .from(BUCKET)
@@ -115,16 +121,6 @@ function zipDir(sourceDir, outPath) {
     // index.html must sit at the zip root per the plugin's contract.
     archive.directory(sourceDir, false);
     archive.finalize();
-  });
-}
-
-function sha256File(filePath) {
-  return new Promise((resolve, reject) => {
-    const hash = createHash("sha256");
-    const stream = createReadStream(filePath);
-    stream.on("data", (chunk) => hash.update(chunk));
-    stream.on("end", () => resolve(hash.digest("hex")));
-    stream.on("error", reject);
   });
 }
 

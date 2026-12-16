@@ -441,3 +441,21 @@ export function haversineExactKm(lat1: number, lng1: number, lat2: number, lng2:
 export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
   return Math.round(haversineExactKm(lat1, lng1, lat2, lng2) * 10) / 10;
 }
+
+/**
+ * Coarse 2-decimal (~1.1 km) coordinate rounding for user-generated content
+ * (requests, community posts, stories) so exact GPS/home coordinates are not sent.
+ */
+export function roundCoarseCoord(coord: number): number {
+  return Math.round(coord * 100) / 100;
+}
+
+export function roundCoarseCoords(
+  lat?: number | null,
+  lng?: number | null,
+): { lat?: number; lng?: number } {
+  return {
+    ...(typeof lat === "number" && Number.isFinite(lat) ? { lat: roundCoarseCoord(lat) } : {}),
+    ...(typeof lng === "number" && Number.isFinite(lng) ? { lng: roundCoarseCoord(lng) } : {}),
+  };
+}

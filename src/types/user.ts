@@ -323,8 +323,10 @@ export interface PublicUser {
   avatar: string;
   area: string;
   /** Precomputed server-side from the viewer's own coords — never the
-   *  target's raw coordinates, see ISS-009. */
+   *  target's raw coordinates, see ISS-009. Deprecated in favor of distanceBand. */
   distanceKm?: number;
+  /** Coarse server-computed distance band (SEC-03), present only when target opted into location_public. */
+  distanceBand?: "under 1 km" | "1 to 3 km" | "3 to 5 km" | "5 to 10 km" | "10+ km" | null;
   memberSince: string;
   ratingAvg: number;
   ratingCount: number;

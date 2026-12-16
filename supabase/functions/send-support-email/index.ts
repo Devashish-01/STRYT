@@ -107,8 +107,11 @@ serve(async (req) => {
     const { data: allowed, error: rateError } = await sb.rpc("bridge_rate_check", {
       p_bucket: "support", p_key_hash: user.id, p_limit: 5, p_window: "1 hour",
     });
-    if (rateError) console.error("[send-support-email] rate check failed:", rateError.message);
-    else if (allowed !== true) {
+    if (rateError) {
+      console.error("[send-support-email] rate check failed:", rateError.message);
+      return new Response(JSON.stringify({ ok: false, message: "Support mailer temporarily unavailable. Please try again shortly." }), { status: 503, headers: { ...CORS, "Content-Type": "application/json" } });
+    }
+    if (allowed !== true) {
       return new Response(JSON.stringify({ ok: false, message: "Too many messages. Please try again later." }), { status: 429, headers: { ...CORS, "Content-Type": "application/json" } });
     }
 

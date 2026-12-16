@@ -119,7 +119,7 @@ function LocationSearchBox({
 export default function Explore() {
   const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { area, user, refreshUser, showToast, chatUnread, isGuest, setArea, setGuestLocation } = useApp();
+  const { area, user, refreshUser, showToast, chatUnread } = useApp();
   const { t, tf } = useI18n();
   const goBack = useSmartBack("/home");
 
@@ -203,14 +203,8 @@ export default function Explore() {
   async function pickPlace(p: GeoPlace) {
     haptics.selection();
     try {
-      // A guest has no account to save to: browse from the picked place for this session, as the map does.
-      if (isGuest) {
-        setGuestLocation({ lat: p.lat, lng: p.lng });
-        setArea(p.area);
-      } else {
-        await userService.setLocation(p.lat, p.lng, p.area);
-        await refreshUser();
-      }
+      await userService.setLocation(p.lat, p.lng, p.area);
+      await refreshUser();
       setLocQuery("");
       setLocResults([]);
       showToast(tf("explore_location_set", { area: p.area }));
@@ -337,7 +331,7 @@ export default function Explore() {
   const canLoadMoreProv = showProv && provHasMore;
   const loadingMore = loadingMoreBiz || loadingMoreProv;
   const activeFiltersCount = countActiveExploreFilters(cat, sub, quickFilters);
-  const widenKm = !isGuest ? nextWidenRadius(effectiveRadius) : null;
+  const widenKm = nextWidenRadius(effectiveRadius);
 
   function resetAllFilters() {
     haptics.selection();
@@ -453,8 +447,6 @@ export default function Explore() {
               accentColor="var(--brand-600)"
               label={t("explore_search_radius")}
               align="left"
-              isGuest={isGuest}
-              onSignIn={() => nav("/auth/phone")}
             />
           </div>
 
@@ -558,8 +550,6 @@ export default function Explore() {
                     accentColor="var(--brand-600)"
                     label={t("explore_radius_label")}
                     align="left"
-                    isGuest={isGuest}
-                    onSignIn={() => nav("/auth/phone")}
                   />
                 </div>
                 {tab !== "requests" && (

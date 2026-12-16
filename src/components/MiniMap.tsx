@@ -32,7 +32,16 @@ export default function MiniMap({ lat, lng, pinColor = "var(--brand-600)", heigh
   };
   return (
     <div
-      style={{ position: "relative", height, borderRadius: 16, overflow: "hidden", border: "1px solid var(--line)", cursor: readOnly ? undefined : "pointer" }}
+      style={{
+        position: "relative",
+        isolation: "isolate",
+        zIndex: 0,
+        height,
+        borderRadius: 16,
+        overflow: "hidden",
+        border: "1px solid var(--line)",
+        cursor: readOnly ? undefined : "pointer",
+      }}
       onClick={readOnly ? undefined : openDirections}
       role={readOnly ? "img" : "button"}
       aria-label={readOnly ? label : "Open directions in Google Maps"}
@@ -44,25 +53,27 @@ export default function MiniMap({ lat, lng, pinColor = "var(--brand-600)", heigh
         }
       }}
     >
-      <MapContainer
-        center={[lat, lng]}
-        zoom={15}
-        style={{ width: "100%", height: "100%", pointerEvents: "none" }}
-        zoomControl={false}
-        dragging={false}
-        scrollWheelZoom={false}
-        doubleClickZoom={false}
-        touchZoom={false}
-        keyboard={false}
-        attributionControl={false}
-      >
-        <TileLayer {...RASTER_TILES} />
-        <Marker position={[lat, lng]} icon={makePinIcon(pinColor)} keyboard={false} interactive={false} />
-      </MapContainer>
+      <div style={{ position: "relative", isolation: "isolate", zIndex: 1, width: "100%", height: "100%" }}>
+        <MapContainer
+          center={[lat, lng]}
+          zoom={15}
+          style={{ width: "100%", height: "100%", pointerEvents: "none" }}
+          zoomControl={false}
+          dragging={false}
+          scrollWheelZoom={false}
+          doubleClickZoom={false}
+          touchZoom={false}
+          keyboard={false}
+          attributionControl={false}
+        >
+          <TileLayer {...RASTER_TILES} />
+          <Marker position={[lat, lng]} icon={makePinIcon(pinColor)} keyboard={false} interactive={false} />
+        </MapContainer>
+      </div>
       {!readOnly && <div
         className="row gap-6"
         style={{
-          position: "absolute", bottom: 10, right: 10, zIndex: 1000,
+          position: "absolute", bottom: 10, right: 10, zIndex: 2,
           background: "#fff", borderRadius: 999, padding: "7px 13px",
           boxShadow: "var(--shadow)", alignItems: "center",
           fontSize: 12.5, fontWeight: 700, color: "var(--brand-700)",
@@ -73,7 +84,7 @@ export default function MiniMap({ lat, lng, pinColor = "var(--brand-600)", heigh
       {label && (
         <div
           style={{
-            position: "absolute", bottom: 10, left: 10, zIndex: 1000, maxWidth: "55%",
+            position: "absolute", bottom: 10, left: 10, zIndex: 2, maxWidth: "55%",
             background: "rgba(255,255,255,0.92)", borderRadius: 10, padding: "5px 10px",
             fontSize: 11.5, fontWeight: 600, color: "var(--ink-700)",
             overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",

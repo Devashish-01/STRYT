@@ -26,6 +26,7 @@ export function useStoryViews(story: Story | undefined, enabled: boolean, fmtAge
   const [viewers, setViewers] = useState<StoryViewerRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [privacyUsers, setPrivacyUsers] = useState<PrivacyUser[]>([]);
+  const [privacyCount, setPrivacyCount] = useState<number>(0);
   const [loadingPrivacy, setLoadingPrivacy] = useState(false);
   const fmtRef = useRef(fmtAge);
   useEffect(() => { fmtRef.current = fmtAge; });
@@ -64,15 +65,32 @@ export function useStoryViews(story: Story | undefined, enabled: boolean, fmtAge
 
   // Audience lists: shown by the public alias, never the real name.
   useEffect(() => {
-    if (!enabled || !storyId || !listKey) { setPrivacyUsers([]); return; }
+    if (!enabled || !storyId) {
+      setPrivacyUsers([]);
+      setPrivacyCount(0);
+      return;
+    }
     let live = true;
     setLoadingPrivacy(true);
     void (async () => {
       try {
+        let ids = listKey ? listKey.split(",").filter(Boolean) : [];
+        if (ids.length === 0) {
+          const aud = await socialService.getStoryAudience(storyId);
+          if (!live) return;
+          if (aud) {
+            ids = visibility === "close_friends" ? aud.allowedUserIds : aud.hiddenUserIds;
+          }
+        }
+        setPrivacyCount(ids.length);
+        if (ids.length === 0) {
+          setPrivacyUsers([]);
+          return;
+        }
         const { data, error } = await getSupabase()
           .from("users")
           .select("id, name, alias, avatar, show_name_publicly")
-          .in("id", listKey.split(","));
+          .in("id", ids);
         if (!live) return;
         if (!error && data) {
           setPrivacyUsers(data.map((u) => ({
@@ -88,7 +106,7 @@ export function useStoryViews(story: Story | undefined, enabled: boolean, fmtAge
       }
     })();
     return () => { live = false; };
-  }, [enabled, storyId, listKey]);
+  }, [enabled, storyId, visibility, listKey]);
 
-  return { viewers, loading, privacyUsers, loadingPrivacy, reload: load };
+  return { viewers, loading, privacyUsers, privacyCount, loadingPrivacy, reload: load };
 }

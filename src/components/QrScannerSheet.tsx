@@ -41,7 +41,8 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
         try {
           const json = JSON.parse(raw);
           if (json.action === "stamp" && typeof json.cardId === "string" && json.cardId.trim()) {
-            addStamp(json.cardId.trim());
+            const stampCode = typeof json.code === "string" && json.code.trim() ? json.code.trim() : undefined;
+            addStamp(json.cardId.trim(), stampCode);
             onClose();
             return;
           }

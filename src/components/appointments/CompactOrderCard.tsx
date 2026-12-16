@@ -274,6 +274,20 @@ export function CompactOrderCard({
 
         {/* Center: Title + Summary (with order time) */}
         <div style={{ flex: 1, minWidth: 0 }}>
+          {titleMode === "target" && (
+            <div
+              className="row gap-4 center-v"
+              style={{
+                fontSize: 10.5,
+                fontWeight: 700,
+                color: pres.isProvider ? "var(--brand-700)" : "var(--ink-600)",
+                marginBottom: 1,
+              }}
+            >
+              {pres.isProvider ? <User size={10} /> : <Store size={10} />}
+              <span>{t(pres.typeLabelKey)}</span>
+            </div>
+          )}
           <div className="bold small ellipsis" style={{ color: "var(--ink-900)" }}>
             {cardTitle}
           </div>

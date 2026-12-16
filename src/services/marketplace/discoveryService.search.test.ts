@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const rpcCalls = vi.hoisted(() => vi.fn());
 const rpcData = vi.hoisted(() => ({ biz: [] as unknown[], prov: [] as unknown[] }));
-const guestFlag = vi.hoisted(() => ({ isGuest: true }));
+const signedInFlag = vi.hoisted(() => ({ authed: true }));
 const rpcError = vi.hoisted(() => ({ current: null as null | { code: string; message: string } }));
 
 vi.mock("@/lib/supabaseClient", () => ({
@@ -15,25 +15,14 @@ vi.mock("@/lib/supabaseClient", () => ({
       return Promise.resolve({ data: [], error: null });
     },
   }),
-  currentUserId: vi.fn(async () => (guestFlag.isGuest ? null : "u-1")),
+  currentUserId: vi.fn(async () => (signedInFlag.authed ? "u-1" : null)),
 }));
-
-vi.mock("@/lib/guestMode", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/guestMode")>("@/lib/guestMode");
-  return {
-    ...actual,
-    isGuestSession: () => guestFlag.isGuest,
-    clampRadiusForViewer: (km?: number) => {
-      if (km == null) return km;
-      return guestFlag.isGuest ? Math.min(km, actual.GUEST_RADIUS_KM) : km;
-    },
-  };
-});
 
 import { discoveryService } from "./discoveryService";
 
-describe("discoveryService.search guest radius cap", () => {
+describe("discoveryService.search signed-in radius handling", () => {
   beforeEach(() => {
+    signedInFlag.authed = true;
     rpcCalls.mockReset();
     rpcData.biz = [];
     rpcData.prov = [];
@@ -41,37 +30,25 @@ describe("discoveryService.search guest radius cap", () => {
     vi.unstubAllGlobals();
   });
 
-  it("clamps location search radius to 1 km in guest sessions", async () => {
-    guestFlag.isGuest = true;
-    await discoveryService.search("tea", { lat: 18.52, lng: 73.85, radius: 25 });
-    expect(rpcCalls).toHaveBeenCalledWith(
-      "search_businesses_nearby",
-      expect.objectContaining({ in_radius_km: 1 })
-    );
-    expect(rpcCalls).toHaveBeenCalledWith(
-      "search_providers_nearby",
-      expect.objectContaining({ in_radius_km: 1 })
-    );
-  });
-
-  it("preserves caller radius for signed-in users", async () => {
-    guestFlag.isGuest = false;
+  it("passes caller radius without artificial guest clamp", async () => {
     await discoveryService.search("tea", { lat: 18.52, lng: 73.85, radius: 25 });
     expect(rpcCalls).toHaveBeenCalledWith(
       "search_businesses_nearby",
       expect.objectContaining({ in_radius_km: 25 })
     );
+    expect(rpcCalls).toHaveBeenCalledWith(
+      "search_providers_nearby",
+      expect.objectContaining({ in_radius_km: 25 })
+    );
   });
 
   it("uses the app-wide radius when the caller gives none", async () => {
-    guestFlag.isGuest = false;
     vi.stubGlobal("localStorage", { getItem: (k: string) => (k === "settings_radius" ? "100" : null) });
     await discoveryService.search("tea", { lat: 18.52, lng: 73.85 });
     expect(rpcCalls).toHaveBeenCalledWith("search_businesses_nearby", expect.objectContaining({ in_radius_km: 100 }));
   });
 
   it("uses search_businesses_nearby without coords for signed-in users missing a saved location", async () => {
-    guestFlag.isGuest = false;
     await discoveryService.search("banyan roast", { radius: 25 });
     expect(rpcCalls).toHaveBeenCalledWith(
       "search_businesses_nearby",
@@ -80,7 +57,6 @@ describe("discoveryService.search guest radius cap", () => {
   });
 
   it("reports a failed search instead of returning an unbounded list", async () => {
-    guestFlag.isGuest = false;
     rpcError.current = { code: "57014", message: "canceling statement due to statement timeout" };
     await expect(discoveryService.search("tea", { lat: 18.52, lng: 73.85, radius: 5 })).rejects.toThrow();
   });
@@ -88,6 +64,7 @@ describe("discoveryService.search guest radius cap", () => {
 
 describe("discoveryService.searchUnified ISSUE-040 contract", () => {
   beforeEach(() => {
+    signedInFlag.authed = true;
     rpcCalls.mockReset();
     rpcData.biz = [];
     rpcData.prov = [];
@@ -95,8 +72,7 @@ describe("discoveryService.searchUnified ISSUE-040 contract", () => {
     vi.unstubAllGlobals();
   });
 
-  it("requests up to 100 rows for signed-in users and caps guests at 25 rows / 1 km", async () => {
-    guestFlag.isGuest = false;
+  it("requests up to 100 rows for signed-in users and preserves selected radius without clamping", async () => {
     const signedRes = await discoveryService.searchUnified("pool", { lat: 18.52, lng: 73.85, radius: 25 });
     expect(signedRes.hasOrigin).toBe(true);
     expect(signedRes.radiusKm).toBe(25);
@@ -104,19 +80,9 @@ describe("discoveryService.searchUnified ISSUE-040 contract", () => {
       "search_businesses_nearby",
       expect.objectContaining({ in_limit: 100, in_radius_km: 25 }),
     );
-
-    rpcCalls.mockReset();
-    guestFlag.isGuest = true;
-    const guestRes = await discoveryService.searchUnified("pool", { lat: 18.52, lng: 73.85, radius: 25 });
-    expect(guestRes.radiusKm).toBe(1);
-    expect(rpcCalls).toHaveBeenCalledWith(
-      "search_businesses_nearby",
-      expect.objectContaining({ in_limit: 25, in_radius_km: 1 }),
-    );
   });
 
   it("leaves missing origin distances undefined instead of computing fake distance from DEFAULT_LAT/LNG", async () => {
-    guestFlag.isGuest = false;
     rpcData.biz = [
       { id: "b1", name: "Banyan Roast", lat: 18.52, lng: 73.85, status: "ACTIVE", owner_enabled: true },
     ];
@@ -126,7 +92,6 @@ describe("discoveryService.searchUnified ISSUE-040 contract", () => {
   });
 
   it("keeps missing listing coordinates undefined instead of 0 and preserves unrounded distances", async () => {
-    guestFlag.isGuest = false;
     // 501 m north of (18.52, 73.85): 0.501 / 111.195 ~= 0.0045056 deg
     rpcData.biz = [
       { id: "b-501", name: "Pool 501", lat: 18.5245056, lng: 73.85, status: "ACTIVE", owner_enabled: true },

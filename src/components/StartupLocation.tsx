@@ -12,7 +12,7 @@ export default function StartupLocation({ enabled, onPromptChange }: {
   enabled: boolean;
   onPromptChange: (open: boolean) => void;
 }) {
-  const { user, isGuest, setGuestLocation, refreshUser } = useApp();
+  const { user, refreshUser } = useApp();
   const nav = useNavigate();
   const [issue, setIssue] = useState<PreciseIssueMode | null>(null);
   const [retry, setRetry] = useState(0);
@@ -58,10 +58,6 @@ export default function StartupLocation({ enabled, onPromptChange }: {
       const { lat, lng } = result.fix;
       const saved = savedLocation.current;
       if (saved.lat !== initial.lat || saved.lng !== initial.lng) return;
-      if (isGuest) {
-        setGuestLocation({ lat, lng });
-        return;
-      }
       if (!profileId || saved.id !== profileId) return;
       // An existing manual choice can have changed while GPS settled.
       if (retry === 0 && saved.lat != null && saved.lng != null && (saved.lat !== 0 || saved.lng !== 0)) return;
@@ -72,7 +68,7 @@ export default function StartupLocation({ enabled, onPromptChange }: {
     }
     const timer = setTimeout(() => { void acquire().catch(() => undefined); }, 0);
     return () => { active = false; clearTimeout(timer); };
-  }, [enabled, isGuest, profileId, refreshUser, retry, setGuestLocation]);
+  }, [enabled, profileId, refreshUser, retry]);
 
   if (!enabled || !issue) return null;
   return (
@@ -80,7 +76,10 @@ export default function StartupLocation({ enabled, onPromptChange }: {
       mode={issue}
       onClose={() => setIssue(null)}
       onRetry={() => setRetry((count) => count + 1)}
-      onPickOnMap={() => nav("/map", { state: { pickLocation: true } })}
+      onBrowseArea={() => {
+        setIssue(null);
+        nav("/map");
+      }}
     />
   );
 }

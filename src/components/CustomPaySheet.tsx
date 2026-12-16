@@ -5,6 +5,7 @@ import { useApp } from "@/store";
 import { PaymentMethodPanel } from "@/components/PaymentMethodPanel";
 import { PaymentClaimStatusBanner } from "@/components/PaymentClaimStatusBanner";
 import { usePaymentClaimController } from "@/hooks/usePaymentClaimController";
+import { useResolvedPaymentUpi } from "@/hooks/useResolvedPaymentUpi";
 import type { PaymentMethod } from "@/types";
 
 interface CustomPaySheetProps {
@@ -34,6 +35,12 @@ export function CustomPaySheet({
   const [inlineAmountErr, setInlineAmountErr] = useState<string | null>(null);
 
   const numAmount = parseFloat(amount) || null;
+  const resolvedUpiId = useResolvedPaymentUpi({
+    initialUpiId: targetUpiId,
+    targetType,
+    targetId,
+    contextType: "CUSTOM",
+  });
 
   const claimCtrl = usePaymentClaimController({
     userId: user?.id,
@@ -151,7 +158,7 @@ export function CustomPaySheet({
 
         {claimCtrl.phase !== "SAVED_PENDING" && (
           <PaymentMethodPanel
-            businessUpiId={targetUpiId}
+            businessUpiId={resolvedUpiId}
             businessName={targetName}
             amount={numAmount}
             txnNote={note.trim() || "STRYT payment"}

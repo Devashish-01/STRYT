@@ -25,8 +25,6 @@ import { inr } from "@/lib/format";
 import { Skeleton } from "@/components/states";
 import { Sun, Cloud, CloudRain, CloudSnow, CloudLightning, CloudFog } from "@phosphor-icons/react";
 import { useI18n } from "@/lib/i18n";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
-import GuestRadiusNotice from "@/components/GuestRadiusNotice";
 import { QueuePaymentSheet } from "@/components/QueuePaymentSheet";
 import { isQueuePayable } from "@/lib/queueMath";
 import AnimatedNumber from "@/components/AnimatedNumber";
@@ -355,7 +353,6 @@ export default function Home() {
   // One business per owner is a hard DB constraint — don't invite someone who
   // already manages a business (owned or delegated) to list a brand-new one.
   const hasAnyBusiness = manageableBusinessIds.length > 0;
-  const requireAuth = useRequireAuth();
   // #5 — this fell back to `t("neighborhood_placeholder")`, which is the
   // example text for an input box ("e.g. Amanora Park Town, Pune"). Rendered in
   // the header where the user's own neighbourhood goes, it reads as a real
@@ -613,10 +610,8 @@ export default function Home() {
   const tiles = [
     { emoji: "🧭", label: t("explore"), sub: t("shops_people"), tint: "var(--brand-100)", color: "var(--blue-500)", onClick: () => nav("/explore") },
     { emoji: "🏘️", label: t("community"), sub: t("street_feed"), tint: "var(--ink-50)", color: "var(--pink-500)", onClick: () => nav("/community-hub"), badge: chatUnread || undefined },
-    // Deals/appointments are personal — a guest has none, so these are sign-in
-    // prompts rather than tiles that bounce off ProtectedLayout unexplained.
-    { emoji: "🤝", label: t("my_deals"), sub: dealsAndOrdersCount > 0 ? `${dealsAndOrdersCount}${t("active_suffix")}` : t("requests"), tint: "var(--green-100)", color: "var(--green-500)", onClick: requireAuth(() => nav("/agreements"), "Sign in to see your deals"), badge: dealsAndOrdersCount || undefined },
-    { emoji: "📅", label: t("appointments"), sub: upcomingCount > 0 ? `${upcomingCount}${t("upcoming_suffix")}` : t("your_bookings"), tint: "var(--brand-50)", color: "var(--brand-600)", onClick: requireAuth(() => nav("/appointments"), "Sign in to see your bookings"), badge: upcomingCount || undefined },
+    { emoji: "🤝", label: t("my_deals"), sub: dealsAndOrdersCount > 0 ? `${dealsAndOrdersCount}${t("active_suffix")}` : t("requests"), tint: "var(--green-100)", color: "var(--green-500)", onClick: () => nav("/agreements"), badge: dealsAndOrdersCount || undefined },
+    { emoji: "📅", label: t("appointments"), sub: upcomingCount > 0 ? `${upcomingCount}${t("upcoming_suffix")}` : t("your_bookings"), tint: "var(--brand-50)", color: "var(--brand-600)", onClick: () => nav("/appointments"), badge: upcomingCount || undefined },
   ];
 
   return (
@@ -770,13 +765,6 @@ export default function Home() {
         <div ref={containerRef} className="screen-scroll" style={{ background: theme.bgGradient, transition: "background 0.6s ease", flex: 1 }}>
           <PullToRefreshIndicator pullDistance={pullDistance} refreshing={refreshing} threshold={threshold} />
 
-          {/* Guests only — names the 1 km limit instead of letting an empty
-              street read as "nothing here". No-op when signed in. */}
-          <div className="page-pad" style={{ paddingBottom: 0 }}>
-            <GuestRadiusNotice />
-          </div>
-
-
           {/* Prompt banner when neighbourhood/GPS is missing */}
           {noLocation && (
             <div className="page-pad" style={{ paddingBottom: 0, paddingTop: 10 }}>
@@ -860,7 +848,7 @@ export default function Home() {
 
           {/* Hero "Need something?" */}
           <LaunchHero
-            onAsk={requireAuth(() => nav("/ask"), "Sign in to ask your street")}
+            onAsk={() => nav("/ask")}
             title={t("need_something")}
             desc={t("ask_street_desc")}
           />
@@ -915,7 +903,7 @@ export default function Home() {
               <EmptyStreetCard
                 hasAnyBusiness={hasAnyBusiness}
                 onListSpot={() => nav("/onboard/business")}
-                onPostRequest={requireAuth(() => nav("/ask"), "Sign in to ask your street")}
+                onPostRequest={() => nav("/ask")}
                 title={t("street_getting_started")}
                 desc={t("first_to_list_desc")}
                 listSpotText={t("list_spot")}
@@ -1079,7 +1067,7 @@ export default function Home() {
 
             {/* "Need something?" hero — identical to mobile */}
             <LaunchHero
-              onAsk={requireAuth(() => nav("/ask"), "Sign in to ask your street")}
+              onAsk={() => nav("/ask")}
               title={t("need_something")}
               desc={t("ask_street_desc")}
               isDesktop
@@ -1122,7 +1110,7 @@ export default function Home() {
               <EmptyStreetCard
                 hasAnyBusiness={hasAnyBusiness}
                 onListSpot={() => nav("/onboard/business")}
-                onPostRequest={requireAuth(() => nav("/ask"), "Sign in to ask your street")}
+                onPostRequest={() => nav("/ask")}
                 title={t("street_getting_started")}
                 desc={t("first_to_list_desc")}
                 listSpotText={t("list_spot")}
@@ -1162,7 +1150,6 @@ export default function Home() {
       {locationOpen && (
         <LocationPickerSheet
           onClose={() => setLocationOpen(false)}
-          onPickOnMap={() => nav("/map", { state: { pickLocation: true } })}
         />
       )}
       {payingQueueToken && (

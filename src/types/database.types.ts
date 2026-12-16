@@ -1422,6 +1422,7 @@ export type Database = {
           fulfillment_capabilities: Json | null
           gallery: string[] | null
           geom: unknown
+          has_upi: boolean
           hours: string | null
           id: string
           is_available_now: boolean | null
@@ -1513,6 +1514,7 @@ export type Database = {
           fulfillment_capabilities?: Json | null
           gallery?: string[] | null
           geom?: unknown
+          has_upi?: boolean
           hours?: string | null
           id?: string
           is_available_now?: boolean | null
@@ -1603,6 +1605,7 @@ export type Database = {
           fulfillment_capabilities?: Json | null
           gallery?: string[] | null
           geom?: unknown
+          has_upi?: boolean
           hours?: string | null
           id?: string
           is_available_now?: boolean | null
@@ -3033,6 +3036,7 @@ export type Database = {
           target_id: string
           target_type: string
           updated_at: string
+          upi_id: string | null
           whatsapp: string | null
         }
         Insert: {
@@ -3044,6 +3048,7 @@ export type Database = {
           target_id: string
           target_type: string
           updated_at?: string
+          upi_id?: string | null
           whatsapp?: string | null
         }
         Update: {
@@ -3055,7 +3060,59 @@ export type Database = {
           target_id?: string
           target_type?: string
           updated_at?: string
+          upi_id?: string | null
           whatsapp?: string | null
+        }
+        Relationships: []
+      }
+      listing_pending_relocations: {
+        Row: {
+          business_id: string
+          owner_user_id: string
+          pending_lat: number
+          pending_lng: number
+          requested_at: string
+        }
+        Insert: {
+          business_id: string
+          owner_user_id: string
+          pending_lat: number
+          pending_lng: number
+          requested_at?: string
+        }
+        Update: {
+          business_id?: string
+          owner_user_id?: string
+          pending_lat?: number
+          pending_lng?: number
+          requested_at?: string
+        }
+        Relationships: []
+      }
+      listing_verification_docs: {
+        Row: {
+          owner_user_id: string
+          target_id: string
+          target_type: string
+          updated_at: string
+          verification_document_url: string | null
+          verification_documents: string[]
+        }
+        Insert: {
+          owner_user_id: string
+          target_id: string
+          target_type: string
+          updated_at?: string
+          verification_document_url?: string | null
+          verification_documents?: string[]
+        }
+        Update: {
+          owner_user_id?: string
+          target_id?: string
+          target_type?: string
+          updated_at?: string
+          verification_document_url?: string | null
+          verification_documents?: string[]
         }
         Relationships: []
       }
@@ -4073,7 +4130,8 @@ export type Database = {
       proposal_counters: {
         Row: {
           amount: number
-          by_user_id: string
+          by_role: string | null
+          by_user_id: string | null
           created_at: string
           id: string
           message: string
@@ -4082,7 +4140,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           amount: number
-          by_user_id: string
+          by_role?: string | null
+          by_user_id?: string | null
           created_at?: string
           id?: string
           message?: string
@@ -4090,7 +4149,8 @@ export type Database = {
         }
         Update: {
           amount?: number
-          by_user_id?: string
+          by_role?: string | null
+          by_user_id?: string | null
           created_at?: string
           id?: string
           message?: string
@@ -4256,6 +4316,7 @@ export type Database = {
           display_name: string
           email: string | null
           geom: unknown
+          has_upi: boolean
           id: string
           is_available_now: boolean | null
           is_new: boolean | null
@@ -4311,6 +4372,7 @@ export type Database = {
           display_name: string
           email?: string | null
           geom?: unknown
+          has_upi?: boolean
           id?: string
           is_available_now?: boolean | null
           is_new?: boolean | null
@@ -4365,6 +4427,7 @@ export type Database = {
           display_name?: string
           email?: string | null
           geom?: unknown
+          has_upi?: boolean
           id?: string
           is_available_now?: boolean | null
           is_new?: boolean | null
@@ -5194,6 +5257,36 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      story_audiences: {
+        Row: {
+          allowed_user_ids: string[]
+          hidden_user_ids: string[]
+          owner_id: string
+          owner_type: string
+          story_id: string
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          allowed_user_ids?: string[]
+          hidden_user_ids?: string[]
+          owner_id: string
+          owner_type: string
+          story_id: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          allowed_user_ids?: string[]
+          hidden_user_ids?: string[]
+          owner_id?: string
+          owner_type?: string
+          story_id?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
       }
       story_views: {
         Row: {
@@ -6168,17 +6261,30 @@ export type Database = {
         Args: { p_target_id: string; p_target_type: string }
         Returns: undefined
       }
+      admin_approve_relocation: {
+        Args: { p_business_id: string }
+        Returns: undefined
+      }
+      admin_pending_relocations: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          address_line1: string | null
+          business_id: string
+          business_name: string
+          city: string | null
+          lat: number | null
+          lng: number | null
+          pending_lat: number
+          pending_lng: number
+          requested_at: string
+        }[]
+      }
       admin_recent_users: {
         Args: Record<PropertyKey, never>
         Returns: {
-          admin_login_id: string | null
           alias: string | null
           area: string | null
           avatar: string | null
-          business_password_hash: string | null
-          business_recovery_answer_hash: string | null
-          business_recovery_question_id: string | null
-          business_recovery_question_text: string | null
           city: string | null
           created_at: string | null
           customer_deleted_at: string | null
@@ -6200,10 +6306,6 @@ export type Database = {
           notification_radius_km: number | null
           onboarding_completed_at: string | null
           phone: string | null
-          provider_password_hash: string | null
-          provider_recovery_answer_hash: string | null
-          provider_recovery_question_id: string | null
-          provider_recovery_question_text: string | null
           rating_avg: number | null
           rating_count: number | null
           roles: string[]
@@ -6215,19 +6317,18 @@ export type Database = {
           show_phone_publicly: boolean | null
           show_posts_publicly: boolean | null
           show_rating_publicly: boolean | null
+          show_whatsapp_publicly: boolean
           society_id: string | null
-          switch_pin_hash: string | null
           terms_accepted_at: string | null
           terms_accepted_version: string | null
           timezone: string | null
           unit_number: string | null
+          whatsapp: string | null
         }[]
-        SetofOptions: {
-          from: "*"
-          to: "users"
-          isOneToOne: false
-          isSetofReturn: true
-        }
+      }
+      admin_reject_relocation: {
+        Args: { p_business_id: string }
+        Returns: undefined
       }
       admin_resolve_agreement_dispute: {
         Args: { p_id: string; p_resolution: string }
@@ -6236,14 +6337,9 @@ export type Database = {
       admin_search_users: {
         Args: { term: string }
         Returns: {
-          admin_login_id: string | null
           alias: string | null
           area: string | null
           avatar: string | null
-          business_password_hash: string | null
-          business_recovery_answer_hash: string | null
-          business_recovery_question_id: string | null
-          business_recovery_question_text: string | null
           city: string | null
           created_at: string | null
           customer_deleted_at: string | null
@@ -6265,10 +6361,6 @@ export type Database = {
           notification_radius_km: number | null
           onboarding_completed_at: string | null
           phone: string | null
-          provider_password_hash: string | null
-          provider_recovery_answer_hash: string | null
-          provider_recovery_question_id: string | null
-          provider_recovery_question_text: string | null
           rating_avg: number | null
           rating_count: number | null
           roles: string[]
@@ -6280,19 +6372,14 @@ export type Database = {
           show_phone_publicly: boolean | null
           show_posts_publicly: boolean | null
           show_rating_publicly: boolean | null
+          show_whatsapp_publicly: boolean
           society_id: string | null
-          switch_pin_hash: string | null
           terms_accepted_at: string | null
           terms_accepted_version: string | null
           timezone: string | null
           unit_number: string | null
+          whatsapp: string | null
         }[]
-        SetofOptions: {
-          from: "*"
-          to: "users"
-          isOneToOne: false
-          isSetofReturn: true
-        }
       }
       admin_suspend_user: {
         Args: { p_reason: string; p_user_id: string }
@@ -7612,6 +7699,7 @@ export type Database = {
           fulfillment_capabilities: Json | null
           gallery: string[] | null
           geom: unknown
+          has_upi: boolean
           hours: string | null
           id: string
           is_available_now: boolean | null
@@ -8682,6 +8770,15 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      get_payment_upi_destination: {
+        Args: {
+          p_context_id?: string
+          p_context_type?: string
+          p_target_id: string
+          p_target_type: string
+        }
+        Returns: string | null
+      }
       get_public_profile: {
         Args: { target_id: string }
         Returns: {
@@ -8689,7 +8786,8 @@ export type Database = {
           area: string
           avatar: string
           created_at: string
-          distance_km: number
+          distance_band: string | null
+          distance_km: number | null
           email: string
           id: string
           name: string
@@ -8958,8 +9056,16 @@ export type Database = {
         Returns: boolean
       }
       increment_stamp: {
-        Args: { p_card_id: string; p_user_id: string }
+        Args: { p_card_id: string; p_code?: string; p_user_id: string }
         Returns: Json
+      }
+      is_request_owner: {
+        Args: { p_request_id: string }
+        Returns: boolean
+      }
+      issue_loyalty_stamp_code: {
+        Args: { p_card_id: string }
+        Returns: string
       }
       is_admin:
         | { Args: Record<PropertyKey, never>; Returns: boolean }
@@ -9010,6 +9116,10 @@ export type Database = {
         }[]
       }
       my_delegated_businesses: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
+      }
+      my_request_ids: {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
@@ -9336,6 +9446,14 @@ export type Database = {
         }
         Returns: Database["public"]["Tables"]["pg_residents"]["Row"]
       }
+      poll_vote_totals: {
+        Args: { p_post_ids: string[] }
+        Returns: {
+          option_id: string
+          post_id: string
+          vote_count: number
+        }[]
+      }
       postgis_wagyu_version: {
         Args: Record<PropertyKey, never>
         Returns: string
@@ -9344,7 +9462,8 @@ export type Database = {
         Args: { p_amount: number; p_message?: string; p_proposal_id: string }
         Returns: {
           amount: number
-          by_user_id: string
+          by_role: string | null
+          by_user_id: string | null
           created_at: string
           id: string
           message: string
@@ -9356,6 +9475,23 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      provider_update_service_location: {
+        Args: {
+          p_area?: string
+          p_lat: number
+          p_lng: number
+          p_provider_id: string
+        }
+        Returns: Database["public"]["Tables"]["providers"]["Row"]
+      }
+      set_listing_upi: {
+        Args: {
+          p_target_id: string
+          p_target_type: string
+          p_upi_id?: string
+        }
+        Returns: undefined
       }
       provider_leads: {
         Args: { p_provider_id: string }
@@ -9400,6 +9536,7 @@ export type Database = {
           display_name: string
           email: string | null
           geom: unknown
+          has_upi: boolean
           id: string
           is_available_now: boolean | null
           is_new: boolean | null
@@ -9676,6 +9813,7 @@ export type Database = {
           fulfillment_capabilities: Json | null
           gallery: string[] | null
           geom: unknown
+          has_upi: boolean
           hours: string | null
           id: string
           is_available_now: boolean | null
@@ -9764,6 +9902,7 @@ export type Database = {
           display_name: string
           email: string | null
           geom: unknown
+          has_upi: boolean
           id: string
           is_available_now: boolean | null
           is_new: boolean | null

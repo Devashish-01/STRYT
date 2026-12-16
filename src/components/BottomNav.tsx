@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
-import { Camera, ChevronRight, Home, Map, Megaphone, MessageSquare, Plus, User, Users, X } from "@/components/Icons";
+import { Camera, ChevronRight, Home, Map, Megaphone, MessageSquare, Plus, Users, X } from "@/components/Icons";
 import { useI18n } from "@/lib/i18n";
 import { useApp } from "@/store";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { prefetchMapView } from "@/lib/prefetchRoutes";
 import { ActionIconBadge } from "@/components/ActionIconBadge";
 import AccessibleSheet from "@/components/ui/AccessibleSheet";
@@ -14,21 +13,9 @@ export default function BottomNav() {
   const loc = useLocation();
   const [sheet, setSheet] = useState(false);
   const { t } = useI18n();
-  const { isGuest, user } = useApp();
-  const requireAuth = useRequireAuth();
+  const { user } = useApp();
 
   const profileActive = loc.pathname === "/profile";
-
-  const guestSignInTab = (
-    <button
-      className="nav-item"
-      onClick={() => nav("/auth/phone")}
-      aria-label={t("sign_in")}
-    >
-      <User size={22} weight="regular" />
-      <span>{t("sign_in")}</span>
-    </button>
-  );
 
   return (
     <>
@@ -57,7 +44,7 @@ export default function BottomNav() {
 
         <button
           className="nav-item nav-fab"
-          onClick={requireAuth(() => setSheet(true), "Sign in to post on your street")}
+          onClick={() => setSheet(true)}
           aria-label="Create"
         >
           <span className="fab-circle"><Plus size={26} weight="bold" /></span>
@@ -73,15 +60,13 @@ export default function BottomNav() {
           )}
         </NavLink>
 
-        {isGuest ? guestSignInTab : (
-          <FooterProfileTab
-            profilePath="/profile"
-            active={profileActive}
-            avatarUrl={user.avatar}
-            avatarName={user.name}
-            fallbackKind="user"
-          />
-        )}
+        <FooterProfileTab
+          profilePath="/profile"
+          active={profileActive}
+          avatarUrl={user.avatar}
+          avatarName={user.name}
+          fallbackKind="user"
+        />
       </nav>
 
       {sheet && (

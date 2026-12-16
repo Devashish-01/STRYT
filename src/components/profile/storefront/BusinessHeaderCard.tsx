@@ -42,7 +42,6 @@ export interface BusinessHeaderCardProps {
   stats: StorefrontStatItem[];
   onSelectStatTab: (tabTarget: string) => void;
   quickTags: StorefrontQuickTag[];
-  isGuest: boolean;
   isOwner: boolean;
   preview?: boolean;
   ownerActions?: ReactNode;
@@ -78,7 +77,6 @@ export default function BusinessHeaderCard({
   stats,
   onSelectStatTab,
   quickTags,
-  isGuest,
   isOwner,
   preview = false,
   ownerActions,
@@ -263,7 +261,6 @@ export default function BusinessHeaderCard({
 
         {/* Action Bar + Primary Storefront CTA */}
         <StorefrontActionBar
-          isGuest={isGuest}
           isOwner={isOwner}
           preview={preview}
           ownerActions={ownerActions}

@@ -1,6 +1,8 @@
 # Production data reset — keep the admin, remove every other user and all data
 
-**Status:** PLAN + READY-TO-RUN FILES — nothing has been run against production. Written 2026-10-18. Decisions locked: keep ONLY the admin account (`b0f894ce…`) and reset it to a fresh profile; wipe everything else (D1–D2 answered). Staging rehearsal not yet run (the tool declined the destructive statements — run it yourself, see §9). Production = `gnswxlfmcwyhmzlfipql`, staging = `laswruzdyqehziyupmdm`.
+> **Superseded · 2026-12-16:** The October 2026 script set ([`data-reset/`](./data-reset/)) is archived and superseded by Phase 6 of [`PUBLIC_RELEASE_EXECUTION_PROMPT.md`](./PUBLIC_RELEASE_EXECUTION_PROMPT.md) and the updated December 2026 kit under [`data-reset/2026-12-16/`](./data-reset/2026-12-16/01_backup_in_database.sql), which covers today's full `public`, `private`, and `stryt_plans` schema inventory and `admin_login_id = 'admin'` production guards.
+
+**Status:** Superseded by Phase 6 relaunch reset (`data-reset/2026-12-16/`). Written 2026-10-18. Decisions locked: keep ONLY the admin account (`b0f894ce…`) and reset it to a fresh profile; wipe everything else (D1–D2 answered). Production = `gnswxlfmcwyhmzlfipql`, staging = `laswruzdyqehziyupmdm`.
 **Why now:** the closed test has not started; this is the last moment a wipe costs nobody anything. Do it **before** inviting testers.
 
 ---

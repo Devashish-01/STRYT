@@ -103,6 +103,17 @@ describe("postStory", () => {
     expect(hours).toBeLessThanOrEqual(168.01);
     expect(hours).toBeGreaterThan(167);
   });
+
+  it("rounds coordinates to 2 decimal places (~1.1 km) before insert (SEC-01)", async () => {
+    next("stories", { error: null });
+    await socialService.postStory({
+      ownerType: "user", userId: "me", authorName: "a", authorAvatar: "", imageUrl: "i", caption: "", cta: "None", expiresInHrs: 24,
+      lat: 12.971598, lng: 77.594563,
+    });
+    const row = called("stories", "insert")[0].args[0] as { lat?: number; lng?: number };
+    expect(row.lat).toBe(12.97);
+    expect(row.lng).toBe(77.59);
+  });
 });
 
 describe("getStoryViewers", () => {
@@ -145,9 +156,9 @@ describe("stories for a signed-out visitor", () => {
 });
 
 describe("userStories and userHighlights", () => {
-  const row = (id: string, visibility: string, hiddenUserIds: string[] = []) => ({
+  const row = (id: string, visibility: string, hiddenUserIds: string[] = [], allowedUserIds: string[] = []) => ({
     id, owner_type: "user", owner_id: "u1", user_id: "u1", author_name: "a", author_avatar: "", image_url: "i", caption: "", cta: "None",
-    created_at: "2026-01-01T00:00:00Z", expires_at: "2099-01-01T00:00:00Z", visibility, allowed_user_ids: [], hidden_user_ids: hiddenUserIds, is_highlighted: true,
+    created_at: "2026-01-01T00:00:00Z", expires_at: "2099-01-01T00:00:00Z", visibility, allowed_user_ids: allowedUserIds, hidden_user_ids: hiddenUserIds, is_highlighted: true,
   });
 
   it("queries both lowercase and uppercase personal owner types and enforces privacy", async () => {
@@ -156,11 +167,12 @@ describe("userStories and userHighlights", () => {
       data: [
         row("visible", "everyone"),
         row("hidden-from-me", "everyone", ["viewer-1"]),
-        row("close-only", "close_friends"),
+        row("close-only-mismatch", "close_friends", [], ["other-friend"]),
+        row("close-only-server-sanitized", "close_friends", [], []),
       ],
     });
     const list = await socialService.userHighlights("u1");
-    expect(list.map((s) => s.id)).toEqual(["visible"]);
+    expect(list.map((s) => s.id)).toEqual(["visible", "close-only-server-sanitized"]);
     expect(called("stories", "or").some((c) => c.args[0] === "owner_type.in.(user,USER),owner_type.is.null")).toBe(true);
   });
 

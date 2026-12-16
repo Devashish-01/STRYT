@@ -106,7 +106,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     user,
     isBookmarked, toggleBookmark, showToast,
     isFollowing, toggleFollow, notifySubs, toggleNotify,
-    isGuest, manageableBusinessIds,
+    manageableBusinessIds,
   } = useApp();
   const { t, tf, lang } = useI18n();
   const ambient = useAmbientTheme(user.lat, user.lng, "customer");
@@ -217,7 +217,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     businessService.recordView(b.id).catch(() => {});
     pushRecentlyViewed({ type: "business", id: b.id, name: b.name, image: b.coverImage });
     if (b.ownerUserId !== user.id && !manageableBusinessIds.includes(b.id)) {
-      track(EVENTS.SELLER_VIEWED, { is_guest: isGuest }, { type: "business", id: b.id });
+      track(EVENTS.SELLER_VIEWED, { is_guest: false }, { type: "business", id: b.id });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [b?.id, view]);
@@ -378,10 +378,9 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
   const walkInEligible = canOfferWalkInCatalogPay(b);
   const customPayEligible = paymentsOn && (!b.status || b.status === "ACTIVE") && b.ownerEnabled !== false;
   const canExposePayAction =
-    !isGuest &&
     showCustomerActions &&
     (Boolean(payableApt || payableQueue || walkInEligible || customPayEligible) || (isOwner && preview));
-  const pendingDrafts = !isGuest && !isOwner ? listPendingPaymentClaimDrafts(user?.id, b.id) : [];
+  const pendingDrafts = !isOwner ? listPendingPaymentClaimDrafts(user?.id, b.id) : [];
   const unresolvedDraft = pendingDrafts[0] ?? null;
 
   type MineRow =
@@ -562,7 +561,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
       icon: <Users size={11} style={{ flexShrink: 0 }} />,
     });
   }
-  if (b.upiId) {
+  if (b.hasUpi ?? b.upiId) {
     fulfillmentChips.push({
       id: "upi",
       label: t("notif_pay_method_upi"),
@@ -636,7 +635,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
       },
     });
   }
-  if (!isGuest && showCustomerActions) {
+  if (showCustomerActions) {
     quickTags.push({
       id: "notify",
       label: notifying ? t("alerts_on") : t("notify_me"),
@@ -727,14 +726,14 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
 
   const tabItems: ProfileTabItem<BusinessTabKey>[] = [
     ...(catalogOn ? [{ key: "catalog" as const, label: localizedCatalogNoun, icon: <LayoutGrid size={16} />, count: b.catalog.length }] : []),
-    ...(!isOwner && !isGuest && mineRows.length > 0
+    ...(!isOwner && mineRows.length > 0
       ? [{ key: "mine" as const, label: t("tab_mine"), icon: <Receipt size={16} />, count: mineRows.length }]
       : []),
     ...(portfolioOn ? [{ key: "work" as const, label: t("bon_step_photos"), icon: <Camera size={16} />, count: galleryPhotos.length }] : []),
     { key: "reviews", label: t("tab_reviews"), icon: <Award size={16} />, count: reviews.length },
     ...(postsOn ? [{ key: "posts" as const, label: t("prof_ig_posts"), icon: <MessageCircle size={16} />, count: storefrontPosts.length }] : []),
     { key: "about", label: t("tab_about"), icon: <Info size={16} /> },
-    ...(!isOwner && !isGuest && mineRows.length === 0
+    ...(!isOwner && mineRows.length === 0
       ? [{ key: "mine" as const, label: t("tab_mine"), icon: <Receipt size={16} /> }]
       : []),
   ];
@@ -790,7 +789,6 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     stats,
     onSelectStatTab: handleSelectStatTab,
     quickTags,
-    isGuest,
     isOwner,
     preview,
     ownerActions: effectiveOwnerActions,
@@ -902,7 +900,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                   ? t("your_turn")
                   : tf("your_queue_number", { n: activeQueueEntry?.position || queue.peopleAhead + 1 })}
               </span>
-            ) : isGuest ? null : !joiningQueue ? (
+            ) : !joiningQueue ? (
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
@@ -1015,7 +1013,6 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
               cart={cart}
               add={add}
               isOwner={isOwner}
-              isGuest={isGuest}
               bizTheme={bizTheme}
               bookingsOn={bookingsOn}
               canOrder={canOrder}
@@ -1024,7 +1021,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
             />
           ) : b.catalog.map((item) => {
             const qty = cart[item.id] ?? 0;
-            const showStepperGap = !isGuest && !isOwner && canOrder && bizTheme.showCartStepper;
+            const showStepperGap = !isOwner && canOrder && bizTheme.showCartStepper;
             return (
               <div
                 key={item.id}
@@ -1043,16 +1040,14 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                   {item.stockStatus === "OUT_OF_STOCK" && (
                     <div className="row gap-8" style={{ marginTop: 6 }}>
                       <span className="badge badge-red">Out of stock</span>
-                      {!isGuest && (
-                        <button
-                          type="button"
-                          className="tiny semi row gap-4"
-                          style={{ color: notifySubs.includes(`STOCK:${item.id}`) ? "var(--accent-600)" : "var(--brand-700)" }}
-                          onClick={() => toggleNotify(`STOCK:${item.id}`)}
-                        >
-                          <Bell size={12} /> {notifySubs.includes(`STOCK:${item.id}`) ? "Will notify" : "Notify me"}
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="tiny semi row gap-4"
+                        style={{ color: notifySubs.includes(`STOCK:${item.id}`) ? "var(--accent-600)" : "var(--brand-700)" }}
+                        onClick={() => toggleNotify(`STOCK:${item.id}`)}
+                      >
+                        <Bell size={12} /> {notifySubs.includes(`STOCK:${item.id}`) ? "Will notify" : "Notify me"}
+                      </button>
                     </div>
                   )}
                   {item.stockStatus === "LIMITED" && <span className="badge badge-amber" style={{ marginTop: 6 }}>Few left</span>}
@@ -1061,7 +1056,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                       {bizTheme.key === "stay" ? tf("pg_tier_beds_left", { left: item.quantity! }) : `${item.quantity} left`}
                     </span>
                   )}
-                  {!isOwner && !isGuest && bookingsOn && bizTheme.catalogItemCta.show && item.stockStatus !== "OUT_OF_STOCK" && (
+                  {!isOwner && bookingsOn && bizTheme.catalogItemCta.show && item.stockStatus !== "OUT_OF_STOCK" && (
                     <button
                       type="button"
                       className="btn btn-outline btn-sm"
@@ -1080,7 +1075,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                     style={{ width: 92, height: 84, borderRadius: 12, cursor: "pointer" }}
                     onClick={() => setViewingPhotos({ photos: [{ url: item.image, caption: item.name }], startIndex: 0 })}
                   />
-                  {isGuest || isOwner || !canOrder || !bizTheme.showCartStepper ? null : qty === 0 ? (
+                  {isOwner || !canOrder || !bizTheme.showCartStepper ? null : qty === 0 ? (
                     <button
                       type="button"
                       className="btn btn-sm"
@@ -1302,7 +1297,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
             <div className="semi small row gap-6" style={{ marginBottom: 8 }}>
               <HelpCircle size={15} color="var(--blue-500)" /> {t("qna_title")}
             </div>
-            {!isGuest && !isOwner && (
+            {!isOwner && (
               <div className="card card-condensed">
                 <textarea
                   className="input"
@@ -1327,7 +1322,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
                 <div className="tiny semi muted">{t("waiting_for_answer")}</div>
                 {[...(qnaList ?? [])].filter((q) => !q.answer).sort((a, c) => c.upvotes - a.upvotes).map((q) => (
                   <div key={q.id} className="card card-condensed row gap-10">
-                    {isGuest || isOwner ? (
+                    {isOwner ? (
                       <div
                         className="col center"
                         style={{ gap: 2, flexShrink: 0, color: "var(--ink-400)", cursor: "default", minWidth: 44, minHeight: 44, justifyContent: "center" }}
@@ -1398,7 +1393,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     if (activeTab === "reviews") {
       return (
         <div id="biz-panel-reviews" role="tabpanel" aria-labelledby="biz-tab-reviews" className="pf-tab-panel page-pad col gap-14" style={{ paddingTop: 14 }}>
-          {!isGuest && !isOwner && (
+          {!isOwner && (
             <button type="button" className="btn btn-outline btn-block" onClick={() => setReviewing(true)}>
               <Star size={16} /> {t("write_review")}
             </button>
@@ -1426,7 +1421,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
             </div>
           </div>
           {reviews.length === 0 && (
-            <EmptyState emoji="⭐" title={t("no_reviews_yet")} text={isGuest ? t("no_one_reviewed") : t("be_first_review")} />
+            <EmptyState emoji="⭐" title={t("no_reviews_yet")} text={t("be_first_review")} />
           )}
           {reviews.map((rv) => (
             <div key={rv.id} className="card row gap-12" style={{ alignItems: "flex-start", padding: "14px 14px" }}>
@@ -1570,7 +1565,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
     );
   };
 
-  const showTopVisitorSocial = !isGuest && !preview;
+  const showTopVisitorSocial = !preview;
   const topBarSharedProps = {
     variant: "business" as const,
     title: b.name,
@@ -1640,7 +1635,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
 
           {renderTabBody()}
 
-          {!isGuest && !isOwner && (
+          {!isOwner && (
             <div className="page-pad" style={{ paddingTop: 8 }}>
               <button type="button" className="row gap-6 tiny muted center" style={{ width: "100%", padding: 10 }} onClick={() => setReport(true)}>
                 <Flag size={13} /> {t("report_business")}
@@ -1696,7 +1691,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
               {renderTabBody()}
             </div>
 
-            {!isGuest && !isOwner && (
+            {!isOwner && (
               <button type="button" className="row gap-6 tiny muted center" style={{ padding: 6 }} onClick={() => setReport(true)}>
                 <Flag size={13} /> {t("report_business")}
               </button>
@@ -1734,7 +1729,7 @@ function BusinessDetailContent({ id, view = "public", ownerActions, toolbarActio
         </div>
       )}
 
-      {!isGuest && !isOwner && (
+      {!isOwner && (
         <StorefrontMoreSheet
           isOpen={moreOpen}
           onClose={() => setMoreOpen(false)}

@@ -26,7 +26,8 @@ import { useEffect, useState } from "react";
 import { App as CapApp }       from "@capacitor/app";
 import { clearQueryCache } from "@/hooks/useApi";
 import { tokenStore }          from "@/lib/auth";
-import { getSupabase }         from "@/lib/supabaseClient";
+import { clearSupabaseSession, getSupabase } from "@/lib/supabaseClient";
+import { isAuthSessionDeadError } from "@/lib/sessionValidity";
 import { setPushAccount, unregisterPush } from "@/lib/pushNotifications";
 import {
   hasFirebaseWebConfig,
@@ -106,6 +107,17 @@ export function useAuthSession() {
           // no rows.
           sb.realtime.setAuth(data.session.access_token);
           setIsAuthed(true);
+          // Reconcile stale local JWTs against auth.users when online (T-SESSION);
+          // transient offline errors are ignored so offline users stay signed in.
+          void sb.auth.getUser().then(({ error }) => {
+            if (isAuthSessionDeadError(error)) {
+              return clearSupabaseSession(sb).finally(() => {
+                tokenStore.clear();
+                setIsAuthed(false);
+              });
+            }
+            return undefined;
+          }).catch(() => {});
           return;
         }
 
@@ -168,7 +180,17 @@ export function useAuthSession() {
     // proactively refresh before any API call fires to prevent 401 cascades.
     //
     let foregroundCleanup: (() => void) | null = null;
-    const handleForeground = () => { void sb.auth.refreshSession().catch(() => {}); };
+    const handleForeground = () => {
+      void sb.auth.refreshSession().then(({ error }) => {
+        if (isAuthSessionDeadError(error)) {
+          return clearSupabaseSession(sb).finally(() => {
+            tokenStore.clear();
+            setIsAuthed(false);
+          });
+        }
+        return undefined;
+      }).catch(() => {});
+    };
 
     // Capacitor’s App plugin fires appStateChange on native; on the web the
     // plugin backs this with the Page Visibility API. If registering the

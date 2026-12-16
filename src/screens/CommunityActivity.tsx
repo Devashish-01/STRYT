@@ -20,15 +20,15 @@ import { useI18n } from "@/lib/i18n";
  * a consumer screen. See the redesign plan's "Posted deals" decision. */
 export default function CommunityActivity() {
   const nav = useNavigate();
-  const { user, isGuest } = useApp();
+  const { user } = useApp();
   const { t } = useI18n();
   const [viewingPass, setViewingPass] = useState<GroupBuyToken | null>(null);
   const [ordering, setOrdering] = useState<BulkDeal | null>(null);
 
   const { data: myTokens, refetch: refetchTokens } = useQuery(
-    () => (isGuest ? Promise.resolve([]) : bulkService.myTokens()),
-    [user.id, isGuest],
-    isGuest ? undefined : `bulk:tokens:${user.id}`
+    () => bulkService.myTokens(),
+    [user.id],
+    `bulk:tokens:${user.id}`
   );
 
   const tokens = myTokens ?? [];
@@ -40,9 +40,9 @@ export default function CommunityActivity() {
   // pledge's outcome stays reviewable after it drops out of the browse feed.
   // Bulk deals had no equivalent of myGroupBuys until now.
   const { data: myCampaignData, refetch: refetchCampaigns } = useQuery(
-    () => (isGuest ? Promise.resolve([]) : bulkService.myPledgedDeals(user.lat || 0, user.lng || 0)),
-    [user.id, isGuest, user.lat, user.lng],
-    isGuest ? undefined : `bulk:mine:deals:${user.id}`
+    () => bulkService.myPledgedDeals(user.lat || 0, user.lng || 0),
+    [user.id, user.lat, user.lng],
+    `bulk:mine:deals:${user.id}`
   );
   const myCampaigns = myCampaignData ?? [];
 
@@ -51,10 +51,6 @@ export default function CommunityActivity() {
       <AppBar title={t("tab_my_activity")} subtitle={t("bulk_group_buys_subtitle")} />
       <div className="screen-scroll">
         <div className="page-pad col gap-16" style={{ paddingBottom: 24 }}>
-          {isGuest ? (
-            <EmptyState emoji="🔒" title={t("sign_in_see_activity")} text={t("sign_in_activity_desc")} />
-          ) : (
-            <>
               {tokens.length > 0 && (
                 <div>
                   <div className="small semi muted" style={{ marginBottom: 8 }}>{t("your_claim_passes")}</div>
@@ -113,8 +109,6 @@ export default function CommunityActivity() {
                   </button>
                 } />
               )}
-            </>
-          )}
         </div>
       </div>
 

@@ -7,7 +7,6 @@ import { ListSkeleton, ErrorView } from "@/components/states";
 import { RequestCard } from "@/components/cards";
 import { EmptyState } from "@/components/common";
 import { useApp } from "@/store";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { useI18n } from "@/lib/i18n";
 import type { RequestPost } from "@/types";
 
@@ -31,7 +30,6 @@ interface RequestsFeedPanelProps {
 export default function RequestsFeedPanel({ categoryName, radius }: RequestsFeedPanelProps) {
   const nav = useNavigate();
   const { area, user, showToast } = useApp();
-  const requireAuth = useRequireAuth();
   const { t } = useI18n();
   const [params] = useSearchParams();
   // `?view=mine` lets a caller (Profile's "My requests" tile) land straight
@@ -51,8 +49,9 @@ export default function RequestsFeedPanel({ categoryName, radius }: RequestsFeed
   );
   const { data: mineList, loading: mineLoading } = useQueryWithRealtime(
     () => requestService.mine(user.lat || 0, user.lng || 0),
-    // Only this person's own rows can change "mine"; a guest has none.
-    user.id ? "requests" : null, [user.lat, user.lng, user.id], user.id ? `requester_user_id=eq.${user.id}` : undefined, `explore:requests:mine:${user.id}`,
+    // Anonymous requests store requester_user_id = NULL on public.requests, so
+    // an equality filter on requester_user_id misses updates to own anonymous asks.
+    user.id ? "requests" : null, [user.lat, user.lng, user.id], undefined, `explore:requests:mine:${user.id}`,
   );
 
   // Pagination: the first page comes from the realtime-backed query above; any
@@ -83,7 +82,7 @@ export default function RequestsFeedPanel({ categoryName, radius }: RequestsFeed
     }
   }
 
-  const goToAsk = requireAuth(() => nav("/ask"), "Sign in to ask your street");
+  const goToAsk = () => nav("/ask");
 
   const feed = [...(feedPage?.data ?? []), ...extra];
   const mine = mineList ?? [];

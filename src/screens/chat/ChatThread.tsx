@@ -4,7 +4,7 @@ import { useSmartBack } from "@/hooks/useSmartBack";
 import { ArrowLeft, Send, Phone, Image as ImageIcon, Check, DotsThree, Flag, Ban, Store } from "@/components/Icons";
 import PreSendAttributionBar, { type ChatReplyingPersona } from "@/components/chat/PreSendAttributionBar";
 import { chatService, inboxScopeFor, MESSAGE_PAGE_SIZE } from "@/services/engagement/chatService";
-import { uploadService } from "@/services";
+import { uploadService, isTrustedStorageImageUrl } from "@/services/core/uploadService";
 import { socialService } from "@/services/engagement/socialService";
 import { useQuery, useQueryWithRealtime } from "@/hooks/useApi";
 import { SafeImg, EmptyState } from "@/components/common";
@@ -497,15 +497,15 @@ function ChatThreadContent({ id }: { id: string }) {
                 <>
                   {msg.kind === "STORY_REPLY" && (
                     <div className={`chat-story-ref${isMe ? " me" : ""}`}>
-                      {typeof msg.meta?.imageUrl === "string" && msg.meta.imageUrl && (
+                      {typeof msg.meta?.imageUrl === "string" && (isTrustedStorageImageUrl(msg.meta.imageUrl) || msg.meta.imageUrl.startsWith("/")) && (
                         <img src={msg.meta.imageUrl} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                       )}
                       <span>{isMe ? t("chat_story_reply_you") : t("chat_story_reply_them")}</span>
                     </div>
                   )}
-                  {msg.imageUrl && (
+                  {isTrustedStorageImageUrl(msg.imageUrl) && (
                     <img
-                      src={msg.imageUrl}
+                      src={msg.imageUrl!}
                       alt=""
                       style={{ maxWidth: "60%", borderRadius: 14, marginBottom: msg.body ? 4 : 0, cursor: "pointer" }}
                       onClick={() => setActivePhoto(msg.imageUrl!)}

@@ -5,6 +5,7 @@ import { AppBar, EmptyState, SafeImg } from "@/components/common";
 import { formatOrderDateTime, inr } from "@/lib/format";
 import { NoDealsIllustration, NoAppointmentsIllustration } from "@/components/illustrations";
 import { requestService, appointmentService, businessService, providerService } from "@/services";
+import { resolvePaymentUpiId } from "@/services/engagement/upiDestination";
 import { useQueryWithRealtime } from "@/hooks/useApi";
 import { ListSkeleton, ErrorView } from "@/components/states";
 import { ChevronRight, Package, Store, CreditCard, MapPin } from "@/components/Icons";
@@ -151,17 +152,17 @@ export default function Agreements() {
   async function openPay(apt: AppointmentRecord) {
     setLoadingPay(apt.id);
     try {
-      let upiId: string | null = null;
-      let deposit: number | undefined;
-      if (apt.targetType === "BUSINESS") {
-        const b = await businessService.get(apt.targetId);
-        upiId = b?.upiId ?? null;
-        deposit = (b as any)?.depositPercent;
-      } else {
-        const p = await providerService.get(apt.targetId);
-        upiId = p?.upiId ?? null;
-        deposit = (p as any)?.depositPercent;
-      }
+      const [resolvedUpi, listing] = await Promise.all([
+        resolvePaymentUpiId({
+          targetType: apt.targetType,
+          targetId: apt.targetId,
+          contextType: "APPOINTMENT",
+          contextId: apt.id,
+        }),
+        apt.targetType === "BUSINESS" ? businessService.get(apt.targetId) : providerService.get(apt.targetId),
+      ]);
+      const upiId = resolvedUpi ?? listing?.upiId ?? null;
+      const deposit = (listing as any)?.depositPercent;
       setPayBizUpiId(upiId);
       setPayDepositPercent(deposit);
       setPayingApt(apt);

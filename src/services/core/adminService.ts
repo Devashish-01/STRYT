@@ -788,13 +788,10 @@ export const adminService = {
   // to `as any` are for the pending_* / location_review_status columns, which
   // are new and not yet in the generated database.types.ts.
 
-  /** Businesses with a location change awaiting review (status 'PENDING'). */
+  /** Businesses with a location change awaiting review (isolated via admin_pending_relocations RPC). */
   async pendingLocationChanges(): Promise<PendingLocationChange[]> {
     const sb = getSupabase();
-    const { data, error } = await (sb.from("businesses") as any)
-      .select("id, name, cover_image, lat, lng, pending_lat, pending_lng, owner_user_id")
-      .eq("location_review_status", "PENDING")
-      .order("pending_location_requested_at", { ascending: true });
+    const { data, error } = await (sb.rpc as any)("admin_pending_relocations");
     throwIfError(error);
     return (data ?? []).map((b: any) => ({
       id: b.id,
@@ -808,33 +805,13 @@ export const adminService = {
     }));
   },
 
-  /** Approve: promote the staged coords onto the live lat/lng (geom re-syncs
-   *  automatically via the businesses_geom trigger), clear staging, notify owner. */
+  /** Approve: promote staged coords from listing_pending_relocations onto live lat/lng on server and notify owner. */
   async approveLocationChange(id: string) {
     const sb = getSupabase();
-    const { data: biz, error: readErr } = await (sb.from("businesses") as any)
-      .select("owner_user_id, pending_lat, pending_lng")
-      .eq("id", id)
-      .maybeSingle();
-    throwIfError(readErr);
-    if (!biz || biz.pending_lat == null || biz.pending_lng == null) {
-      throw new Error("No pending location to approve for this business.");
-    }
-
-    const { error } = await (sb.from("businesses") as any)
-      .update({
-        lat: biz.pending_lat,
-        lng: biz.pending_lng,
-        pending_lat: null,
-        pending_lng: null,
-        location_review_status: "NONE",
-        pending_location_requested_at: null,
-      })
-      .eq("id", id);
+    const { data: ownerId, error } = await (sb.rpc as any)("admin_approve_relocation", { p_business_id: id });
     throwIfError(error);
 
-    const ownerId = biz.owner_user_id as string | undefined;
-    if (ownerId) {
+    if (typeof ownerId === "string" && ownerId) {
       try {
         await notificationService.send(
           ownerId,
@@ -850,29 +827,16 @@ export const adminService = {
     return { ok: true };
   },
 
-  /** Reject: discard the staged coords and reset status. Live location is left
-   *  exactly as it was; the owner is notified (with an optional reason). */
+  /** Reject: discard staged coords from listing_pending_relocations, preserve live coords, and notify owner. */
   async rejectLocationChange(id: string, reason?: string) {
     const sb = getSupabase();
-    const { data: biz, error: readErr } = await sb
-      .from("businesses")
-      .select("owner_user_id")
-      .eq("id", id)
-      .maybeSingle();
-    throwIfError(readErr);
-
-    const { error } = await (sb.from("businesses") as any)
-      .update({
-        pending_lat: null,
-        pending_lng: null,
-        location_review_status: "NONE",
-        pending_location_requested_at: null,
-      })
-      .eq("id", id);
+    const { data: ownerId, error } = await (sb.rpc as any)("admin_reject_relocation", {
+      p_business_id: id,
+      p_reason: reason ?? null,
+    });
     throwIfError(error);
 
-    const ownerId = biz?.owner_user_id as string | undefined;
-    if (ownerId) {
+    if (typeof ownerId === "string" && ownerId) {
       try {
         await notificationService.send(
           ownerId,

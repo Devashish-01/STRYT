@@ -21,6 +21,7 @@ import RequireDeliveryAgent from "./components/RequireDeliveryAgent";
 import PinGateSheet from "./components/PinGateSheet";
 import { PartSwitchSheet } from "./components/PartSwitchSheet";
 import BatteryOptimizationSheet from "./components/BatteryOptimizationSheet";
+import NativeUpdateGate from "./components/NativeUpdateGate";
 import StartupLocation from "./components/StartupLocation";
 import SellerFeatureGuard from "./components/SellerFeatureGuard";
 import RecentHatsNotifications from "./components/RecentHatsNotifications";
@@ -44,6 +45,7 @@ import { App as CapApp } from "@capacitor/app";
 import { StatusBar, Style } from "@capacitor/status-bar";
 
 // Auth & onboarding
+const Landing = lazy(() => import("./screens/Landing"));
 const Splash = lazy(() => import("./screens/Splash"));
 const PhoneEntry = lazy(() => import("./screens/auth/PhoneEntry"));
 const OtpVerify = lazy(() => import("./screens/auth/OtpVerify"));
@@ -271,64 +273,6 @@ function AppShellSkeleton() {
   );
 }
 
-/**
- * Routes a signed-out visitor is allowed to browse (see GUEST_MODE_PLAN.md).
- *
- * The third tier between PublicOnlyLayout (auth screens, bounce you OUT once
- * signed in) and ProtectedLayout (bounce you out unless signed in): this one
- * never redirects on auth at all — guest and signed-in both get through.
- *
- * Guests are NOT gated on `profileReady`: they have no profile to wait for, so
- * that check would strand them on the app-shell skeleton forever.
- *
- * Note this guards *viewing* only. Every action a guest can reach from these
- * screens is separately gated by `useRequireAuth()` at the point of tap — the
- * button stays visible on purpose, because a guest discovering the feature and
- * being asked to sign in is the entire point of guest mode.
- */
-function GuestOrAuthLayout() {
-  const { isAuthed, authReady, profileReady, profileLoadError, user } = useApp();
-  const location = useLocation();
-
-  const isAuthCallback = isAuthCallbackUrl();
-
-  // Still resolving, or mid-OAuth-handoff: wait rather than briefly rendering
-  // the guest experience to someone who does have a session.
-  if (!authReady || isAuthCallback) {
-    return <AuthSplash />;
-  }
-
-  // Signed in but profile still hydrating — same skeleton as ProtectedLayout,
-  // so a signed-in user's experience of these routes is unchanged.
-  if (isAuthed && !profileReady) {
-    return <AppShellSkeleton />;
-  }
-
-  // A signed-in user gets the same account gates here as on ProtectedLayout routes. These screens (Home, Explore,
-  // shop/provider pages, Search, Map) are where most actions start, and they used to skip every gate: an account
-  // scheduled for deletion kept booking and messaging from Home, and a user who hadn't accepted the current terms
-  // or finished first-login onboarding never saw those screens (E2E-029). Same order as ProtectedLayout.
-  if (isAuthed && (profileLoadError || !user.id)) return <ProfileLoadError />;
-  if (isAuthed && user.id) {
-    const gate = accountGate(user);
-    if (gate === "SUSPENDED") return <Navigate to="/auth/suspended" replace />;
-    if (gate === "DELETION_PENDING") {
-      return <Navigate to="/auth/deletion-pending" replace />;
-    }
-    if (gate === "TERMS") {
-      returnTo.remember(location.pathname + location.search);
-      return <Navigate to="/auth/terms" replace />;
-    }
-    if (gate === "ONBOARD") {
-      // Onboarding's finish() consumes this, so a shared shop link opened by a brand-new user lands back on the shop.
-      returnTo.remember(location.pathname + location.search);
-      return <Navigate to="/auth/onboard" replace />;
-    }
-  }
-
-  return <Outlet />;
-}
-
 function ProtectedLayout() {
   const { isAuthed, authReady, profileReady, profileLoadError, user, activeContext } = useApp();
   const location = useLocation();
@@ -355,7 +299,7 @@ function ProtectedLayout() {
       return <Navigate to="/admin/login" replace />;
     }
     returnTo.remember(location.pathname + location.search);
-    return <Navigate to="/auth/phone" replace />;
+    return <Navigate to="/login" replace />;
   }
 
   // We have a session but the real profile hasn't loaded yet — wait rather
@@ -476,6 +420,7 @@ function ContextHomeRedirect() {
 function isAuthOrPublicScreen(pathname: string): boolean {
   return (
     pathname === "/" ||
+    pathname === "/login" ||
     pathname.startsWith("/auth/") ||
     pathname.startsWith("/admin/login") ||
     pathname.startsWith("/track/") ||
@@ -486,6 +431,7 @@ function isAuthOrPublicScreen(pathname: string): boolean {
 
 const ROUTE_TITLES: Record<string, string> = {
   "/": "STRYT - Local street discoveries & trusted pros",
+  "/login": "Log in · STRYT",
   "/home": "Home · STRYT",
   "/explore": "Explore · STRYT",
   "/map": "Map · STRYT",
@@ -577,7 +523,6 @@ export default function App() {
     dismissNotifExplainer,
     isAuthed,
     authReady,
-    isGuest,
     profileReady,
     profileLoadError,
     user,
@@ -771,7 +716,8 @@ export default function App() {
         <Routes>
           {/* Public only auth routes */}
           <Route element={<PublicOnlyLayout />}>
-            <Route path="/" element={<Splash />} />
+            <Route path="/" element={Capacitor.isNativePlatform() ? <Splash /> : <Landing />} />
+            <Route path="/login" element={<Splash />} />
             <Route path="/auth/phone" element={<PhoneEntry />} />
             <Route path="/auth/otp" element={<OtpVerify />} />
           </Route>
@@ -783,60 +729,36 @@ export default function App() {
               still switch into the admin account here. */}
           <Route path="/admin/login" element={<AdminLogin />} />
 
-          {/* Public legal / policy documents. Un-guarded so guests can read them
-              and, crucially, so a signed-in user can open them from the Terms-
-              acceptance gate before agreeing (the gate lives in ProtectedLayout,
-              which these routes sit outside of). */}
+          {/* Public legal / policy documents. Un-guarded so everyone can read them
+              before signing in, and so a signed-in user can open them from the
+              Terms-acceptance gate before agreeing. */}
           {/* An admin-suspended account lands here and is signed out; outside every layout so it stays readable. */}
           <Route path="/auth/suspended" element={<AccountSuspended />} />
           <Route path="/legal" element={<LegalIndex />} />
           <Route path="/legal/:slug" element={<LegalDoc />} />
 
-          {/* Public user guide & FAQ — same "readable before you're signed in
-              or committed" reasoning as /legal above. */}
+          {/* Public user guide & FAQ — readable before signing in. */}
           <Route path="/guide" element={<GuideIndex />} />
           <Route path="/guide/:slug" element={<GuideDoc />} />
 
-          {/* Browsable signed-out — a guest sees these (capped to 1 km), and so
-              does a signed-in user. Actions inside them are gated individually
-              via useRequireAuth(). See GUEST_MODE_PLAN.md §3 for what's in this
-              list and why. Add to this list deliberately; never invert it. */}
-          <Route element={<GuestOrAuthLayout />}>
+          {/* Protected routes — every app screen requires a signed-in account. */}
+          <Route element={<ProtectedLayout />}>
             <Route path="/home" element={<Home />} />
             <Route path="/explore" element={<Explore />} />
-            {/* Retired: request browsing is now Explore's "Requests" tab.
-                Redirect rather than 404 — kept inside GuestOrAuthLayout, the
-                same guard /explore already carries, so a signed-out visitor
-                following an old /requests link or bookmark isn't newly
-                bounced to sign-in. */}
             <Route path="/requests" element={<Navigate to="/explore?tab=requests" replace />} />
             <Route path="/request/:id" element={<RequestDetail />} />
             <Route path="/business/:id" element={<BusinessDetail />} />
             <Route path="/provider/:id" element={<ProviderDetail />} />
             <Route path="/place/:id" element={<PlaceDetail />} />
-            {/* Retired: bulk buying is now part of Community itself (group
-                buys join inline in the feed, deals get their own section).
-                Redirect rather than 404 — kept inside GuestOrAuthLayout so a
-                signed-out visitor following an old /bulk link or bookmark
-                lands on Community, not bounced to sign-in. */}
             <Route path="/bulk" element={<Navigate to="/community-hub" replace />} />
             <Route path="/community/activity" element={<CommunityActivity />} />
             <Route path="/search" element={<Search />} />
             <Route path="/categories" element={<AllCategories />} />
             <Route path="/category/:id" element={<CategoryListing />} />
-            {/* Guests get the map too, pinned to 1 km (the radius strip is
-                hidden for them — see MapView). */}
             <Route path="/map" element={<MapView />} />
-            {/* Read-only for guests — reading a post is "seeing", so the detail
-                page opens too (a feed you can't tap into isn't browsable).
-                Every write inside it (like/vote/comment/recommend) is gated by
-                useRequireAuth; composing a new post is protected below. */}
             <Route path="/community-hub" element={<CommunityHub />} />
             <Route path="/community/:id" element={<CommunityPostDetail />} />
-          </Route>
 
-          {/* Protected routes */}
-          <Route element={<ProtectedLayout />}>
             <Route path="/auth/terms" element={<TermsAccept />} />
             <Route path="/auth/onboard" element={<UserOnboard />} />
             <Route path="/auth/deletion-pending" element={<DeletionPending />} />
@@ -1047,11 +969,12 @@ export default function App() {
       <UserProfileSheet />
       <PinGateSheet />
       <BatteryOptimizationSheet />
+      <NativeUpdateGate />
       <StartupLocation
         key={user.id || "guest"}
         onPromptChange={setLocationPromptOpen}
         enabled={showDesktopSidebar && !location.pathname.startsWith("/admin") &&
-          (isGuest || (isAuthed && profileReady && !profileLoadError && Boolean(user.id) && accountGate(user) === "READY"))}
+          isAuthed && profileReady && !profileLoadError && Boolean(user.id) && accountGate(user) === "READY"}
       />
       {/* Delivery location sharing outlives any one screen (it used to stop when the rider left the console). */}
       <DeliveryTrackingRunner />

@@ -10,6 +10,7 @@ import { upiOrderNote } from "@/lib/dayNumber";
 import { PaymentMethodPanel } from "@/components/PaymentMethodPanel";
 import { PaymentClaimStatusBanner } from "@/components/PaymentClaimStatusBanner";
 import { usePaymentClaimController } from "@/hooks/usePaymentClaimController";
+import { useResolvedPaymentUpi } from "@/hooks/useResolvedPaymentUpi";
 import type { WalkInPaymentOperation } from "@/lib/paymentClaims";
 import type { CatalogItem, PaymentMethod } from "@/types";
 
@@ -47,6 +48,12 @@ export function WalkInPaySheet({
   const [cart, setCart] = useState<Record<string, number>>(initialCart);
   const [inlineAmountErr, setInlineAmountErr] = useState<string | null>(null);
   const dayNo = useMyDayNo(targetId, true);
+  const resolvedUpiId = useResolvedPaymentUpi({
+    initialUpiId: businessUpiId,
+    targetType: "BUSINESS",
+    targetId,
+    contextType: "WALK_IN",
+  });
 
   function add(itemId: string, delta: number) {
     if (claimCtrl.isBusy || claimCtrl.isLocked) return;
@@ -258,7 +265,7 @@ export function WalkInPaySheet({
             </div>
 
             <PaymentMethodPanel
-              businessUpiId={businessUpiId}
+              businessUpiId={resolvedUpiId}
               businessName={businessName}
               amount={total}
               txnNote={upiOrderNote({ dayNo, fallback: operation === "SERVICE_PAYMENT" ? "Service" : "Purchase" })}

@@ -34,7 +34,7 @@ export function RecenterButton({
 }: {
   radiusKm: number;
   /** Fired with the calibrated GPS fix once the camera has moved. */
-  onRecentered?: (lat: number, lng: number, accuracy?: number) => void;
+  onRecentered?: (lat: number, lng: number, accuracy?: number, opts?: { explicitTap?: boolean }) => void;
   /** Fired when Precise GPS is locked to Approximate, denied, or device GPS is off. */
   onPermissionIssue?: (issue: PreciseIssueMode) => void;
   /** Locate silently on first open when permission is already granted. */
@@ -68,7 +68,7 @@ export function RecenterButton({
       window.clearTimeout(hintTimer);
       if (res.status === "calibrated" && res.fix) {
         recenterMap(res.fix.lat, res.fix.lng);
-        onRecentered?.(res.fix.lat, res.fix.lng, res.fix.accuracy);
+        onRecentered?.(res.fix.lat, res.fix.lng, res.fix.accuracy, { explicitTap: !silent });
         if (!silent && typeof res.fix.accuracy === "number") {
           showToast(tf("map_precise_updated", { m: Math.max(1, Math.round(res.fix.accuracy)) }));
         }
@@ -106,9 +106,10 @@ export function RecenterButton({
     <MapLocateButton
       icon="navigation"
       busy={calibrating}
-      className="icon-btn map-glass-panel map-fab-recenter"
-      ariaLabel={t("map_recenter_aria")}
-      title={t("map_locate_hint")}
+      label={t("map_gps_pill_cta")}
+      className="map-glass-panel map-fab-recenter"
+      ariaLabel={t("map_use_current_gps")}
+      title={t("map_use_current_gps")}
       onLocate={() => handleLocate(false)}
     />
   );

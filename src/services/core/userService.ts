@@ -1,6 +1,7 @@
 import { onboardingService } from "./onboardingService";
 import { getSupabase, currentUserId } from "@/lib/supabaseClient";
 import { throwIfError, toApiError } from "@/lib/supabasePage";
+import { isAuthSessionDeadError, SessionDeadError } from "@/lib/sessionValidity";
 import { toCamel, toSnake } from "@/lib/caseMap";
 import type { TablesUpdate } from "@/lib/dbTypes";
 import type { PublicUser, CurrentUser } from "@/types";
@@ -67,8 +68,14 @@ function relDate(iso: string | null): string {
 export const userService = {
   async me(): Promise<CurrentUser> {
     const sb = getSupabase();
-    const { data: { user: au } } = await sb.auth.getUser();
-    if (!au) throw toApiError({ code: "UNAUTHENTICATED", message: "Not signed in" }, 401);
+    const { data: { user: au }, error: authErr } = await sb.auth.getUser();
+    if (authErr) {
+      if (isAuthSessionDeadError(authErr)) {
+        throw new SessionDeadError(authErr.message);
+      }
+      throw authErr;
+    }
+    if (!au) throw new SessionDeadError("Not signed in");
     const uid = au.id;
 
     // Never bypass the terms gate after a failed read; run the independent
@@ -112,49 +119,38 @@ export const userService = {
     const termsAcceptedAt = (tRow?.terms_accepted_at ?? null) as string | null;
 
     throwIfError(error);
-    if (data) {
-      const u = toCamel<CurrentUser>(data);
-      // alias isn't a sensitive field, but get_own_profile() may predate it —
-      // merge it from a plain select so the user's own handle always loads.
-      if (u.alias === undefined) {
-        const { data: aliasRow } = await sb.from("users").select("alias").eq("id", uid).maybeSingle();
-        if (aliasRow) u.alias = (aliasRow as { alias?: string | null }).alias ?? null;
-      }
-
-      if (delReq) {
-        u.deletionScheduledAt = deletionPurgeAt(delReq.created_at).toISOString();
-      } else {
-        u.deletionScheduledAt = null;
-      }
-
-      u.termsAcceptedVersion = termsAcceptedVersion;
-      u.termsAcceptedAt = termsAcceptedAt;
-      u.suspendedAt = (suspension as { suspended_at?: string } | null)?.suspended_at ?? null;
-      u.suspensionReason = (suspension as { reason?: string } | null)?.reason ?? null;
-      return { ...u, ...onboarding };
+    let profileRow = data;
+    if (!profileRow) {
+      // customer_onboarding("read") runs concurrently above and creates a brand-new auth
+      // account's profile row if missing; re-read once after onboarding settles, and
+      // never synthesize a ghost profile if the account is deleted/absent on the server.
+      const { data: retryRow, error: retryErr } = await sb.rpc("get_own_profile").maybeSingle();
+      throwIfError(retryErr);
+      profileRow = retryRow;
     }
-    // Row missing — happens for Google OAuth / phone-auth users when the DB trigger hasn't run or completed yet.
-    // Upsert a seed row so FK constraints on requests / proposals don't block the user.
-    // Never fall back to the phone number as a display name — a bare number
-    // reads as broken and leaks the phone everywhere the name is shown. Leaving
-    // it "New user" routes them through onboarding to pick a real name.
-    const name = (au.user_metadata?.full_name as string | undefined)
-      || (au.email ? au.email.split("@")[0] : undefined)
-      || "New user";
-    const avatar = (au.user_metadata?.avatar_url as string | undefined)
-      || (au.user_metadata?.picture as string | undefined)
-      || null;
-    const { error: upsertErr } = await sb.from("users").upsert(
-      { id: uid, name, phone: au.phone ?? null, email: au.email ?? null, avatar, roles: ["customer"] },
-      { onConflict: "id", ignoreDuplicates: true }
-    );
-    if (upsertErr) console.warn("me (profile self-heal):", upsertErr.message);
-    return {
-      ...toCamel<CurrentUser>({ id: uid, name, phone: au.phone ?? null, email: au.email ?? null, avatar, roles: ["customer"], area: null, city: null, lat: 0, lng: 0, rating_avg: 0, rating_count: 0, language: "en", notification_radius_km: 5, deletion_scheduled_at: null, onboarding_completed_at: null }),
-      termsAcceptedVersion,
-      termsAcceptedAt,
-      ...onboarding,
-    };
+    if (!profileRow) {
+      throw new SessionDeadError("PROFILE_NOT_FOUND");
+    }
+
+    const u = toCamel<CurrentUser>(profileRow);
+    // alias isn't a sensitive field, but get_own_profile() may predate it —
+    // merge it from a plain select so the user's own handle always loads.
+    if (u.alias === undefined) {
+      const { data: aliasRow } = await sb.from("users").select("alias").eq("id", uid).maybeSingle();
+      if (aliasRow) u.alias = (aliasRow as { alias?: string | null }).alias ?? null;
+    }
+
+    if (delReq) {
+      u.deletionScheduledAt = deletionPurgeAt(delReq.created_at).toISOString();
+    } else {
+      u.deletionScheduledAt = null;
+    }
+
+    u.termsAcceptedVersion = termsAcceptedVersion;
+    u.termsAcceptedAt = termsAcceptedAt;
+    u.suspendedAt = (suspension as { suspended_at?: string } | null)?.suspended_at ?? null;
+    u.suspensionReason = (suspension as { reason?: string } | null)?.reason ?? null;
+    return { ...u, ...onboarding };
   },
 
   /** Record a clickwrap acceptance of the current LEGAL_VERSION (writes the
@@ -208,14 +204,12 @@ export const userService = {
       .maybeSingle();
     throwIfError(error);
 
-    // Sync avatar, name and location changes to any provider profile owned by this user. Coordinates used to be
-    // left behind, so editing your address in Profile moved you but left your service listing at the old spot (PROF-8).
-    if (patch.avatar !== undefined || patch.name !== undefined || patch.lat !== undefined || patch.lng !== undefined) {
+    // Sync avatar and name changes to any provider profile owned by this user,
+    // without moving the provider's listed service coordinates when the customer pin moves.
+    if (patch.avatar !== undefined || patch.name !== undefined) {
       const provPatch: TablesUpdate<"providers"> = {};
       if (patch.avatar !== undefined) provPatch.avatar = patch.avatar;
       if (patch.name !== undefined) provPatch.display_name = patch.name;
-      if (patch.lat !== undefined) provPatch.lat = patch.lat as number;
-      if (patch.lng !== undefined) provPatch.lng = patch.lng as number;
       const { error: provErr } = await sb.from("providers").update(provPatch).eq("user_id", uid);
       if (provErr) console.warn("update (provider sync):", provErr.message);
     }
@@ -306,8 +300,6 @@ export const userService = {
     if (area !== undefined) patch.area = area || null;
     const { error } = await sb.from("users").update(patch).eq("id", uid);
     throwIfError(error);
-    const { error: provErr } = await sb.from("providers").update({ lat, lng }).eq("user_id", uid);
-    if (provErr) console.warn("autoSyncLocation (provider sync):", provErr.message);
   },
 
   async setLocation(lat: number, lng: number, area?: string, expectedUserId?: string) {
@@ -323,15 +315,9 @@ export const userService = {
     const { error } = await sb.from("users").update(patch).eq("id", uid);
     throwIfError(error);
 
-    // Business premises are frozen server-side (see enforce_business_location_freeze)
-    // and must never follow the owner's personal map pin — only the user row moves here.
-
-    // 2. Sync to any provider profiles owned by the user
-    const { error: provErr } = await sb.from("providers")
-      .update({ lat, lng })
-      .eq("user_id", uid);
-    if (provErr) console.warn("setLocation (provider sync):", provErr.message);
-
+    // Business premises and provider service locations are frozen against
+    // background user-pin syncing (SEC-04) — only deliberate service-location
+    // edits move a provider listing.
     return { ok: true };
   },
 
@@ -439,6 +425,7 @@ export const userService = {
       phone: ur.phone ?? undefined,
       email: ur.email ?? undefined,
       distanceKm: ur.distance_km ?? undefined,
+      distanceBand: ur.distance_band ?? null,
       showPostsPublicly: ur.show_posts_publicly ?? true,
       showAsksPublicly: ur.show_asks_publicly ?? true,
       showBadgesPublicly: ur.show_badges_publicly ?? true,

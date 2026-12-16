@@ -74,6 +74,9 @@ export default function QueueManager() {
   const [nudging, setNudging] = useState<string | null>(null);
   const [calling, setCalling] = useState(false);
   const [exitingIds, setExitingIds] = useState<Set<string>>(new Set());
+  // Rows whose "Arrived" write is still in flight: "Done" takes that button's place immediately, so it stays
+  // disabled until the write lands, or the second tap races the first.
+  const [arrivingIds, setArrivingIds] = useState<Set<string>>(new Set());
   const [view, setView] = useState<"LIVE" | "HISTORY">("LIVE");
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [walkInName, setWalkInName] = useState("");
@@ -269,11 +272,18 @@ export default function QueueManager() {
   async function markArrived(token: Token) {
     const now = new Date().toISOString();
     setCalled((c) => c.map((x) => (x.id === token.id ? { ...x, arrivedAt: now } : x)));
+    setArrivingIds((s) => new Set(s).add(token.id));
     try {
       await businessService.markArrived(token.id);
     } catch (e) {
       setCalled((c) => c.map((x) => (x.id === token.id ? { ...x, arrivedAt: null } : x)));
       showToast(errorMessage(e, "Couldn't mark arrived — try again"));
+    } finally {
+      setArrivingIds((s) => {
+        const next = new Set(s);
+        next.delete(token.id);
+        return next;
+      });
     }
   }
 
@@ -504,7 +514,7 @@ export default function QueueManager() {
                         <div className="tiny muted row gap-4 center-v"><Users size={11} /> {t.partySize} · {arrived ? arrivedAgoLabel(t.arrivedAt as string) : "called"}</div>
                       </div>
                       {arrived ? (
-                        <button className="btn btn-green btn-sm" style={{ minHeight: 44, padding: "8px 14px" }} onClick={() => serveToken(t, "called")}>
+                        <button className="btn btn-green btn-sm" style={{ minHeight: 44, padding: "8px 14px" }} disabled={arrivingIds.has(t.id)} onClick={() => serveToken(t, "called")}>
                           <Check size={15} /> Done
                         </button>
                       ) : (

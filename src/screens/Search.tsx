@@ -15,10 +15,8 @@ import { errorMessage } from "@/lib/errorMessage";
 import { track, EVENTS } from "@/lib/analytics";
 import RadiusDropdown from "@/components/RadiusDropdown";
 import { useViewerRadius } from "@/hooks/useViewerRadius";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { normalizeSearchText } from "@/lib/searchText";
 import { nextWidenRadius } from "@/lib/widenRadius";
-import { GUEST_RADIUS_KM } from "@/lib/guestMode";
 import { WORLD_RADIUS_KM } from "@/utils/constants";
 import {
   formatSearchRadius,
@@ -57,10 +55,10 @@ export default function Search() {
   const [recent, setRecent] = useState<string[]>(loadRecent);
   const [openOnly, setOpenOnly] = useState(false);
   const [removingSavedId, setRemovingSavedId] = useState<string | null>(null);
-  const { user, showToast, isGuest } = useApp();
+  const { user, showToast } = useApp();
   const { t, tf } = useI18n();
   const { radiusKm, setRadiusKm } = useViewerRadius();
-  const effectiveRadiusKm = isGuest ? Math.min(radiusKm, GUEST_RADIUS_KM) : radiusKm;
+  const effectiveRadiusKm = radiusKm;
   // Single authoritative search origin — never substitute a city centroid when missing.
   const hasLocation = hasValidCoordinates(user.lat, user.lng);
   const searchOrigin = useMemo(
@@ -69,7 +67,7 @@ export default function Search() {
   );
   const originLat = searchOrigin?.lat;
   const originLng = searchOrigin?.lng;
-  const widerKm = !isGuest && hasLocation && effectiveRadiusKm < WORLD_RADIUS_KM ? nextWidenRadius(effectiveRadiusKm) ?? WORLD_RADIUS_KM : null;
+  const widerKm = hasLocation && effectiveRadiusKm < WORLD_RADIUS_KM ? nextWidenRadius(effectiveRadiusKm) ?? WORLD_RADIUS_KM : null;
 
   // Debounce input so we don't hit the API on every keystroke.
   useEffect(() => {
@@ -94,7 +92,6 @@ export default function Search() {
   const saved = savedSearches ?? [];
   const matchesQuery = (s: { query: string }) => normalizeSearchText(s.query).toLowerCase() === query;
   const isSaved = saved.some(matchesQuery);
-  const requireAuth = useRequireAuth();
 
   // Load-more pagination — advances whichever stream still has more rows,
   // guarded by searchEpochRef so an in-flight response after radius/query change is discarded.
@@ -133,7 +130,7 @@ export default function Search() {
       surface: "search",
       has_query: true,
       result_count: results.businesses.data.length + results.providers.data.length,
-      is_guest: isGuest,
+      is_guest: false,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results, loading]);
@@ -290,8 +287,7 @@ export default function Search() {
     }
   }
 
-  // An alert needs an account: a guest is taken to sign in and comes back to the same search.
-  const toggleSaveSearch = requireAuth(async () => {
+  const toggleSaveSearch = async () => {
     if (!debounced) return;
     try {
       if (isSaved) {
@@ -305,7 +301,7 @@ export default function Search() {
     } catch (e) {
       showToast(errorMessage(e) || t("search_alert_update_failed"));
     }
-  }, t("search_alert_sign_in"));
+  };
 
   return (
     <div className="screen screen-boxed">
@@ -421,9 +417,7 @@ export default function Search() {
                 illustration={<NoResultsIllustration />}
                 emoji="🤷"
                 title={tf("search_no_results", { query: debounced })}
-                text={isGuest
-                  ? t("radius_guest_limit_hint")
-                  : hasLocation && effectiveRadiusKm < WORLD_RADIUS_KM
+                text={hasLocation && effectiveRadiusKm < WORLD_RADIUS_KM
                     ? tf("search_no_results_radius_hint", { radius: radiusLabel })
                     : t("search_no_results_hint")}
               />
@@ -432,7 +426,7 @@ export default function Search() {
                   <MapPin size={14} /> {t("search_set_location_cta")}
                 </button>
               )}
-              {hasLocation && !isGuest && (
+              {hasLocation && (
                 <RadiusDropdown value={effectiveRadiusKm} onChange={setRadiusKm} label={t("search_radius")} />
               )}
               {widerKm !== null && (
@@ -475,7 +469,7 @@ export default function Search() {
             <div className="row between align-center wrap gap-8">
               <div className="row gap-10 align-center wrap">
                 {hasLocation && (
-                  <RadiusDropdown value={effectiveRadiusKm} onChange={setRadiusKm} label={t("search_radius")} isGuest={isGuest} onSignIn={() => nav("/auth/phone")} />
+                  <RadiusDropdown value={effectiveRadiusKm} onChange={setRadiusKm} label={t("search_radius")} />
                 )}
                 <span className="small semi" style={{ color: "var(--ink-900)" }}>
                   {total === 1 && partitioned.isComplete ? t("search_result_one") : tf("search_results_count", { count: total })}

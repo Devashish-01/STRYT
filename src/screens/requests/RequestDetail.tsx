@@ -11,7 +11,6 @@ import { Skeleton, ErrorView } from "@/components/states";
 import { Rating, EmptyState, SafeImg } from "@/components/common";
 import { inr } from "@/lib/format";
 import { useApp } from "@/store";
-import GuestSignInPrompt from "@/components/GuestSignInPrompt";
 import ReportSheet from "@/components/ReportSheet";
 import ShareCard from "@/components/ShareCard";
 import { PLACEHOLDER_REQUEST_SHARE } from "@/lib/placeholders";
@@ -29,7 +28,7 @@ import { EVENTS, track } from "@/lib/analytics";
 export default function RequestDetail() {
   const { id = "" } = useParams();
   const nav = useNavigate();
-  const { user, showToast, meToos, isAuthed, isGuest } = useApp();
+  const { user, showToast, meToos } = useApp();
   const { t, tf } = useI18n();
   const { data: r, loading, error, refetch } = useQueryWithRealtime(
     () => requestService.get(id, user.lat || 0, user.lng || 0),
@@ -42,10 +41,10 @@ export default function RequestDetail() {
   // every realtime refetch, so a live-updating page does not inflate the count.
   // Guests are counted too — reach before sign-in is the whole question. Whether the viewer can answer (holds a
   // business or provider hat) separates supply reach from neighbours browsing.
-  const isViewerSeller = !isGuest && (user.roles ?? []).some((r) => r === "business_owner" || r === "provider");
+  const isViewerSeller = (user.roles ?? []).some((r) => r === "business_owner" || r === "provider");
   useEffect(() => {
-    if (id) track(EVENTS.REQUEST_VIEWED, { request_id: id, is_guest: isGuest, is_viewer_seller: isViewerSeller });
-  }, [id, isGuest, isViewerSeller]);
+    if (id) track(EVENTS.REQUEST_VIEWED, { request_id: id, is_guest: false, is_viewer_seller: isViewerSeller });
+  }, [id, isViewerSeller]);
 
   // proposals is a separate table from requests, so the row-level subscription
   // above doesn't cover a new proposal landing — subscribe to it too.
@@ -114,7 +113,7 @@ export default function RequestDetail() {
     );
   }
 
-  const isMine = r.requesterUserId === user.id;
+  const isMine = r.isMine === true || (Boolean(user.id) && r.requesterUserId === user.id);
   const budget = r.budgetMin && r.budgetMax
     ? `${inr(r.budgetMin)} – ${inr(r.budgetMax)}`
     : r.budgetMax
@@ -261,7 +260,7 @@ export default function RequestDetail() {
       <header className="appbar">
         <button className="icon-btn" onClick={() => nav(-1)}><ArrowLeft size={20} /></button>
         <span className="grow bold" style={{ fontSize: 16 }}>{t("request_header")}</span>
-        {!isGuest && <button className="icon-btn" onClick={() => setShare(true)}><Share2 size={18} /></button>}
+        <button className="icon-btn" onClick={() => setShare(true)}><Share2 size={18} /></button>
       </header>
 
       <div className="screen-scroll" style={{ paddingBottom: isMine ? 24 : 92 }}>
@@ -377,7 +376,7 @@ export default function RequestDetail() {
             <EmptyState
               emoji="⏳"
               title={t("no_proposals_yet")}
-              text={isMine ? t("no_proposals_mine") : isGuest ? t("no_proposals_guest") : t("no_proposals_other")}
+              text={isMine ? t("no_proposals_mine") : t("no_proposals_other")}
             />
           ) : (
             <div className="col gap-12">
@@ -552,7 +551,7 @@ export default function RequestDetail() {
           )}
         </div>
 
-        {!isMine && !isGuest && (
+        {!isMine && (
           <div className="page-pad">
             <button className="row gap-6 tiny muted center" style={{ width: "100%", padding: 10 }} onClick={() => setReport(true)}>
               <Flag size={13} /> {t("report_request")}
@@ -566,13 +565,9 @@ export default function RequestDetail() {
           the button becomes a sign-in prompt. */}
       {!isMine && r.status === "OPEN" && (
         <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, background: "var(--surface)", borderTop: "1px solid var(--line)", padding: "var(--space-sm) var(--space-sm) calc(var(--space-sm) + env(safe-area-inset-bottom))", zIndex: 30 }}>
-          {isGuest ? (
-            <GuestSignInPrompt message="Sign in to send a proposal" compact />
-          ) : (
-            <button className="btn btn-primary btn-block" onClick={() => nav(`/request/${r.id}/propose`)}>
-              <Send size={17} /> {t("send_proposal")}
-            </button>
-          )}
+          <button className="btn btn-primary btn-block" onClick={() => nav(`/request/${r.id}/propose`)}>
+            <Send size={17} /> {t("send_proposal")}
+          </button>
         </div>
       )}
 

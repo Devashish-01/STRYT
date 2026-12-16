@@ -11,7 +11,6 @@ import RadiusDropdown from "@/components/RadiusDropdown";
 import { useI18n } from "@/lib/i18n";
 import { haptics } from "@/lib/haptics";
 import { useViewerRadius } from "@/hooks/useViewerRadius";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
 
 
 function getAllIds(cat: Category): string[] {
@@ -20,8 +19,7 @@ function getAllIds(cat: Category): string[] {
 
 export default function AllCategories() {
   const nav = useNavigate();
-  const { user, isGuest } = useApp();
-  const requireAuth = useRequireAuth();
+  const { user } = useApp();
   const { t } = useI18n();
   const [q, setQ] = useState("");
 
@@ -98,8 +96,6 @@ export default function AllCategories() {
           onChange={setRadius}
           accentColor="var(--brand-600)"
           label={t("allcat_radius")}
-          isGuest={isGuest}
-          onSignIn={requireAuth(() => undefined, "Sign in to search further away")}
         />
       </div>
 

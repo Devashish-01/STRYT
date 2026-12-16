@@ -67,28 +67,33 @@ async function suggestPrice(categoryId?: string, _area?: string) {
   if (!categoryId) return null;
   const { data, error } = await admin
     .from("proposals")
-    .select("price, request:requests!request_id(category_id)")
+    .select("price, responder_user_id, request:requests!request_id(category_id)")
     .limit(500);
   if (error || !data) return null;
-  const prices = (data as Array<{ price: number; request: { category_id: string } | null }>)
-    .filter((r) => r.request?.category_id === categoryId && typeof r.price === "number" && r.price > 0)
-    .map((r) => r.price)
-    .sort((a, b) => a - b);
-  // Quotes are private between a requester and a provider: with only a few, an "average" is someone's exact price.
-  if (prices.length < 5) {
+  const matching = (data as Array<{ price: number; responder_user_id: string | null; request: { category_id: string } | null }>)
+    .filter((r) => r.request?.category_id === categoryId && typeof r.price === "number" && r.price > 0);
+  const distinctResponders = new Set(
+    matching.map((r) => r.responder_user_id).filter((id): id is string => typeof id === "string" && id.length > 0),
+  );
+  // Quotes are private between a requester and a provider: require at least 5
+  // quotes from at least 5 distinct responders and coarsen outputs to Rs.50 bands
+  // so adding a synthetic quote cannot infer an individual provider's pricing.
+  if (matching.length < 5 || distinctResponders.size < 5) {
     return { suggestion: null, avg: 0, low: 0, high: 0, count: 0, reason: "Not enough history yet." };
   }
+  const prices = matching.map((r) => r.price).sort((a, b) => a - b);
+  const coarsenBand = (v: number) => Math.max(50, Math.round(v / 50) * 50);
   const sum = prices.reduce((a, b) => a + b, 0);
-  const avg = Math.round(sum / prices.length);
-  const low = prices[Math.floor(prices.length * 0.25)];
-  const high = prices[Math.floor(prices.length * 0.75)];
+  const avg = coarsenBand(sum / prices.length);
+  const low = coarsenBand(prices[Math.floor(prices.length * 0.25)]);
+  const high = Math.max(low, coarsenBand(prices[Math.floor(prices.length * 0.75)]));
   return {
     suggestion: avg,
     avg,
     low,
     high,
-    count: prices.length,
-    reason: `Based on ${prices.length} quotes in this category.`,
+    count: Math.floor(matching.length / 5) * 5,
+    reason: "Based on quotes from multiple providers in this category.",
   };
 }
 
@@ -100,6 +105,7 @@ Deno.serve(async (req: Request) => {
     if (action === "suggest_price") return json(await suggestPrice(payload?.categoryId, payload?.area), 200, cors);
     return json({ error: "unknown_action" }, 400, cors);
   } catch (e) {
-    return json({ error: String(e) }, 500, cors);
+    console.error("[ai-assist] request failed:", e);
+    return json({ error: "ai_assist_error" }, 500, cors);
   }
 });

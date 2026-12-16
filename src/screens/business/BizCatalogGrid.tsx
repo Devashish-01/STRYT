@@ -14,13 +14,12 @@ import type { CatalogItem } from "@/types";
  * instead of a second hand-rolled copy.
  */
 export function BizCatalogGrid({
-  catalog, cart, add, isOwner, isGuest, bizTheme, bookingsOn = true, canOrder = true, onOpenPhoto, onBook,
+  catalog, cart, add, isOwner, bizTheme, bookingsOn = true, canOrder = true, onOpenPhoto, onBook,
 }: {
   catalog: CatalogItem[];
   cart: Record<string, number>;
   add: (itemId: string, delta: number) => void;
   isOwner: boolean;
-  isGuest: boolean;
   bizTheme: BusinessPackage;
   /** Structural "does this business/provider take bookings at all" — hides
    *  the per-item CTA regardless of bizTheme.catalogItemCta.show when false.
@@ -54,14 +53,14 @@ export function BizCatalogGrid({
                 {item.salePrice && <span className="tiny muted" style={{ textDecoration: "line-through" }}>{inr(item.price)}</span>}
               </div>
               {item.stockStatus === "OUT_OF_STOCK" && <span className="badge badge-red" style={{ marginTop: 6 }}>Out of stock</span>}
-              {!isOwner && !isGuest && bookingsOn && bizTheme.catalogItemCta.show && item.stockStatus !== "OUT_OF_STOCK" && (
+              {!isOwner && bookingsOn && bizTheme.catalogItemCta.show && item.stockStatus !== "OUT_OF_STOCK" && (
                 <button
                   className="btn btn-outline btn-sm"
                   style={{ marginTop: 8, fontSize: 11, padding: "4px 10px", color: "var(--biz-accent-strong)", borderColor: "var(--brand-200)", width: "100%" }}
                   onClick={() => onBook(item)}
                 >{bizTheme.catalogItemCta.label}</button>
               )}
-              {!isGuest && !isOwner && canOrder && bizTheme.showCartStepper && item.stockStatus !== "OUT_OF_STOCK" && (
+              {!isOwner && canOrder && bizTheme.showCartStepper && item.stockStatus !== "OUT_OF_STOCK" && (
                 qty === 0 ? (
                   <button
                     className="btn btn-sm btn-block"

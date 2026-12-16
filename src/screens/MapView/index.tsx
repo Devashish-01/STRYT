@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Check, MapPin, X } from "@/components/Icons";
+import { MapPin, Navigation } from "@/components/Icons";
 import Map, { Marker, Source, Layer } from "react-map-gl/maplibre";
 import type { MapEvent, MapRef, ViewStateChangeEvent } from "react-map-gl/maplibre";
 import type { Map as MaplibreMap, StyleSpecification } from "maplibre-gl";
@@ -16,19 +16,16 @@ import { RADIUS_OPTIONS, WORLD_RADIUS_KM } from "@/utils/constants";
 import { useAmbientTheme } from "@/features/ambient/useAmbientTheme";
 import { haversineKm, reverseGeocode } from "@/lib/geocode";
 import PreciseLocationSheet, { type PreciseIssueMode } from "@/components/PreciseLocationSheet";
-import { noteManualLocationChoice } from "@/lib/startupLocation";
 
 import type { Layer as MapLayer } from "./mapIcons";
 import { meIconHtml } from "./mapIcons";
-import { locateWithCalibration } from "@/lib/mapLocate";
-import { RecenterButton, MapEventsController } from "./MapControllers";
+import { getLocationPrecisionState } from "@/lib/mapLocate";
+import { RecenterButton } from "./MapControllers";
 import { SearchBar, type MapSearchState, type ShopResult } from "./SearchBar";
 import type { UnifiedSearchPage } from "@/services/marketplace/discoveryService";
 
 
-import GuestRadiusNotice from "@/components/GuestRadiusNotice";
 import LocationPickerSheet from "@/components/LocationPickerSheet";
-import { GUEST_RADIUS_KM } from "@/lib/guestMode";
 import { useViewerRadius } from "@/hooks/useViewerRadius";
 import { MapMarkers, type Selected } from "./MapMarkers";
 import { MapCarousel, type MapSearchCarouselContext } from "./MapCarousel";
@@ -37,8 +34,6 @@ import MapBottomDock from "./MapBottomDock";
 import { NEXT_DETENT } from "./sheetDetent";
 import { haptics } from "@/lib/haptics";
 import { MapFilterStrip, type ResultFilter } from "./MapFilterStrip";
-import { PickCenterTracker, LocationPinDropOverlay } from "./LocationPinDrop";
-import { useLocationPinDrop } from "./useLocationPinDrop";
 import { useI18n } from "@/lib/i18n";
 import { loadMapboxStyle, makeMapboxTransformRequest } from "./mapboxFallback";
 // maplibre-gl 6 looks for its tile worker next to its own module (new URL("./maplibre-gl-worker.mjs", import.meta.url)),
@@ -190,37 +185,30 @@ function circleGeoJSON(lat: number, lng: number, radiusKm: number, points = 72):
 }
 
 export default function MapView() {
-  const { user, area, refreshUser, showToast, isGuest, setArea, setGuestLocation } = useApp();
+  const { user, area, refreshUser, showToast, setArea } = useApp();
   const [areaPickerOpen, setAreaPickerOpen] = useState(false);
+  const [browsingArea, setBrowsingArea] = useState<string | null>(null);
   const [preciseIssue, setPreciseIssue] = useState<PreciseIssueMode | null>(null);
-  const [driftFix, setDriftFix] = useState<{ lat: number; lng: number; area: string; accuracy?: number } | null>(null);
+  const [gpsBlocked, setGpsBlocked] = useState(false);
   // Where the person actually IS (latest GPS fix this visit). The "you" dot sits here — not at the
-  // searched area, which moves every time they search somewhere else.
+  // searched area, which moves every time they browse somewhere else (DEC-8 / ISSUE-048).
   const [myFix, setMyFix] = useState<{ lat: number; lng: number } | null>(null);
   const locateRef = useRef<(() => void) | null>(null);
-  const [pinLocating, setPinLocating] = useState(false);
-  const [savingDrift, setSavingDrift] = useState(false);
   const { t, tf } = useI18n();
   const location = useLocation();
   const navigate = useNavigate();
-  const pin = useLocationPinDrop(async (lat, lng, label) => {
-    noteManualLocationChoice();
-    if (isGuest) {
-      setGuestLocation({ lat, lng });
-      setArea(label);
-      return;
-    }
-    await userService.setLocation(lat, lng, label, user.id);
-    await refreshUser();
-  }, showToast, (lat, lng) =>
-    viewport.searchAt({ lat, lng, radiusKm: radiusOverride ?? viewport.searched.radiusKm })
-  );
-  const { enterPickMode } = pin;
+  useEffect(() => {
+    let active = true;
+    void getLocationPrecisionState().then((state) => {
+      if (active && (state === "denied" || state === "coarse")) setGpsBlocked(true);
+    });
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (location.state?.pickLocation !== true) return;
-    enterPickMode();
     navigate({ pathname: location.pathname, search: location.search, hash: location.hash }, { replace: true });
-  }, [enterPickMode, location, navigate]);
+    locateRef.current?.();
+  }, [location, navigate]);
   // No lat/lng passed in — the heat layer only needs lampGlow (pure time-of-
   // day), not weather-driven copy, and DesktopSidebar already sets the
   // precedent for calling this arg-less to skip the weather fetch entirely.
@@ -290,6 +278,7 @@ export default function MapView() {
   // (MapMarkers) and the carousel's scroll position (MapCarousel), so tapping
   // either surface updates the other (Phase C, MAP_SNAPCHAT_STYLE_PLAN.md §2.1).
   const [selected, setSelected] = useState<Selected>(null);
+  const [mapZoom, setMapZoom] = useState(13);
 
   const hasMapboxFallback = !!config.mapboxToken;
   const [mapStyle, setMapStyle] = useState<string | StyleSpecification>(FREE_MAP_STYLE);
@@ -306,25 +295,15 @@ export default function MapView() {
   const suppressViewportMoveRef = useRef(false);
   const transformRequest = useMemo(() => makeMapboxTransformRequest(config.mapboxToken), []);
 
-  // Pin-drop "use my location": moves the map (and so the centre pin) to the GPS fix. The pin is
-  // still confirmed by the person, exactly like a hand-placed one.
-  async function locateForPin() {
-    setPinLocating(true);
+  // Persist the calibrated GPS coordinate as the user's real own spot (DEC-8 / ISSUE-048).
+  async function syncGpsLocation(lat: number, lng: number, explicitTap: boolean) {
     try {
-      const res = await locateWithCalibration();
-      if (res.status === "calibrated" && res.fix) {
-        setMyFix({ lat: res.fix.lat, lng: res.fix.lng });
-        const map = mapRef.current?.getMap();
-        map?.easeTo({ center: [res.fix.lng, res.fix.lat], zoom: Math.max(map.getZoom(), 16), duration: 600 });
-        return;
-      }
-      if (res.status === "approximate_locked" || res.status === "denied" || res.status === "gps_off") {
-        setPreciseIssue(res.status);
-        return;
-      }
-      showToast(t("map_gps_unavailable"));
-    } finally {
-      setPinLocating(false);
+      const resolved = await reverseGeocode(lat, lng).catch(() => null);
+      await userService.setLocation(lat, lng, resolved ?? undefined, user.id);
+      await refreshUser();
+      if (resolved) setArea(resolved);
+    } catch {
+      if (explicitTap) showToast(t("map_gps_update_failed"));
     }
   }
 
@@ -421,9 +400,7 @@ export default function MapView() {
   // An explicit "within N km", or null while following the map's zoom.
   const radiusOverride = followZoom ? null : sharedRadiusKm;
 
-  const searchRadiusKm = isGuest
-    ? Math.min(radiusOverride ?? searched.radiusKm, GUEST_RADIUS_KM)
-    : (radiusOverride ?? searched.radiusKm);
+  const searchRadiusKm = radiusOverride ?? searched.radiusKm;
 
   // Picking a radius re-frames the map around it so the ring, the pins and the
   // list all describe the same circle — otherwise "within 10 km" while zoomed
@@ -500,8 +477,22 @@ export default function MapView() {
   // Wraps viewport.onMapMove so a carousel-driven easeTo's moveend/zoomend
   // doesn't reach it — see easeToPoint and suppressViewportMoveRef above.
   function handleMapMoveEnd(e: ViewStateChangeEvent) {
+    const qZoom = Math.round((e.viewState?.zoom ?? mapZoom) * 4) / 4;
+    setMapZoom(qZoom);
     if (suppressViewportMoveRef.current) return;
     viewport.onMapMove(e);
+  }
+
+  function handleZoomToCluster(lat: number, lng: number, targetZoom: number) {
+    const map = mapRef.current?.getMap();
+    if (map) {
+      suppressViewportMoveRef.current = true;
+      map.easeTo({ center: [lng, lat], zoom: targetZoom, duration: 420 });
+      window.setTimeout(() => {
+        suppressViewportMoveRef.current = false;
+      }, 460);
+    }
+    setMapZoom(Math.round(targetZoom * 4) / 4);
   }
 
   // Rounded to ~1km precision so small GPS jitter reuses the same cache entry
@@ -563,7 +554,7 @@ export default function MapView() {
       surface: "map",
       has_query: false,
       result_count: bizPage.data.length + provPage.data.length,
-      is_guest: isGuest,
+      is_guest: false,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bizPage, provPage, bizLoading, provLoading]);
@@ -865,118 +856,103 @@ export default function MapView() {
 
   return (
     <div className="screen screen-canvas map-screen" style={{ position: "relative" }}>
-      {!pin.pickMode && (
-        <>
-          <SearchBar
-            centerLat={centerLat}
-            centerLng={centerLng}
-            radiusKm={searchRadiusKm}
-            onPickArea={(place) => flyToPlace(place.lat, place.lng)}
-            onPickShop={handlePickSingleShop}
-            onSearchStateChange={handleSearchStateChange}
-            onResultsVisibleChange={setSearchOpen}
-            retrySeq={searchRetrySeq}
-            areaLabel={area}
-            onOpenAreaPicker={() => setAreaPickerOpen(true)}
-          />
+      <SearchBar
+        centerLat={centerLat}
+        centerLng={centerLng}
+        radiusKm={searchRadiusKm}
+        onPickArea={(place) => {
+          setBrowsingArea(place.area);
+          flyToPlace(place.lat, place.lng);
+        }}
+        onPickShop={handlePickSingleShop}
+        onSearchStateChange={handleSearchStateChange}
+        onResultsVisibleChange={setSearchOpen}
+        retrySeq={searchRetrySeq}
+        areaLabel={browsingArea ? tf("map_browsing_badge", { area: browsingArea }) : area}
+        onOpenAreaPicker={() => setAreaPickerOpen(true)}
+      />
 
-          {!searchOpen && (
-            <MapFilterStrip
-              filter={resultFilter}
-              setFilter={setResultFilter}
-              counts={resultCounts}
-              availOnly={availOnly}
-              setAvailOnly={setAvailOnly}
-              radiusKm={radiusOverride}
-              currentRadiusKm={searchRadiusKm}
-              // Guests are capped at GUEST_RADIUS_KM, so offering the row would be
-              // offering choices that silently don't apply.
-              onRadiusChange={isGuest ? undefined : applyRadius}
-              radiusOptions={RADIUS_OPTIONS}
-              detent={sheetDetent}
-              onCycleDetent={() => {
-                haptics.selection();
-                setSheetDetent((d) => NEXT_DETENT[d]);
-              }}
-              searchThisArea={{
-                visible: viewport.hasMoved,
-                busy: bizLoading || provLoading,
-                onClick: () => { setFollowZoom(true); viewport.searchHere(mapRef.current?.getMap()); },
-              }}
-            />
-          )}
+      {!searchOpen && (
+        <MapFilterStrip
+          filter={resultFilter}
+          setFilter={setResultFilter}
+          counts={resultCounts}
+          availOnly={availOnly}
+          setAvailOnly={setAvailOnly}
+          radiusKm={radiusOverride}
+          currentRadiusKm={searchRadiusKm}
+          onRadiusChange={applyRadius}
+          radiusOptions={RADIUS_OPTIONS}
+          detent={sheetDetent}
+          onCycleDetent={() => {
+            haptics.selection();
+            setSheetDetent((d) => NEXT_DETENT[d]);
+          }}
+          searchThisArea={{
+            visible: viewport.hasMoved,
+            busy: bizLoading || provLoading,
+            onClick: () => { setFollowZoom(true); viewport.searchHere(mapRef.current?.getMap()); },
+          }}
+        />
+      )}
 
-          {(isGuest || driftFix) && (
-            <MapBottomDock>
-              {isGuest && <GuestRadiusNotice />}
-              {driftFix && (
-                <div className="map-drift-banner">
-                  <div className="row between center-v gap-8">
-                    <div className="row gap-6 center-v" style={{ minWidth: 0 }}>
-                      <MapPin size={15} color="var(--brand-600)" style={{ flexShrink: 0 }} />
-                      <span className="small semi ellipsis" style={{ color: "var(--ink-900)" }}>
-                        {typeof driftFix.accuracy === "number"
-                          ? tf("map_drift_title", { area: driftFix.area, m: Math.max(1, Math.round(driftFix.accuracy)) })
-                          : tf("map_drift_title_no_m", { area: driftFix.area })}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="icon-btn-sm"
-                      onClick={() => setDriftFix(null)}
-                      aria-label={t("search_cancel")}
-                      style={{ background: "var(--ink-100)", color: "var(--ink-600)", flexShrink: 0 }}
-                    >
-                      <X size={14} />
-                    </button>
+      {(browsingArea || (!myFix && (gpsBlocked || !isValidLatLng(user.lat, user.lng)))) && (
+        <MapBottomDock>
+          <div className="map-drift-banner" role="status">
+            {browsingArea ? (
+              <div className="row between center-v gap-8">
+                <div className="col gap-2" style={{ minWidth: 0 }}>
+                  <div className="row gap-6 center-v" style={{ minWidth: 0 }}>
+                    <MapPin size={15} color="var(--brand-600)" style={{ flexShrink: 0 }} />
+                    <span className="small semi ellipsis" style={{ color: "var(--ink-900)" }}>
+                      {tf("map_browsing_badge", { area: browsingArea })}
+                    </span>
                   </div>
-                  <div className="row gap-8">
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm grow row center gap-6"
-                      disabled={savingDrift}
-                      onClick={async () => {
-                        setSavingDrift(true);
-                        try {
-                          if (isGuest) {
-                            setGuestLocation({ lat: driftFix.lat, lng: driftFix.lng });
-                            setArea(driftFix.area);
-                            showToast(`Showing places near ${driftFix.area}`);
-                          } else {
-                            await userService.setLocation(driftFix.lat, driftFix.lng, driftFix.area);
-                            await refreshUser();
-                            setArea(driftFix.area);
-                            showToast(`Location set — ${driftFix.area} ✓`);
-                          }
-                          setDriftFix(null);
-                        } catch {
-                          showToast("Couldn't set location — try again");
-                        } finally {
-                          setSavingDrift(false);
-                        }
-                      }}
-                    >
-                      <Check size={14} />
-                      <span>{t("map_drift_save_cta")}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-outline btn-sm row center gap-6"
-                      onClick={() => {
-                        const pt = { lat: driftFix.lat, lng: driftFix.lng };
-                        setDriftFix(null);
-                        pin.enterPickMode(pt);
-                      }}
-                    >
-                      <MapPin size={14} />
-                      <span>{t("map_drift_adjust_cta")}</span>
-                    </button>
-                  </div>
+                  <span className="tiny muted">{t("map_browse_area_hint")}</span>
                 </div>
-              )}
-            </MapBottomDock>
-          )}
-        </>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-xs row center gap-4"
+                  style={{ flexShrink: 0, whiteSpace: "nowrap" }}
+                  onClick={() => {
+                    setBrowsingArea(null);
+                    locateRef.current?.();
+                  }}
+                >
+                  <Navigation size={13} />
+                  <span>{t("map_back_to_gps_cta")}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="col gap-8">
+                <div className="row gap-6 center-v" style={{ minWidth: 0 }}>
+                  <Navigation size={15} color="var(--amber-600)" style={{ flexShrink: 0 }} />
+                  <span className="small semi" style={{ color: "var(--ink-900)" }}>
+                    {t("map_gps_required_notice")}
+                  </span>
+                </div>
+                <div className="row gap-8">
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm grow row center gap-6"
+                    onClick={() => locateRef.current?.()}
+                  >
+                    <Navigation size={14} />
+                    <span>{t("map_enable_gps_cta")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm row center gap-6"
+                    onClick={() => setAreaPickerOpen(true)}
+                  >
+                    <MapPin size={14} />
+                    <span>{t("map_browse_area_cta")}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </MapBottomDock>
       )}
 
       {/* Full-screen map — OpenFreeMap's open-source basemap, or Mapbox if it
@@ -1020,30 +996,25 @@ export default function MapView() {
       >
         {/* Framed on HOME, not on the searched area: following `centerLat` would re-run fitBounds on every
             "Search this area" and undo the pan the person had just made. */}
-        {!pin.pickMode && (
-          <RecenterButton
-            radiusKm={initialRadiusKm}
-            autoLocate={!location.state?.pickLocation}
-            triggerRef={locateRef}
-            onRecentered={(lat, lng, accuracy) => {
-              setMyFix({ lat, lng });
-              viewport.searchAt({ lat, lng, radiusKm: radiusOverride ?? viewport.searched.radiusKm });
-              const movedFar = !user.lat || !user.lng || haversineKm(user.lat, user.lng, lat, lng) > 0.15;
-              if (movedFar) {
-                void reverseGeocode(lat, lng).then((resolved) => {
-                  setDriftFix({ lat, lng, area: resolved || area || "Current location", accuracy });
-                });
-              } else {
-                setDriftFix(null);
-              }
-            }}
-            onPermissionIssue={(issue) => setPreciseIssue(issue)}
-          />
-        )}
-        {!pin.pickMode && (
-          <MapEventsController onLongPress={(lat, lng) => pin.enterPickMode({ lat, lng })} />
-        )}
-        {pin.pickMode && <PickCenterTracker onCenterChange={pin.onCenterChange} startAt={pin.pickStart} />}
+        <RecenterButton
+          radiusKm={initialRadiusKm}
+          autoLocate
+          triggerRef={locateRef}
+          onRecentered={(lat, lng, _accuracy, opts) => {
+            setMyFix({ lat, lng });
+            setBrowsingArea(null);
+            setGpsBlocked(false);
+            viewport.searchAt({ lat, lng, radiusKm: radiusOverride ?? viewport.searched.radiusKm });
+            const movedFar = !user.lat || !user.lng || haversineKm(user.lat, user.lng, lat, lng) > 0.15;
+            if (opts?.explicitTap || movedFar) {
+              void syncGpsLocation(lat, lng, Boolean(opts?.explicitTap));
+            }
+          }}
+          onPermissionIssue={(issue) => {
+            setGpsBlocked(true);
+            setPreciseIssue(issue);
+          }}
+        />
 
         {/* User dot — at the live GPS fix, else the saved location; never at the searched area. */}
         {youAt && (
@@ -1123,12 +1094,14 @@ export default function MapView() {
 
         <MapMarkers
           layers={markerLayers}
+          zoom={mapZoom}
           filteredBusinesses={filteredBusinesses}
           filteredProviders={filteredProviders}
           nearbyRequests={shownRequests}
           mapStories={shownStories}
           filteredPlaces={shownPlaces}
           onStoryClick={(stories, idx) => setStoryViewer({ stories, idx })}
+          onZoomToCluster={handleZoomToCluster}
           selected={selected}
           onSelect={setSelected}
         />
@@ -1164,18 +1137,6 @@ export default function MapView() {
         <span className="tiny semi">Loading map…</span>
       </div>
 
-      {pin.pickMode && (
-        <LocationPinDropOverlay
-          address={pin.address}
-          addressLoading={pin.addressLoading}
-          confirming={pin.confirming}
-          onConfirm={pin.confirmPickMode}
-          onCancel={pin.cancelPickMode}
-          onLocateMe={locateForPin}
-          locating={pinLocating}
-        />
-      )}
-
       {storyViewer && (
         <StoryViewer
           stories={storyViewer.stories}
@@ -1186,12 +1147,18 @@ export default function MapView() {
 
       {areaPickerOpen && (
         <LocationPickerSheet
+          title={t("map_browse_area_title")}
+          currentLabel={browsingArea ? tf("map_browsing_badge", { area: browsingArea }) : (area || undefined)}
           onClose={() => setAreaPickerOpen(false)}
-          onLocationChanged={(lat, lng) => {
-            setDriftFix(null);
-            viewport.searchAt({ lat, lng, radiusKm: radiusOverride ?? viewport.searched.radiusKm });
+          onPick={(place) => {
+            setBrowsingArea(place.area);
+            flyToPlace(place.lat, place.lng);
+            setAreaPickerOpen(false);
           }}
-          onPickOnMap={() => pin.enterPickMode()}
+          onUseCurrentGps={() => {
+            setAreaPickerOpen(false);
+            locateRef.current?.();
+          }}
         />
       )}
 
@@ -1200,43 +1167,43 @@ export default function MapView() {
           mode={preciseIssue}
           onRetry={() => {
             setPreciseIssue(null);
-            // In pick mode the recenter button is not mounted; retry the pin-drop locate instead.
-            if (pin.pickMode) void locateForPin(); else locateRef.current?.();
+            locateRef.current?.();
           }}
-          onPickOnMap={() => pin.enterPickMode()}
+          onBrowseArea={() => {
+            setPreciseIssue(null);
+            setAreaPickerOpen(true);
+          }}
           onClose={() => setPreciseIssue(null)}
         />
       )}
 
-      {!pin.pickMode && (
-        <MapSheet detent={sheetDetent} onDetentChange={setSheetDetent}>
-          <MapCarousel
-            centerLat={centerLat}
-            centerLng={centerLng}
-            loading={isQueryActive ? mapSearch.loading : (bizLoading || provLoading)}
-            failed={isQueryActive ? Boolean(mapSearch.error) : !!(bizError || provError)}
-            onRetry={() => {
-              if (isQueryActive) {
-                setSearchRetrySeq((n) => n + 1);
-              } else {
-                refetchBiz();
-                refetchProv();
-              }
-            }}
-            businesses={shownBusinesses}
-            providers={shownProviders}
-            requests={shownRequests}
-            stories={shownStories}
-            places={shownPlaces}
-            selected={selected}
-            onSelect={setSelected}
-            onEaseTo={easeToPoint}
-            onStoryClick={(stories, idx) => setStoryViewer({ stories, idx })}
-            isListView={sheetDetent !== "peek"}
-            searchContext={mapSearchContext}
-          />
-        </MapSheet>
-      )}
+      <MapSheet detent={sheetDetent} onDetentChange={setSheetDetent}>
+        <MapCarousel
+          centerLat={centerLat}
+          centerLng={centerLng}
+          loading={isQueryActive ? mapSearch.loading : (bizLoading || provLoading)}
+          failed={isQueryActive ? Boolean(mapSearch.error) : !!(bizError || provError)}
+          onRetry={() => {
+            if (isQueryActive) {
+              setSearchRetrySeq((n) => n + 1);
+            } else {
+              refetchBiz();
+              refetchProv();
+            }
+          }}
+          businesses={shownBusinesses}
+          providers={shownProviders}
+          requests={shownRequests}
+          stories={shownStories}
+          places={shownPlaces}
+          selected={selected}
+          onSelect={setSelected}
+          onEaseTo={easeToPoint}
+          onStoryClick={(stories, idx) => setStoryViewer({ stories, idx })}
+          isListView={sheetDetent !== "peek"}
+          searchContext={mapSearchContext}
+        />
+      </MapSheet>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { useApp } from "@/store";
 import { PaymentMethodPanel } from "@/components/PaymentMethodPanel";
 import { PaymentClaimStatusBanner } from "@/components/PaymentClaimStatusBanner";
 import { usePaymentClaimController } from "@/hooks/usePaymentClaimController";
+import { useResolvedPaymentUpi } from "@/hooks/useResolvedPaymentUpi";
 import { upiOrderNote } from "@/lib/dayNumber";
 import type { AppointmentRecord, PaymentMethod } from "@/types";
 import { BUSINESS_PACKAGES, type BizVocabulary } from "@/lib/businessPackages";
@@ -45,6 +46,13 @@ function PaymentSheetContent({
   const [amount, setAmount] = useState("");
   const [inlineAmountErr, setInlineAmountErr] = useState<string | null>(null);
   const appointmentId = appointment.id;
+  const resolvedUpiId = useResolvedPaymentUpi({
+    initialUpiId: businessUpiId,
+    targetType: appointment.targetType,
+    targetId: appointment.targetId,
+    contextType: "APPOINTMENT",
+    contextId: appointment.id,
+  });
 
   useEffect(() => {
     let active = true;
@@ -215,7 +223,7 @@ function PaymentSheetContent({
 
         {quote !== undefined && claimCtrl.phase !== "SAVED_PENDING" && (
           <PaymentMethodPanel
-            businessUpiId={businessUpiId}
+            businessUpiId={resolvedUpiId}
             businessName={businessName}
             amount={numAmount}
             txnNote={upiOrderNote({ dayNo: appointment.dayNo, orderCode: appointment.orderCode, fallback: vocabulary.nounCap })}

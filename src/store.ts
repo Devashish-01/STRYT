@@ -115,7 +115,7 @@ export interface AppState {
 
   // loyalty stamps (override seed)
   extraStamps: Record<string, number>;
-  addStamp: (cardId: string) => void;
+  addStamp: (cardId: string, code?: string) => void;
 
   // endorsements / vouches
   endorsed: string[]; // `${providerId}:${skill}`
@@ -163,17 +163,6 @@ export interface AppState {
   authReady: boolean;
   signIn: () => void;
   signOut: () => Promise<boolean>;
-
-  // guest mode — a signed-out visitor browsing before they commit. See
-  // GUEST_MODE_PLAN.md. `isGuest` is derived (authReady && !isAuthed), never
-  // stored, so it can't get stuck on for someone who has since signed in.
-  isGuest: boolean;
-  /** Live browser fix for guests, session-only — never written to `users`. */
-  guestLocation: { lat: number; lng: number } | null;
-  guestLocationStatus: "idle" | "asking" | "granted" | "denied";
-  requestGuestLocation: () => void;
-  /** Set a guest's location by hand (session-only, never persisted). */
-  setGuestLocation: (loc: { lat: number; lng: number }) => void;
 
   // data saver mode
   dataSaver: boolean;

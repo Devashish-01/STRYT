@@ -15,7 +15,6 @@ import type { Category, Business, Provider } from "@/types";
 import { track, EVENTS } from "@/lib/analytics";
 import { findCategoryNode, descendantCategoryIds } from "@/lib/categoryTree";
 import { useViewerRadius } from "@/hooks/useViewerRadius";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
 
 // catalogService.get(id) is a flat single-row fetch — it never populates
 // .children. The category tree (with children) only comes from getCategories(),
@@ -25,8 +24,7 @@ import { useRequireAuth } from "@/hooks/useRequireAuth";
 export default function CategoryListing() {
   const { id = "" } = useParams();
   const nav = useNavigate();
-  const { user, showToast, isGuest } = useApp();
-  const requireAuth = useRequireAuth();
+  const { user, showToast } = useApp();
   const { t, tf } = useI18n();
   const { data: tree, loading: catLoading, error: catError, refetch: refetchCat } = useQuery(
     () => catalogService.getCategories(),
@@ -81,7 +79,7 @@ export default function CategoryListing() {
       has_query: false,
       category_id: sub ?? id,
       result_count: bizPage.data.length + provPage.data.length,
-      is_guest: isGuest,
+      is_guest: false,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bizPage, provPage, bizLoading, provLoading]);
@@ -193,8 +191,6 @@ export default function CategoryListing() {
               onChange={setRadius}
               accentColor="var(--brand-600)"
               label={t("explore_search_radius")}
-              isGuest={isGuest}
-              onSignIn={requireAuth(() => undefined, "Sign in to search further away")}
             />
           </div>
           {cat.children && cat.children.length > 0 && (

@@ -77,14 +77,16 @@ export function checkFirebaseClaims(claims: FirebaseClaims, nowSec: number): Cla
   return { ok: true, phone, firebaseUid };
 }
 
-/** cf-connecting-ip (trusted Cloudflare edge header), else first hop of x-forwarded-for, else a shared "unknown" bucket. */
+/** cf-connecting-ip (trusted Cloudflare edge header), else x-real-ip, else the last trusted proxy hop of x-forwarded-for. */
 export function clientIp(headers: { get(name: string): string | null }): string {
   const cf = headers.get("cf-connecting-ip")?.trim();
   if (cf) return cf;
+  const realIp = headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const fwd = headers.get("x-forwarded-for");
   if (fwd) {
-    const first = fwd.split(",")[0].trim();
-    if (first) return first;
+    const parts = fwd.split(",").map((s) => s.trim()).filter(Boolean);
+    if (parts.length > 0) return parts[parts.length - 1];
   }
   return "unknown";
 }

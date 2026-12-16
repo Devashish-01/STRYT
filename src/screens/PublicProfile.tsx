@@ -19,7 +19,6 @@ import PublicProfileTopBar from "@/components/profile/public/PublicProfileTopBar
 import PublicVisitorSheet from "@/components/profile/public/PublicVisitorSheet";
 import { useAmbientTheme } from "@/features/ambient/useAmbientTheme";
 import { useQuery } from "@/hooks/useApi";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { errorMessage } from "@/lib/errorMessage";
 import { useI18n } from "@/lib/i18n";
 import { PLACEHOLDER_AVATAR } from "@/lib/placeholders";
@@ -40,7 +39,6 @@ export default function PublicProfile() {
   const nav = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { showToast, user, isFollowing, refreshSocial } = useApp();
-  const requireAuth = useRequireAuth();
   const { t } = useI18n();
   const ambient = useAmbientTheme(user.lat, user.lng, "customer");
 
@@ -72,7 +70,7 @@ export default function PublicProfile() {
   const followRequested = !blocked && followStatus === "REQUESTED";
   useEffect(() => { setFollowOverride(undefined); }, [id]);
 
-  const togglePersonalFollow = requireAuth(async () => {
+  const togglePersonalFollow = async () => {
     if (!id || !user.id || isSelf || blocked || followBusy) return;
     setFollowBusy(true);
     try {
@@ -86,7 +84,7 @@ export default function PublicProfile() {
     } finally {
       setFollowBusy(false);
     }
-  });
+  };
 
   useEffect(() => {
     const fromUrl = publicProfileTabFromParam(searchParams.get("tab"));
