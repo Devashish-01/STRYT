@@ -7,9 +7,6 @@ import { AppProvider } from "./store/AppProvider";
 import { I18nProvider } from "./lib/i18n/I18nProvider";
 import { initialLang, loadLang } from "./lib/i18n/runtime";
 import ErrorBoundary from "./components/ErrorBoundary";
-import { Analytics } from "@vercel/analytics/react";
-import { SpeedInsights } from "@vercel/speed-insights/react";
-import { Capacitor } from "@capacitor/core";
 import { IconContext } from "@phosphor-icons/react";
 import { initSentry } from "./lib/sentry";
 import { initMonitoring } from "./lib/monitoring";
@@ -36,12 +33,6 @@ void loadLang(initialLang()).finally(() => {
               <IconContext.Provider value={{ weight: "regular", size: "1em" }}>
                 <ServiceWorkerUpdater />
                 <App />
-                {!Capacitor.isNativePlatform() && (
-                  <>
-                    <Analytics />
-                    <SpeedInsights />
-                  </>
-                )}
               </IconContext.Provider>
             </AppProvider>
           </I18nProvider>

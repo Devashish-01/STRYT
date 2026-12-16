@@ -72,7 +72,7 @@ This is the most important thing to understand:
 - **Your real name is private by default** — strangers see your public handle (alias). You choose what else is public.
 - **We don't store your location history — only your last known spot.** Live-location sharing is temporary and you can stop it anytime.
 - We collect what we need to run the app (profile, location, listings, bookings, payments-as-recorded, messages, and — only if you choose verification — ID documents).
-- We use OpenStreetMap for maps, Firebase for Google sign-in and push, Supabase to store data, and Vercel for hosting/anonymous analytics. **We don't sell your data.**
+- We use OpenStreetMap for maps, Firebase for Google sign-in and push, Supabase to store data, and Microsoft Azure for hosting. **We don't sell your data.**
 - The full details, your rights under India's Data Protection law (DPDP Act), and how to exercise them are in the [Privacy Policy](privacy-policy.md).
 
 ---

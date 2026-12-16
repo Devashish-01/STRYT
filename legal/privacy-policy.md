@@ -85,7 +85,7 @@ We collect only what the features you use require. Grouped by purpose:
 
 ### 3.11 Analytics
 - **In-app usage events.** We record what happens in the app: for example that a screen was opened, a request was sent, a booking was made or answered, or a sign-in step failed. Each event carries the time, the app version, the platform (website or Android) and, for actions taken inside a Business or Provider console, the Business or Provider and the role you acted in. If you are signed in, the event is **linked to your Account**. If you are not, it is linked only to a random identifier that lasts for one browser session and is not kept on your device after it. Events do not contain your messages, phone number, email address or exact location. We use them to understand how the Platform is used, find where people get stuck, see whether Sellers are getting customers, and fix problems. They are stored in our own database (Supabase), and they are not sold or shared with advertisers or analytics companies.
-- **Website analytics.** Anonymous, aggregate page-view and performance data via **Vercel Analytics and Speed Insights**, on the website only (they do not run in the Android app).
+- **Website hosting.** We do not use a third-party analytics service on the website. As with any website, our hosting provider receives your IP address and basic request details in order to deliver the pages to you.
 
 ### 3.12 Home delivery
 Some Businesses offer home delivery. It involves three kinds of people, and each sees different data.
@@ -167,7 +167,7 @@ As inherent to the features you use — e.g. a Seller sees your name/alias and d
 ### 8.2 With processors / third-party services (Data Processors)
 - **Supabase** — database, authentication, and file storage infrastructure that hosts app data on our behalf, including the in-app usage events described in Section 3.11.
 - **Google / Firebase** — Google Sign-In and phone sign-in (Firebase Authentication, which sends the one-time SMS code and confirms it; your phone number is shared with Google for that purpose) and Firebase Cloud Messaging (push notifications).
-- **Vercel** — website hosting and anonymous analytics/speed insights.
+- **Microsoft Azure** — website hosting, and the servers our backend (database, authentication and file storage) runs on.
 - **Mapbox** — primary geocoding and place search; when you search a place or we reverse-geocode your coordinates, that query/those coordinates are sent to Mapbox to return results.
 - **OpenStreetMap / Nominatim** — fallback geocoding, and the source of the underlying map tile data.
 - **Map tile providers** — OpenFreeMap, CARTO, and Mapbox when a Mapbox style is in use. Showing you a map sends the map area you are viewing to whichever of these serves the tiles.
@@ -189,9 +189,9 @@ We may disclose data where required by law, court order, or a lawful government 
 
 ## 9. Cross-border storage and transfers
 
-9.1 Our infrastructure providers (Supabase, Vercel, Google/Firebase), our email providers (Google, Hostinger), our error-monitoring processor (Sentry), our content-safety processor (TypeSafe) and the other providers listed in Section 8.2 may store or process data on servers **outside India**, depending on region configuration. Where personal data is stored or transferred outside India, we will comply with the DPDP Act and any restrictions notified by the Central Government.
+9.1 Our infrastructure providers (Supabase, Microsoft Azure, Google/Firebase), our email providers (Google, Hostinger), our error-monitoring processor (Sentry), our content-safety processor (TypeSafe) and the other providers listed in Section 8.2 may store or process data on servers **outside India**, depending on region configuration. Where personal data is stored or transferred outside India, we will comply with the DPDP Act and any restrictions notified by the Central Government.
 
-9.2 Our primary product audience is India. Infrastructure regions depend on each provider's project configuration (Supabase database/auth/storage, Vercel edge/hosting, Google/Firebase). If you need the current hosting region details for a data-rights request, contact us at contact@stryt.in and we will provide them.
+9.2 Our primary product audience is India. Infrastructure regions depend on each provider's project configuration (Supabase database/auth/storage, Microsoft Azure hosting, Google/Firebase). If you need the current hosting region details for a data-rights request, contact us at contact@stryt.in and we will provide them.
 
 ---
 

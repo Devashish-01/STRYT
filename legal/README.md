@@ -34,7 +34,7 @@ Indian Contract Act 1872; Information Technology Act 2000 and the IT (Intermedia
 - **Auth** supports phone OTP and Google Sign-In via Firebase Authentication, with an explicit unticked clickwrap Terms + 18+ gate for both methods (`TermsAccept.tsx`); guests are capped to ~1 km. Home delivery (`DELIVERY_AGENT_ENABLED`) is live with progress/ETA for customers and live rider coordinates visible only to the shop while a delivery is active.
 - **Sensitive data:** optional KYC/verification documents (masked Aadhaar or business proofs) are uploaded and stored in `verification-docs`, reviewed manually, and raw files are automatically purged 30 days after the verification decision; exact location is used but only the **last-known** point is stored (no history); privacy-by-default (real name/contact/location private).
 - **Deletion** = 30-day recoverable grace period, then anonymise user record (plus any linked PG resident record) + delete Auth identity + purge storage/KYC files; blocked while active deals exist; admin actions audit-logged; full customer deletion needs Super Admin + typed confirmation.
-- **Integrations:** Supabase (data/auth/storage), Google/Firebase (auth + FCM push), Mapbox (primary geocoding/place search), OpenStreetMap/Nominatim (fallback geocoding + map tiles), Vercel (hosting + anonymous analytics), SMTP/Gmail (support email to support@stryt.in), Google Apps Script / Sheets (optional PII-scrubbed bug-report triage sheet), Sentry (PII-scrubbed error telemetry), TypeSafe (PII-masked public content-safety checks), Web Push. Domain: **stryt.in**.
+- **Integrations:** Supabase (data/auth/storage), Google/Firebase (auth + FCM push), Mapbox (primary geocoding/place search), OpenStreetMap/Nominatim (fallback geocoding + map tiles), Microsoft Azure (website + backend hosting), SMTP/Gmail (support email to support@stryt.in), Google Apps Script / Sheets (optional PII-scrubbed bug-report triage sheet), Sentry (PII-scrubbed error telemetry), TypeSafe (PII-masked public content-safety checks), Web Push. Domain: **stryt.in**.
 
 ## ⚠️ Must be completed before publication (fill-ins)
 
@@ -54,7 +54,7 @@ Search the documents for these bracketed tokens if editing by hand:
 ## Open compliance items flagged for STRYT (decide with counsel)
 
 - **Age assurance / children (DPDP):** no technical age gate exists; Terms set 18+ by representation only. Decide on age-verification and verifiable parental-consent controls.
-- **Data residency:** confirm the actual hosting region(s) of Supabase/Vercel/Firebase and state them in Privacy Policy §9 and Terms §44; assess DPDP cross-border rules.
+- **Data residency:** confirm the actual hosting region(s) of Supabase/Azure/Firebase and state them in Privacy Policy §9 and Terms §44; assess DPDP cross-border rules.
 - **Retention enforcement:** 180-day IT Rules registration copies and 12/24/36-month log/ticket pruning are implemented in SQL (`20261020_retention.sql`), and 30-day post-decision KYC document purging runs in `purge-deleted-accounts`. Verify pg_cron and GitHub Actions secrets in production.
 - **Significant Data Fiduciary / significant intermediary status:** if thresholds are met, appoint a DPO / Chief Compliance Officer / Resident Grievance Officer and adopt stricter timelines.
 - **Cookie-consent banner:** add one if operating in regions that require it before any non-essential cookies.

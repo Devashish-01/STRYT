@@ -381,7 +381,7 @@ In these Terms, unless the context requires otherwise:
 
 ## 24. Analytics
 
-24.1 The website uses **Vercel Analytics and Speed Insights** to collect anonymous, aggregate usage and performance data to help us understand and improve the Platform. The Platform also records limited technical telemetry (for example client-side error logs and listing view counts) to operate and improve the service.
+24.1 The Platform records in-app usage events and limited technical telemetry (for example client-side error logs and listing view counts) to operate and improve the service. The website does not use a third-party analytics service.
 
 24.2 Analytics are described in more detail in the Privacy Policy and Cookie Policy. STRYT does not sell your personal data.
 
@@ -389,7 +389,7 @@ In these Terms, unless the context requires otherwise:
 
 ## 25. Third Party Services
 
-25.1 The Platform relies on third-party services, including: **Firebase Authentication** (Google Sign-In and phone sign-in by SMS code), **Supabase** (backend database, storage, and authentication infrastructure), **Mapbox** (primary geocoding and place search), **OpenStreetMap / Nominatim** (fallback geocoding and map tile data), **UPI/NPCI** (the payment rails you use directly), **Firebase Cloud Messaging** and browser Web Push (notifications), **Vercel** (hosting and analytics), and an **SMTP email** service (support ticket delivery).
+25.1 The Platform relies on third-party services, including: **Firebase Authentication** (Google Sign-In and phone sign-in by SMS code), **Supabase** (backend database, storage, and authentication infrastructure), **Mapbox** (primary geocoding and place search), **OpenStreetMap / Nominatim** (fallback geocoding and map tile data), **UPI/NPCI** (the payment rails you use directly), **Firebase Cloud Messaging** and browser Web Push (notifications), **Microsoft Azure** (website and backend hosting), and an **SMTP email** service (support ticket delivery).
 
 25.2 Your use of these third-party services may be subject to their own terms and privacy policies. STRYT does not control and is not responsible for third-party services, and their availability or changes may affect the Platform.
 
@@ -580,7 +580,7 @@ Without limiting the Acceptable Use Policy, you must not:
 
 ## 44. Data Storage
 
-44.1 The Platform's data is stored and processed on cloud infrastructure (Supabase and Vercel). Depending on provider configuration, data may be stored or processed on servers located outside India. Where personal data is transferred or processed outside India, STRYT will comply with the DPDP Act and applicable law.
+44.1 The Platform's data is stored and processed on cloud infrastructure (Supabase and Microsoft Azure). Depending on provider configuration, data may be stored or processed on servers located outside India. Where personal data is transferred or processed outside India, STRYT will comply with the DPDP Act and applicable law.
 
 44.2 Categories of data stored, and the basis for storing them, are described in the Privacy Policy.
 

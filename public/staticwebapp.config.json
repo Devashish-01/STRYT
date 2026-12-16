@@ -1,0 +1,56 @@
+{
+  "routes": [
+    { "route": "/.auth/login/aad", "statusCode": 404 },
+    { "route": "/.auth/login/github", "statusCode": 404 },
+    {
+      "route": "/stryt.apk",
+      "redirect": "https://gnswxlfmcwyhmzlfipql.supabase.co/storage/v1/object/public/app-updates/stryt.apk?download=stryt.apk",
+      "statusCode": 302
+    },
+    { "route": "/legal/terms-and-conditions", "rewrite": "/legal/terms-and-conditions.html" },
+    { "route": "/legal/TERMS_SUMMARY", "rewrite": "/legal/TERMS_SUMMARY.html" },
+    { "route": "/legal/privacy-policy", "rewrite": "/legal/privacy-policy.html" },
+    { "route": "/legal/cookie-policy", "rewrite": "/legal/cookie-policy.html" },
+    { "route": "/legal/refund-cancellation-policy", "rewrite": "/legal/refund-cancellation-policy.html" },
+    { "route": "/legal/merchant-terms", "rewrite": "/legal/merchant-terms.html" },
+    { "route": "/legal/acceptable-use-policy", "rewrite": "/legal/acceptable-use-policy.html" },
+    { "route": "/legal/community-guidelines", "rewrite": "/legal/community-guidelines.html" },
+    { "route": "/legal/data-retention-policy", "rewrite": "/legal/data-retention-policy.html" },
+    { "route": "/legal/account-deletion", "rewrite": "/legal/account-deletion.html" },
+    { "route": "/legal/grievance-redressal-policy", "rewrite": "/legal/grievance-redressal-policy.html" },
+    { "route": "/legal/disclaimer", "rewrite": "/legal/disclaimer.html" },
+    {
+      "route": "/.well-known/assetlinks.json",
+      "headers": { "Cache-Control": "public, max-age=300, must-revalidate" }
+    },
+    {
+      "route": "/assets/*",
+      "headers": { "Cache-Control": "public, max-age=31536000, immutable" }
+    }
+  ],
+  "navigationFallback": {
+    "rewrite": "/index.html",
+    "exclude": [
+      "/.well-known/*",
+      "/assets/*",
+      "/sw.js",
+      "/version.json",
+      "/favicon.svg",
+      "/icon-192.png",
+      "/icon-512.png",
+      "/manifest.webmanifest"
+    ]
+  },
+  "globalHeaders": {
+    "Cache-Control": "public, max-age=0, must-revalidate",
+    "Strict-Transport-Security": "max-age=63072000",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(self), geolocation=(self), microphone=(self)",
+    "Content-Security-Policy": "default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; worker-src 'self' blob:; manifest-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com https://www.google.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/ https://*.recaptcha.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://api.stryt.in wss://api.stryt.in https://*.supabase.co wss://*.supabase.co https://api.mapbox.com https://*.tiles.mapbox.com https://tiles.openfreemap.org https://*.tile.openstreetmap.org https://nominatim.openstreetmap.org https://overpass-api.de https://router.project-osrm.org https://api.open-meteo.com https://*.googleapis.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://fonts.gstatic.com https://www.google.com https://*.recaptcha.net https://*.sentry.io https://*.ingest.us.sentry.io https://script.google.com https://script.googleusercontent.com; frame-src https://accounts.google.com https://*.firebaseapp.com https://www.google.com https://www.google.com/recaptcha/ https://*.recaptcha.net"
+  },
+  "mimeTypes": {
+    ".webmanifest": "application/manifest+json"
+  }
+}

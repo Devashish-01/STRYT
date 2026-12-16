@@ -10,10 +10,11 @@ import { VitePWA } from "vite-plugin-pwa";
 // previous VITE_APP_VERSION never got set by any workflow, so the one place
 // that referenced it — src/lib/monitoring.ts — always saw null).
 const appVersion = JSON.parse(readFileSync(path.resolve(__dirname, "package.json"), "utf-8")).version as string;
-// Unique per deploy even when package.json version is unchanged. Vercel injects
-// the git SHA at build time; local/dev falls back to a timestamp so the PWA
-// freshness check still works against a freshly built dist/.
+// Unique per deploy even when package.json version is unchanged. The website is
+// built in GitHub Actions (GITHUB_SHA); local/dev falls back to a timestamp so the
+// PWA freshness check still works against a freshly built dist/.
 const appBuildId =
+  process.env.GITHUB_SHA ||
   process.env.VERCEL_GIT_COMMIT_SHA ||
   process.env.CF_PAGES_COMMIT_SHA ||
   `${appVersion}+${Date.now()}`;
@@ -43,7 +44,7 @@ export default defineConfig(({ command, mode }) => {
   },
   plugins: [
     react(),
-    // Emits /version.json so the running PWA can detect a new Vercel deploy
+    // Emits /version.json so the running PWA can detect a new website deploy
     // without waiting for the service worker's own update cycle alone.
     {
       name: "emit-version-json",

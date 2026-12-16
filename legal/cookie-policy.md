@@ -39,7 +39,6 @@ These remember your choices to improve your experience.
 - **Dismissed prompts and UI state** — for example remembering that you closed a setup checklist or a one-time notice so it doesn't keep reappearing.
 
 ### 2.3 Analytics / performance
-- **Vercel Analytics and Speed Insights** collect **anonymous, aggregate** usage and performance data on the website to help us understand traffic and improve speed and reliability. These are designed to be privacy-friendly and are not used to identify you personally.
 - **In-app usage events** — the app keeps a random **session identifier** in browser *session* storage (`stryt_analytics_session`) so that the steps of one visit can be grouped together. It is deleted when you close the tab or app, and replaced when you sign out. When you are signed in, events are linked to your Account instead (see the [Privacy Policy](privacy-policy.md) §3.11).
 
 ### 2.4 What we do **not** use
@@ -54,7 +53,7 @@ Some technologies are set by the third-party services that power the Platform:
 
 - **Google / Firebase** — for Google Sign-In, phone sign-in (SMS code) and, on the app, push notifications.
 - **Supabase** — session and infrastructure.
-- **Vercel** — hosting and anonymous analytics.
+- **Microsoft Azure** — website and backend hosting.
 
 These providers process the relevant data under their own terms and privacy notices. See the [Privacy Policy](privacy-policy.md) Section 8 for the list of providers.
 

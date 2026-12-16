@@ -39,11 +39,11 @@ describe("Play Store compliance guardrails", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("never renders Vercel Web Analytics or SpeedInsights on native platforms", () => {
-    const mainSrc = fs.readFileSync(path.join(ROOT, "src/main.tsx"), "utf8");
-    expect(mainSrc).toContain("!Capacitor.isNativePlatform()");
-    expect(mainSrc).toMatch(/!Capacitor\.isNativePlatform\(\)[\s\S]*<Analytics\s*\/>/);
-    expect(mainSrc).toMatch(/!Capacitor\.isNativePlatform\(\)[\s\S]*<SpeedInsights\s*\/>/);
+  it("ships no third-party web analytics, as the privacy and cookie policies state", () => {
+    const offenders = appSources
+      .filter(({ content }) => /@vercel\/(analytics|speed-insights)/.test(content))
+      .map(({ rel }) => rel);
+    expect(offenders).toEqual([]);
   });
 
   it("removes client-side live delivery coordinate broadcast and subscription channels", () => {

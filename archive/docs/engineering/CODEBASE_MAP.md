@@ -40,6 +40,10 @@ npm run audit          # playwright e2e
 **Always run `npm run verify` (or `npm run build` / `npx tsc --noEmit`) after edits** — the project uses `noUnusedLocals`,
 so an unused import fails the build, and all PRs and releases are gated on `verify` in CI.
 
+The website deploys to Azure Static Web Apps through [`.github/workflows/web-deploy.yml`](../../../.github/workflows/web-deploy.yml);
+its routes and headers are in [`public/staticwebapp.config.json`](../../../public/staticwebapp.config.json)
+(see "Website hosting" in [ARCHITECTURE.md](./ARCHITECTURE.md)).
+
 ---
 
 ## 2. Boot, routing & shell

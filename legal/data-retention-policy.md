@@ -87,7 +87,6 @@ The periods below are the maximum periods STRYT keeps each kind of data, unless 
 | Client error logs / listing view logs | Up to 12 months |
 | In-app usage events ([Privacy Policy](privacy-policy.md) §3.11) | Up to 12 months; linked only to the anonymised account after deletion |
 | Crash reports held by Sentry (error monitoring) | Per Sentry's plan retention — 30 days on the current plan |
-| Website analytics (Vercel) | Anonymous and aggregate only; kept by Vercel under its plan |
 | Backups | Short rolling window (Section 6) |
 
 

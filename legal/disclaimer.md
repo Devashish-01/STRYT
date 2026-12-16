@@ -64,7 +64,7 @@ STRYT enables real-world meetings and payments between people who may be strange
 
 ## 10. Third-party services and links
 
-The Platform relies on and may link to third-party services (including Google/Firebase, Supabase, Vercel, Mapbox, OpenStreetMap/Nominatim, UPI/NPCI and your bank/UPI app, and email/push providers). STRYT does not control these and is **not responsible** for their content, availability, security, terms, or practices. Their use is subject to their own terms and privacy policies.
+The Platform relies on and may link to third-party services (including Google/Firebase, Supabase, Microsoft Azure, Mapbox, OpenStreetMap/Nominatim, UPI/NPCI and your bank/UPI app, and email/push providers). STRYT does not control these and is **not responsible** for their content, availability, security, terms, or practices. Their use is subject to their own terms and privacy policies.
 
 ---
 

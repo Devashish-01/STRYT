@@ -349,10 +349,11 @@ The "Known Gaps" column below and the Top-10 list above were written before many
 
 ### Native Shells, PWA & CI/CD
 
-* **Web / PWA (`vite.config.ts`, `src/sw.js`, `vercel.json`):**
+* **Web / PWA (`vite.config.ts`, `src/sw.js`, `public/staticwebapp.config.json`, `.github/workflows/web-deploy.yml`):**
+  * Hosted on Azure Static Web Apps, built and deployed from `main` by `web-deploy.yml`; `vercel.json` is kept as the rollback config. No third-party web analytics.
   * Workbox `injectManifest` PWA (`registerType: "prompt"`), `ServiceWorkerUpdater` polls every 5m, `/version.json` `NetworkOnly`, navigation network-first with `/index.html` fallback, legacy `"supabase-api-cache"` deleted on activate.
   * **Build weight (`RUN-11`):** ~366 kB gzipped startup JS and 252 precache entries (~6.46 MiB).
-  * **CSP / Headers (`vercel.json`):** `microphone=(self)` for voice input; `connect-src` includes `router.project-osrm.org` for the route fallback.
+  * **CSP / Headers (`public/staticwebapp.config.json`, mirrored in `vercel.json`):** `microphone=(self)` for voice input; `connect-src` includes `router.project-osrm.org` for the route fallback.
 * **Android (`android/`, `.github/workflows/android-release.yml`):**
   * `minSdk 24`, `compileSdk 36`, `targetSdk 36`, `version 1.0.107` (`package.json`), `FCM_READY = true`, `BatteryOptimizationPlugin`, `NotificationChannelSettingsPlugin` (read-only channel state + OS app settings launcher without recreating user-muted channels), `setTextZoom(100)`, `stryt_default` (with explicit default notification `AudioAttributes`) + `stryt_silent` channels, omits restricted `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, sets `VITE_DELIVERY_AGENT_ENABLED=true`.
   * **Open Risks:** `minifyEnabled false` & `shrinkResources false`; `android/app/google-services.json` and `client_secret_*.json` are gitignored/untracked (still present locally for builds); requires APK/AAB rebuild + physical-device push test (`ISSUE-043`), Play App Signing SHA-256 sync with `public/.well-known/assetlinks.json` + Firebase + Background Location video & Data Safety review.

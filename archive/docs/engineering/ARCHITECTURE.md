@@ -125,8 +125,8 @@ flowchart TD
     AndroidApp --> NativePlugins
     IOSApp --> NativePlugins
 
-    subgraph EdgeCDN ["Edge CDN & Hosting (Vercel / Cloudflare)"]
-        EdgeRouting["Vercel Edge Network / SSL Termination"]
+    subgraph EdgeCDN ["Edge CDN & Hosting (Azure Static Web Apps)"]
+        EdgeRouting["Azure Static Web Apps / SSL Termination"]
         StaticAssets["SPA Static Bundle (dist/)"]
         VersionJSON["/version.json (Deploy Freshness Detection)"]
     end
@@ -834,7 +834,7 @@ The table below outlines concurrent user load, daily active users (DAU), and thr
 
 ### 12.2 Layer-by-Layer Throughput & Bottleneck Analysis
 
-#### A. Frontend & Edge Distribution (Vercel / Cloudflare Pages + CDN)
+#### A. Frontend & Edge Distribution (Azure Static Web Apps + CDN)
 - **Ceiling:** **100,000+ concurrent requests / Multi-million MAU.**
 - **Implementation:** Single-Page Application (SPA) architecture with hashed static chunks, Brotli/Gzip compression, and aggressive HTTP cache headers.
 - **Client Cache Resiliency:** The Progressive Web App service worker (`src/sw.js`) precaches core assets via Workbox. In-app navigation re-uses cached data via `useQuery`'s stale-while-revalidate map (`queryCache`), preventing redundant network roundtrips when bouncing between screens.
@@ -941,3 +941,12 @@ Since 2026-12-16 the production backend is self-hosted Supabase on an Azure VM (
 - Production builds swap the URL and the web-push public key in [`vite.config.ts`](../../../vite.config.ts); deploy secrets still name the hosted project. The Capacitor OTA `updateUrl` points at `api.stryt.in` in [`capacitor.config.ts`](../../../capacitor.config.ts).
 - A session stored by a build that talked to the hosted project is dropped on first run ([`supabaseClient.ts`](../../../src/lib/supabaseClient.ts)).
 - Scheduled jobs run in the VM's `pg_cron` and crontab; the VM takes a daily database and photo backup (14 days kept, on the same disk).
+
+## Website hosting (`stryt.in`)
+
+The website and web app are static files served by Azure Static Web Apps (app `stryt-web`, resource group `stryt-azure`, Free plan), separate from the backend VM. The move from Vercel started on 2026-12-17; `stryt.in` and `www.stryt.in` are served by whichever host their DNS records (at Hostinger) point to.
+
+- [`.github/workflows/web-deploy.yml`](../../../.github/workflows/web-deploy.yml) runs the CI gate, builds `dist/` and uploads it on every push to `main` that touches the web app, and on manual dispatch. It needs the repository secret `AZURE_STATIC_WEB_APPS_API_TOKEN`.
+- [`public/staticwebapp.config.json`](../../../public/staticwebapp.config.json) holds the SPA fallback, the clean legal URLs, the `/stryt.apk` redirect, cache rules and the security headers, including the CSP.
+- [`vercel.json`](../../../vercel.json) is kept while the Vercel project is the rollback target. [`tests/website-hosting.test.ts`](../../../tests/website-hosting.test.ts) fails if the two configs disagree, so a header or legal-route change goes into both until Vercel is retired.
+- No third-party web analytics runs on the website.
