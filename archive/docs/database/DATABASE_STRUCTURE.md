@@ -2697,3 +2697,7 @@ Every public table in STRYT enforces Row Level Security (`ALTER TABLE ... ENABLE
 *Recent schema updates through Dec 2026 (`109` live RLS tables via `2026-12-15_post_20261215_privacy.sql`): `enabled_features` on `businesses` & `providers`, `follow_requests`, `listing_category_change_requests`, `listing_private_contacts`, `listing_verification_notes`, `delivery_location_history`, `story_mutes`, `package_switch_audit`, lead identity protection (`20261205000100`), rating reply notification access (`20261205000200`), verticalized PG/Hostel management (`20261206010000_pg_stay_and_residents.sql`), clickwrap / `LEGAL_VERSION = '2026-12-06.1'` (`20261206020000`), `20261207010000`, `20261210010000`, `20261210020000`, `20261213010000`–`20261215140000`.*  
 *Document generated from live database types (`src/types/database.types.ts`) and migrations (`supabase/migrations/`).*  
 *Platform: STRYT Hyperlocal Architecture | Supabase Engine: PostgreSQL 15+*
+
+## Trusted upload hosts
+
+`private.is_trusted_stryt_upload_url()` and `public.delivery_record_proof()` accept public `uploads` URLs from the production and staging `*.supabase.co` hosts and from `api.stryt.in` (migration `20261216120000_allow_api_stryt_in_upload_host.sql`; see [`APPLY_LOG.md`](../../../supabase/APPLY_LOG.md) for whether it has been applied).

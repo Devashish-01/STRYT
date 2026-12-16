@@ -301,3 +301,7 @@ Applied sequentially via Supabase Management API `/database/migrations` (`NOTIFY
 
 - **Edge Functions deployed to staging and then production:** `admin-login` (new), `firebase-phone-auth`, `verification-review`, `admin-delete-profile`, `purge-deleted-accounts`, `send-push`, `ai-assist`, `send-support-email`, `app-update`. `verify_jwt` for each was compared with the live production setting beforehand (unchanged).
 - **Staging end-to-end:** critical Playwright suite against `build:staging`; stale specs were updated for the collapsed booking cards and the login wall, and one real race in `QueueManager` (Done tappable before Arrived had saved) was fixed.
+
+## 2026-12-16: Azure backend (`api.stryt.in`)
+
+- `20261216120000_allow_api_stryt_in_upload_host` applied to the new self-hosted production database on Azure, built from the hosted project's schema as of this date. Not applied to the hosted projects (`gnswxlfmcwyhmzlfipql`, `laswruzdyqehziyupmdm`); it must be applied before either serves clients through `api.stryt.in`.

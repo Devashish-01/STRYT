@@ -16,6 +16,20 @@ const env = (import.meta as any).env ?? {};
 const url = env.VITE_SUPABASE_URL ?? "";
 const anonKey = env.VITE_SUPABASE_PUBLISHABLE_KEY ?? env.VITE_SUPABASE_ANON_KEY ?? "";
 
+const PREVIOUS_BACKEND_SESSION_KEY = "sb-gnswxlfmcwyhmzlfipql-auth-token";
+
+/**
+ * `api.stryt.in` is a new, empty backend: a session saved by a build that talked to the previous one is not
+ * valid there. Drop it (and the token mirror in `lib/auth.ts`) once, so that person lands on the login screen
+ * instead of a signed-in shell whose every request is refused.
+ */
+export function dropPreviousBackendSession(supabaseUrl: string, storage: Pick<Storage, "getItem" | "removeItem">): void {
+  if (supabaseUrl !== "https://api.stryt.in" || storage.getItem(PREVIOUS_BACKEND_SESSION_KEY) === null) return;
+  for (const key of [PREVIOUS_BACKEND_SESSION_KEY, "naya_access", "naya_refresh"]) storage.removeItem(key);
+}
+
+if (typeof window !== "undefined") dropPreviousBackendSession(url, window.localStorage);
+
 // Lazily created so mock mode never needs the env vars set.
 let _client: SupabaseClient<Database> | null = null;
 

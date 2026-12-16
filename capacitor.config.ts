@@ -86,7 +86,7 @@ const config: CapacitorConfig = {
         'zBoA9qZ8TdQAru2Jc8XGAZLqH2QZ5JOcOJlt/tZq2+msB459Nhp/6F9DiuRXDvZt\n' +
         'Qkj5tDJu4OaP2Ftg6jGfMc3QX2B5VXUR7QIDAQAB\n' +
         '-----END RSA PUBLIC KEY-----',
-      updateUrl: 'https://gnswxlfmcwyhmzlfipql.supabase.co/functions/v1/app-update',
+      updateUrl: 'https://api.stryt.in/functions/v1/app-update',
       version: isIosSync ? appVersion : undefined,
     },
   },

@@ -932,3 +932,12 @@ flowchart TD
 ## 13. Summary
 
 STRYT's architecture unites high-concurrency commerce with spatial awareness, real-time safety, and multi-tenant delegation. By enforcing strict security invariants at the database layer (Row-Level Security and stored procedures), maintaining finite state machines on the client, and employing battery-conscious background telemetry, STRYT delivers a native-grade, offline-resilient street marketplace across web, Android, and iOS.
+
+## Backend address (`api.stryt.in`)
+
+Since 2026-12-16 the production backend is self-hosted Supabase on an Azure VM (Docker Compose, Central India), reached by the website, web app and Capacitor apps at `https://api.stryt.in`. It started empty: production's schema, the reference data and the admin account only. The hosted project `gnswxlfmcwyhmzlfipql` is left as it was and serves app versions that have not updated yet.
+
+- A Caddy proxy on the VM terminates TLS, exposes only `/auth`, `/rest`, `/storage`, `/realtime` and `/functions` (all `/v1`), and translates the public API key that clients ship into the backend's own anon key. Moving the backend (for example back to Supabase Pro) is a change to that proxy or to the DNS record.
+- Production builds swap the URL and the web-push public key in [`vite.config.ts`](../../../vite.config.ts); deploy secrets still name the hosted project. The Capacitor OTA `updateUrl` points at `api.stryt.in` in [`capacitor.config.ts`](../../../capacitor.config.ts).
+- A session stored by a build that talked to the hosted project is dropped on first run ([`supabaseClient.ts`](../../../src/lib/supabaseClient.ts)).
+- Scheduled jobs run in the VM's `pg_cron` and crontab; the VM takes a daily database and photo backup (14 days kept, on the same disk).

@@ -1,5 +1,5 @@
 import { readFileSync } from "fs";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
 import { VitePWA } from "vite-plugin-pwa";
@@ -22,7 +22,21 @@ const appBuildId =
 // same file at the top of its bundle (Android 11 WebView 90 is still in use).
 const workerShims = readFileSync(path.resolve(__dirname, "src/lib/polyfills.js"), "utf-8");
 
-export default defineConfig({
+/**
+ * Production's backend is reached through api.stryt.in (self-hosted Supabase; see ARCHITECTURE.md). The deploy
+ * environments (Vercel, GitHub Actions) still name the original project, so a production build swaps in the public
+ * address and that backend's web-push public key here. Node scripts that read VITE_SUPABASE_URL are unaffected.
+ */
+function useProductionApiDomain(mode: string): void {
+  const env = loadEnv(mode, __dirname, "VITE_");
+  if (env.VITE_SUPABASE_URL?.replace(/\/+$/, "") !== "https://gnswxlfmcwyhmzlfipql.supabase.co") return;
+  process.env.VITE_SUPABASE_URL = "https://api.stryt.in";
+  process.env.VITE_VAPID_PUBLIC_KEY = "BE7ECVx8HaoDTyjB8JTwlt5pYrr-mE-qi6U45I6eARy3RzBj9li4YvEF0tpxNwikCjzunXZB7RJj85mjrZvnIf0";
+}
+
+export default defineConfig(({ command, mode }) => {
+  if (command === "build") useProductionApiDomain(mode);
+  return {
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __APP_BUILD_ID__: JSON.stringify(appBuildId),
@@ -147,4 +161,5 @@ export default defineConfig({
     port: 5173,
     host: true,
   },
+};
 });

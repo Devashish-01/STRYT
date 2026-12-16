@@ -293,7 +293,7 @@ export function SafeImg({
   }, [src, allowTransform]);
 
   let displaySrc = src || "";
-  const isSupabase = displaySrc.includes(".supabase.co/storage/v1/object/public/");
+  const isSupabase = /(\.supabase\.co|\/\/api\.stryt\.in)\/storage\/v1\/object\/public\//.test(displaySrc);
 
   if (allowTransform && isSupabase && loadState === "optimized") {
     const width = variant === "avatar" ? (dataSaver ? 80 : 120) : (dataSaver ? 300 : 600);

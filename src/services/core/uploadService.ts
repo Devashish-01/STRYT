@@ -227,6 +227,7 @@ export const uploadService = {
 const KNOWN_SUPABASE_HOSTS = new Set([
   "gnswxlfmcwyhmzlfipql.supabase.co",
   "laswruzdyqehziyupmdm.supabase.co",
+  "api.stryt.in",
 ]);
 
 /** True only when the URL points to STRYT's own public Supabase uploads bucket (prevents tracking pixels in chat). */
