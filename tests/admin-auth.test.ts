@@ -1,6 +1,11 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { signInAdmin } from "../src/lib/adminAuth";
 
+// CI runs the unit tests without any .env, so the client config must not come from the machine.
+vi.mock("@/config", () => ({
+  config: { supabaseUrl: "https://unit-test.supabase.co", supabaseAnonKey: "unit-test-anon-key" },
+}));
+
 describe("SEC-21 signInAdmin", () => {
   const originalFetch = globalThis.fetch;
 
