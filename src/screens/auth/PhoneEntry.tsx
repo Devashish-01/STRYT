@@ -6,7 +6,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Loader } from "@/components/Icons";
 import { Capacitor } from "@capacitor/core";
 import StreetScene from "@/components/StreetScene";
-import BrandLockup from "@/components/BrandLockup";
+import BrandArt from "@/components/BrandArt";
 import AppMark from "@/components/AppMark";
 import { authService } from "@/services";
 import { useI18n } from "@/lib/i18n";
@@ -66,7 +66,7 @@ export default function PhoneEntry() {
 
         <div style={{ position: "relative", zIndex: 2 }}>
           <div style={{ marginBottom: 48 }}>
-            <BrandLockup glow={LOGIN_GLOW} size={26} onClick={() => nav("/login")} />
+            <BrandArt glow={LOGIN_GLOW} size={26} onClick={() => nav("/login")} />
           </div>
 
           <h2 style={{ fontSize:36, fontWeight:900, letterSpacing:-1.5, lineHeight:1.1, marginBottom:16, color:"#fff" }}>
@@ -110,7 +110,7 @@ export default function PhoneEntry() {
             <StreetScene />
           </span>
           <div className="login-lockup">
-            <BrandLockup glow={LOGIN_GLOW} size={34} onClick={() => nav("/login")} />
+            <BrandArt glow={LOGIN_GLOW} size={34} onClick={() => nav("/login")} />
           </div>
         </div>
 

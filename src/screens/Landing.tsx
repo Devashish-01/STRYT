@@ -3,6 +3,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import { Capacitor } from "@capacitor/core";
 import { Link } from "react-router-dom";
 import StreetScene from "@/components/StreetScene";
+import { BRAND_LOCKUP_SRC as LOCKUP_SRC } from "@/components/BrandArt";
 import {
   ArrowRight,
   MessageCircle,
@@ -19,8 +20,6 @@ import { LEGAL_ROUTES } from "@/lib/legal";
 import { useI18n, type Lang } from "@/lib/i18n";
 
 const PLAY_STORE_URL = "https://play.google.com/store/apps/details?id=in.stryt.app";
-/** Lamp + STRYT lockup cut from the brand master (`npm run brand:assets`). */
-const LOCKUP_SRC = "/brand/stryt-lockup.png";
 const SCREENS = ["/brand/screen-1.webp", "/brand/screen-2.webp", "/brand/screen-3.webp", "/brand/screen-4.webp"];
 
 /**

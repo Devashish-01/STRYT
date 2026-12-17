@@ -4,7 +4,7 @@ import { APK_DOWNLOAD_URL, APK_FILENAME } from "@/lib/apkDownload";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, MapPin, Store, Sparkles } from "@/components/Icons";
 import StreetScene from "@/components/StreetScene";
-import BrandLockup from "@/components/BrandLockup";
+import BrandArt from "@/components/BrandArt";
 import AppMark from "@/components/AppMark";
 import { useI18n } from "@/lib/i18n";
 import { LEGAL_ROUTES } from "@/lib/legal";
@@ -43,7 +43,7 @@ export default function Splash() {
 
         <div style={{ position: "relative", zIndex: 2 }}>
           <div style={{ marginBottom: 28 }}>
-            <BrandLockup glow={LOGIN_GLOW} size={40} withTagline ariaLabel="STRYT" />
+            <BrandArt glow={LOGIN_GLOW} size={40} withTagline ariaLabel="STRYT" />
           </div>
 
           <p style={{ fontSize:14.5, opacity:0.62, lineHeight:1.75, maxWidth:360, marginBottom:52 }}>
@@ -87,7 +87,7 @@ export default function Splash() {
             <StreetScene />
           </span>
           <div className="login-lockup">
-            <BrandLockup glow={LOGIN_GLOW} size={34} withTagline ariaLabel="STRYT" />
+            <BrandArt glow={LOGIN_GLOW} size={34} withTagline ariaLabel="STRYT" />
           </div>
         </div>
 

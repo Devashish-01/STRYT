@@ -41,6 +41,7 @@ import { schedulePrefetch } from "./lib/prefetchRoutes";
 import { useI18n, type Lang } from "./lib/i18n";
 import { track, EVENTS } from "./lib/analytics";
 import { Capacitor } from "@capacitor/core";
+import { BRAND_LOCKUP_SRC } from "@/components/BrandArt";
 import { App as CapApp } from "@capacitor/app";
 import { StatusBar, Style } from "@capacitor/status-bar";
 
@@ -204,10 +205,8 @@ function AuthSplash() {
         color: "#fff",
       }}
     >
-      <svg width="56" height="56" viewBox="0 0 64 64">
-        <path d="M32 11 C21.5 11 13 19.5 13 30 C13 43 32 56 32 56 C32 56 51 43 51 30 C51 19.5 42.5 11 32 11 Z" fill="#fff" />
-        <path d="M32 41 C24 35 40 24 32 17" stroke="var(--brand-600)" strokeWidth="5.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      {/* Same lamp + STRYT lockup as the native splash screen, so the boot hand-off is seamless. */}
+      <img src={BRAND_LOCKUP_SRC} alt="STRYT" width={220} height={126} style={{ display: "block", width: 220, height: "auto" }} />
       <div
         style={{
           width: 26,

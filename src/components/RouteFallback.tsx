@@ -1,4 +1,4 @@
-import BrandLockup from "./BrandLockup";
+import BrandArt from "./BrandArt";
 
 // Lightweight, on-brand loading state for the React Suspense boundary that
 // wraps <Routes> — shown for the brief moment a not-yet-loaded route's JS
@@ -6,8 +6,8 @@ import BrandLockup from "./BrandLockup";
 // Deliberately distinct from AuthSplash (App.tsx): AuthSplash is the heavier,
 // full-bleed cold-boot screen shown before the app has ever painted; this is
 // the fast, minimal "still here, just a beat behind" state for in-session
-// navigation. Reuses the same lamp mark as the app's own headers (BrandLockup
-// already has a subtle built-in flicker animation) instead of a foreign
+// navigation. Shows the lamp + STRYT brand art (BrandArt, whose lamp halo
+// flickers gently, on its purple plate here) instead of a foreign
 // spinner, so it reads as the app continuing rather than a new screen loading.
 export default function RouteFallback() {
   return (
@@ -21,7 +21,7 @@ export default function RouteFallback() {
         background: "var(--bg)",
       }}
     >
-      <BrandLockup glow={1} size={30} ariaLabel="Loading" />
+      <BrandArt glow={1} size={30} plate ariaLabel="Loading" />
     </div>
   );
 }
