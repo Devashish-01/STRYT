@@ -11,7 +11,7 @@
 //
 // Run: npm run brand:assets
 import { chromium } from "@playwright/test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
@@ -63,11 +63,19 @@ icon(join(root, "public", "icon-192.png"), 192);
 icon(join(root, "public", "icon-512.png"), 512);
 icon(join(root, "public", "apple-touch-icon.png"), 180);
 lockup(join(root, "public", "og-image.png"), 1200, 630, 0.55, 0.62);
+// Transparent lockup for the website's landing page. The master's purple is
+// un-blended out (least alpha that explains each pixel over that purple), so on
+// the same purple it is pixel-identical and on darker skies the glow stays soft.
+jobs.push({ out: join(root, "public", "brand", "stryt-lockup.png"), master: "lockup", kind: "cutout", width: 1200, margin: 0.08 });
 jobs.push({ out: join(root, "public", "favicon.svg"), master: "icon", w: 128, h: 128, kind: "icon", scale: ICON_SCALE, shape: "rounded", svg: true });
 
 // Google Play listing icon (uploaded by hand in Play Console). The feature
 // graphic and screenshots there are kept as they are (owner, 2026-12-17).
 icon(join(root, "archive", "playstore-assets", "graphics", "icon-512.png"), 512);
+// Play developer page icon (Play Console > Developer page), opaque 24-bit PNG.
+// Its header image (developer-header-4096x2304.png: lockup + tagline in Outfit)
+// is a one-off design kept as a file, not generated here.
+icon(join(root, "archive", "playstore-assets", "graphics", "developer-page", "developer-icon-512.png"), 512);
 
 // marketing/ brand reference copies used by the post renderers.
 const mkt = join(root, "marketing", "reference-assets", "brand");
@@ -148,6 +156,35 @@ try {
   for (const job of jobs) {
     const rgbaB64 = await page.evaluate((job) => {
       const { img, bg, box } = window.__m[job.master];
+      if (job.kind === "cutout") {
+        const [x0, y0, x1, y1] = box;
+        const mx = (x1 - x0) * job.margin, my = (y1 - y0) * job.margin;
+        const sx = x0 - mx, sy = y0 - my, sw = x1 - x0 + 2 * mx, sh = y1 - y0 + 2 * my;
+        const cw = job.width, ch = Math.round((job.width * sh) / sw);
+        const o = document.createElement("canvas"); o.width = cw; o.height = ch;
+        const x = o.getContext("2d", { willReadFrequently: true });
+        x.imageSmoothingQuality = "high";
+        x.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+        const id = x.getImageData(0, 0, cw, ch), d = id.data;
+        for (let i = 0; i < d.length; i += 4) {
+          let a = 0;
+          for (let c = 0; c < 3; c++) {
+            const v = d[i + c], b = bg[c];
+            // A channel with little headroom (the master's blue is 254) would turn
+            // compression noise into solid specks, so only large steps count there.
+            const up = 255 - b, down = b;
+            const need = v > b ? (up < 40 ? 0 : (v - b) / up) : v < b ? (down < 40 ? 0 : (b - v) / down) : 0;
+            if (need > a) a = need;
+          }
+          a = Math.min(1, a);
+          if (a < 0.03) { d[i] = d[i + 1] = d[i + 2] = d[i + 3] = 0; continue; }
+          for (let c = 0; c < 3; c++) d[i + c] = Math.max(0, Math.min(255, Math.round((d[i + c] - (1 - a) * bg[c]) / a)));
+          d[i + 3] = Math.round(a * 255);
+        }
+        let out = "";
+        for (let i = 0; i < d.length; i += 0x8000) out += String.fromCharCode.apply(null, d.subarray(i, i + 0x8000));
+        return { b64: btoa(out), w: cw, h: ch };
+      }
       const { w, h } = job;
       const o = document.createElement("canvas"); o.width = w; o.height = h;
       const x = o.getContext("2d");
@@ -171,9 +208,11 @@ try {
       const data = x.getImageData(0, 0, w, h).data;
       let out = "";
       for (let i = 0; i < data.length; i += 0x8000) out += String.fromCharCode.apply(null, data.subarray(i, i + 0x8000));
-      return btoa(out);
+      return { b64: btoa(out), w, h };
     }, job);
-    const png = encodePng(Buffer.from(rgbaB64, "base64"), job.w, job.h);
+    job.w = rgbaB64.w; job.h = rgbaB64.h;
+    mkdirSync(dirname(job.out), { recursive: true });
+    const png = encodePng(Buffer.from(rgbaB64.b64, "base64"), job.w, job.h);
     if (job.svg) {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${job.w} ${job.h}" width="64" height="64">` +
         `<image width="${job.w}" height="${job.h}" href="data:image/png;base64,${png.toString("base64")}"/></svg>\n`;
