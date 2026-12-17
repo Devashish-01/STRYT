@@ -305,3 +305,31 @@ Applied sequentially via Supabase Management API `/database/migrations` (`NOTIFY
 ## 2026-12-16: Azure backend (`api.stryt.in`)
 
 - `20261216120000_allow_api_stryt_in_upload_host` applied to the new self-hosted production database on Azure, built from the hosted project's schema as of this date. Not applied to the hosted projects (`gnswxlfmcwyhmzlfipql`, `laswruzdyqehziyupmdm`); it must be applied before either serves clients through `api.stryt.in`.
+
+## Batch 2026-12-17 — The six held security migrations (staging, then the Azure production backend)
+
+- **Owner authorization:** on 2026-12-17 the owner asked in chat to "complete the remaining work now" for the morning release, after being told that these six migrations were the one release blocker and needed their go-ahead.
+- **Why now:** they were held only because they break the old Android app (1.0.118 and earlier). Every client of the Azure backend (`api.stryt.in`) runs the new app (web, APK and Play build 173 from `bfb333b`), and the old app only reaches the hosted project, so they are **not** applied to `gnswxlfmcwyhmzlfipql`.
+- **Files:** moved from `supabase/pending-android-update/` into `supabase/migrations/` with new timestamps (content unchanged); rollbacks and tests renamed to match. The SEC-18 test fixture now turns bookings on for its test shop as the owner (staging's shop had bookings off).
+- **Staging (`laswruzdyqehziyupmdm`):** rolled-back dry run of all six plus their six SQL tests passed; all six rollbacks ran in reverse order without error; then applied (versions below) and each test re-run: 6/6 pass. Critical Playwright suite against `build:staging`: 44/46 on the first run; the two failures (`login-wall` returnTo, `team-access`) pass on re-run (4/4) and came from staging's sign-in rate limit, not the migrations.
+- **Azure production (`api.stryt.in`, self-hosted):** backup `db-20261217-0006.dump` taken first (copied off the server). Applied each file in its own transaction with its ledger row, then `notify pgrst`. SQL tests: 6/6 pass (SEC-18 skips: no active shop yet). Live probes as a signed-out visitor: `businesses`, `requests`, `users`, `categories` answer 401 (`42501`); `rpc/get_tracking` 200; auth health 200.
+
+| Migration | Staging version | Azure production version | Rollback |
+|---|---|---|---|
+| `20261217100100_sec_02_anonymous_requests_privacy` | `20261216235024` | `20261217000707` | `supabase/rollbacks/20261217100100_sec_02_anonymous_requests_privacy.rollback.sql` |
+| `20261217100200_sec_18_upi_id_masking_and_payment_rpc` | `20261216235026` | `20261217000709` | `supabase/rollbacks/20261217100200_sec_18_upi_id_masking_and_payment_rpc.rollback.sql` |
+| `20261217100300_sec_23_story_audience_privacy` | `20261216235028` | `20261217000711` | `supabase/rollbacks/20261217100300_sec_23_story_audience_privacy.rollback.sql` |
+| `20261217100400_sec_24_poll_votes_privacy` | `20261216235030` | `20261217000713` | `supabase/rollbacks/20261217100400_sec_24_poll_votes_privacy.rollback.sql` |
+| `20261217100500_sec_35_pg_invite_csprng_and_ratelimit` | `20261216235032` | `20261217000715` | `supabase/rollbacks/20261217100500_sec_35_pg_invite_csprng_and_ratelimit.rollback.sql` |
+| `20261217100600_revoke_anon_user_content_reads` | `20261216235034` | `20261217000717` | `supabase/rollbacks/20261217100600_revoke_anon_user_content_reads.rollback.sql` |
+
+SHA-256 of the applied files:
+
+```
+d65690ab9f6e5dd8fd3aefb285352663f1e0a987b32ddc5ee8f69cbb6ff9a833  20261217100100_sec_02_anonymous_requests_privacy.sql
+b2c61b54ebc198640bed2cfafdb735c917841402927d405e80026427b7659e40  20261217100200_sec_18_upi_id_masking_and_payment_rpc.sql
+3b18fd8abf134e83514cb9566f62e3864ec38ae938e57b092c3fc2a481fe43bb  20261217100300_sec_23_story_audience_privacy.sql
+c29f7fb2d8882ec5c95469c76fa497682f552a6ab836d4389c12966f095aced9  20261217100400_sec_24_poll_votes_privacy.sql
+55494419451dae25b17c04a6e41ef4df6a1acdb30c65a0635fc11b55bfdb7f75  20261217100500_sec_35_pg_invite_csprng_and_ratelimit.sql
+14a0854222981cb5216a8e8ebd9e62b67d6e4a08af11206c4112f367cb9018db  20261217100600_revoke_anon_user_content_reads.sql
+```

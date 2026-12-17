@@ -20,6 +20,14 @@ begin
     return;
   end if;
 
+  -- The fixture shop must take bookings (rolled back with the test), or the appointment insert is refused.
+  -- Only the owner may change a listing's features, so the fixture acts as the owner for that update.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
+  update public.businesses
+     set features_configured = true,
+         enabled_features = array(select distinct unnest(coalesce(enabled_features, '{}'::text[]) || array['bookings']))
+   where id = v_biz;
+  perform set_config('request.jwt.claims', '', true);
   update public.businesses set upi_id = 'secretshop@okicici', payment_timing = 'AT_APPOINTMENT' where id = v_biz;
   select upi_id, has_upi into v_pub_upi, v_has_upi from public.businesses where id = v_biz;
   if v_pub_upi is not null or v_has_upi is distinct from true then

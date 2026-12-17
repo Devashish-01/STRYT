@@ -13,6 +13,7 @@ import { EVENTS, track } from "@/lib/analytics";
 import { useI18n } from "@/lib/i18n";
 import { publicTrackingPosition } from "@/lib/trackingLink";
 import DeliveryLiveMap from "@/components/delivery/DeliveryLiveMap";
+import AppMark from "@/components/AppMark";
 
 const anonSb = createClient<Database>(config.supabaseUrl, config.supabaseAnonKey, {
   // This page is public and sessionless. Without these the second client shares the app's storage key and warns about
@@ -237,11 +238,7 @@ function TrackingDetails({ token }: { token: string | undefined }) {
       {/* Top Header Bar */}
       <div style={{ minHeight: 52, background: "var(--surface)", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "calc(0px + var(--safe-area-top)) 16px 0", borderBottom: "1px solid var(--line)", flexShrink: 0, zIndex: 10 }}>
         <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <svg width="24" height="24" viewBox="0 0 64 64">
-            <rect width="64" height="64" rx="16" fill="var(--brand-600)"/>
-            <path d="M32 13 C23 13 16 20 16 28.8 C16 39.5 32 52 32 52 C32 52 48 39.5 48 28.8 C48 20 41 13 32 13 Z" fill="white"/>
-            <path d="M32 39 C25 34 39 24 32 19" stroke="var(--brand-600)" strokeWidth="5" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
+          <AppMark size={24} radius={6} shadow={false} />
           <span style={{ fontWeight: 800, fontSize: 18, color: "var(--brand-700)", letterSpacing: 0.5 }}>STRYT</span>
         </span>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

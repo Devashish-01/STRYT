@@ -110,4 +110,4 @@ Every external AI must obey these 6 hard rules:
 
 ### Official Brand Marks (Included in `reference-assets/brand/`)
 1. **Horizontal Streetlamp + `STRYT` Lockup** (seen in `stryt-feature-graphic-1024x500.png` and top-left of `STRYT-Simple-Closed-Test.png`): A shepherd's-crook dark streetlamp hanging directly over the **"S"** in **STRYT**, casting a warm amber-to-pink beam onto the **S**. Use in hero headers, Reel intros/outros, and upper banners.
-2. **Square App Icon (`stryt-icon-512.png` / `stryt-favicon.svg`)**: Purple gradient rounded square containing a white map pin with a winding purple road and orange/amber street dashes inside. Use for app badges, end-cards, and corner watermarks.
+2. **Square App Icon (`stryt-icon-512.png` / `stryt-favicon.svg`)**: Since 2026-12-17: a black streetlamp casting a warm yellow-to-pink beam onto a large white **S**, on flat purple `#8C52FF` (the old white map-pin icon is retired). Built from `archive/brand/stryt-icon-master.png` by `npm run brand:assets`. Use for app badges, end-cards, and corner watermarks.

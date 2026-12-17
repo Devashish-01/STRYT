@@ -2,7 +2,7 @@
 
 STATUS: IN PROGRESS
 
-Last updated: 2026-12-16 · Current item: local work reviewed and fixed, staging dry run clean, waiting for the owner to approve staging batch 1 · Agent: Claude Code (took over after the Antigravity quota ran out)
+Last updated: 2026-12-17 · Current item: release blockers closed on the Azure backend; morning owner steps in [LAUNCH_DAY_2026-12-17.md](../launch/LAUNCH_DAY_2026-12-17.md) · Agent: Claude Code
 
 The work is defined in [PUBLIC_RELEASE_EXECUTION_PROMPT.md](./PUBLIC_RELEASE_EXECUTION_PROMPT.md). Every item ends in `VERIFIED`, `BLOCKED: owner` or `NOT A BUG`, with evidence (prompt section 2, rule 5). Statuses while working: `NOT STARTED`, `IN PROGRESS`, `IMPLEMENTED`, `TESTED`.
 
@@ -170,6 +170,8 @@ Every unverified row of [PUBLIC_RELEASE_ENGINEERING_TRACKER.md](../qa/PUBLIC_REL
 
 ## Phase 6: Data reset
 
+> **Superseded 2026-12-17 (owner decision, see `AGENTS.md` §4 "Fresh start, no data migration").** Production now runs on the Azure backend (`api.stryt.in`), which started empty (schema, reference data, admin only). No user data is copied from the hosted project `gnswxlfmcwyhmzlfipql`, so the reset below is not run there; that project is left as it is while older app versions still reach it. D12 (recreate the Play review accounts on the new backend) still applies.
+
 | ID | Item | Status | Evidence |
 |---|---|---|---|
 | D1 | Reset kit written (`data-reset/2026-12-16/`) | IMPLEMENTED | Created `archive/docs/plans/data-reset/2026-12-16/{01_backup_in_database,02_reset,02_reset_PRODUCTION,03_verify}.sql` |
@@ -254,3 +256,10 @@ Dated entries: command or query, result, counts.
 - Held until the new Android build is on users' phones: the six migrations in `supabase/pending-android-update/` (see its README).
 - End-to-end: critical suite on staging. Outdated specs updated (collapsed booking cards, login wall, shop-page queue copy, notification digest over Home); one real race fixed in `QueueManager` (Done was tappable before Arrived had saved).
 - Still open: Play Store upload of the new AAB, the held migrations, a loyalty code-issuing screen, OTA signing secret, and the production data reset (needs the owner's typed confirmation; not run).
+
+## 2026-12-17 — Release blockers closed on the Azure backend (owner asked in chat to complete the remaining work)
+
+- The six held migrations (`SEC-02`, `SEC-18`, `SEC-23`, `SEC-24`, `SEC-35`, `L12`) moved into `supabase/migrations/` as `20261217100100`–`20261217100600` and are applied to staging and to the Azure production backend; not to the hosted project, which only the old app reaches. Evidence and versions: `supabase/APPLY_LOG.md`, batch 2026-12-17. `V2` (critical E2E on staging): 46/46 after re-running two specs that hit staging's sign-in rate limit.
+- Azure server: backups every 6 hours with an off-server copy (`strytbackup1217ci`, geo-redundant), restore drill passed; `purge-deleted-accounts` and `purge-expired-stories` scheduled daily (they were not running on Azure); helper scripts for function secrets and the TypeSafe switch.
+- Phase 6 stays superseded by the fresh start. `D12` (Play review accounts) is open as an owner decision; see [`LAUNCH_DAY_2026-12-17.md`](../launch/LAUNCH_DAY_2026-12-17.md).
+- Still open: TypeSafe key and switch (owner, morning), `SMTP_PASS`, real-phone test (`V6`), Azure pay-as-you-go before the trial ends, OTA signing secret, loyalty code-issuing screen, iOS.

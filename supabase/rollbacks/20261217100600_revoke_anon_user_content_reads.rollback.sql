@@ -1,4 +1,4 @@
--- Rollback for 20261216105000_revoke_anon_user_content_reads.sql
+-- Rollback for 20261217100600_revoke_anon_user_content_reads.sql (written as 20261216105000)
 -- Restores anon SELECT grants on public app tables and execute on discovery/profile RPCs plus guest read policies.
 
 do $$

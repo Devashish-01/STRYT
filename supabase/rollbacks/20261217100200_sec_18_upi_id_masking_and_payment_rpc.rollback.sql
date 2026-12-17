@@ -1,4 +1,4 @@
--- Rollback for 20261216101800_sec_18_upi_id_masking_and_payment_rpc.sql
+-- Rollback for 20261217100200_sec_18_upi_id_masking_and_payment_rpc.sql (written as 20261216101800)
 
 drop function if exists public.set_listing_upi(text, text, text);
 drop function if exists public.get_payment_upi_destination(text, text, text, text);

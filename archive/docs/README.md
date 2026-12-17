@@ -12,7 +12,7 @@ All project documentation lives under `archive/docs/` (and must stay synchronize
 | **Product screen atlas & Phase 0–4 roadmap** | [product/PRODUCT_SCREEN_ATLAS.md](./product/PRODUCT_SCREEN_ATLAS.md) |
 | **System architecture & schema** | [engineering/ARCHITECTURE.md](./engineering/ARCHITECTURE.md) · [database/DATABASE_STRUCTURE.md](./database/DATABASE_STRUCTURE.md) |
 | **Closed test checklist (today)** | [launch/PLAY_CLOSED_TEST_TODAY.md](./launch/PLAY_CLOSED_TEST_TODAY.md) · [Google_Play_14_Day_Testing_Tracker.xlsx](./launch/Google_Play_14_Day_Testing_Tracker.xlsx) |
-| **Launch the app (Play + website)** | [launch/LAUNCH_REPORT.md](./launch/LAUNCH_REPORT.md) |
+| **Launch the app (Play + website)** | [launch/LAUNCH_DAY_2026-12-17.md](./launch/LAUNCH_DAY_2026-12-17.md) (public launch, 17 Dec 2026) · [launch/LAUNCH_REPORT.md](./launch/LAUNCH_REPORT.md) |
 | **Play Store checklist** | [plans/app-plans/PLAY_STORE_CHECKLIST.md](./plans/app-plans/PLAY_STORE_CHECKLIST.md) |
 | **Background location (Play Console)** | [launch/play-console/BACKGROUND_LOCATION_DECLARATION.md](./launch/play-console/BACKGROUND_LOCATION_DECLARATION.md) |
 | **Deploy / build Android** | [engineering/DEPLOYMENT_GUIDE.md](./engineering/DEPLOYMENT_GUIDE.md) |
@@ -92,6 +92,7 @@ Field-tested defect, omission, and ready-to-use logs per operational domain:
 
 | File | Description |
 |------|-------------|
+| [LAUNCH_DAY_2026-12-17.md](./launch/LAUNCH_DAY_2026-12-17.md) | Public launch on the Azure backend: what was done the night before, the owner's morning steps (Play version check, TypeSafe, support email, phone test) and the week's deadlines |
 | [PLAY_CLOSED_TEST_TODAY.md](./launch/PLAY_CLOSED_TEST_TODAY.md) | Owner step-by-step Google Play closed test checklist |
 | [COMPANY_DOCS_MASTER_TRACKER.html](./launch/COMPANY_DOCS_MASTER_TRACKER.html) | **Master guide** for two founders in Indore or Bengaluru. Download or open locally for checklists, budget, calendar, templates, official sources and C/D mapping. Keep progress exports private. |
 | [FREE_COMPANY_AND_PRODUCT_CERTIFICATES.md](./launch/FREE_COMPANY_AND_PRODUCT_CERTIFICATES.md) | Free resources and technical verification companion |

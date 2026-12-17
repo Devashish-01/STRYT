@@ -89,7 +89,7 @@ Beat-by-Beat Script & Visuals:
 - [0:00–0:03] HOOK: Kinetic text over dusk street B-roll (chai stall, kirana, salon): "Still paying 30% commissions—or hunting plumbers in society WhatsApp groups?"
 - [0:03–0:08] PROBLEM -> SOLUTION: Quick phone-frame reveal with STRYT purple lockup. VO: "Meet STRYT — the app built for your actual street." Show 3 quick category chips: Kirana & Cafes · Salons & Queues · Home Repair & Tutors (NO medical/clinics).
 - [0:08–0:14] HERO DEMO ("Ask Your Street" + Live Pulse): Screen-demo cards animating in: (1) Neighbor posts "Need AC servicing today · 2 km" -> 2 local quotes appear; (2) Salon card switches to "Open · 2 in queue (~12 min)"; (3) Merchant UPI badge: "0% commission · Direct UPI".
-- [0:14–0:20] CLOSED TEST CTA: Warm purple end-card with STRYT app icon (purple pin with winding amber street). VO: "We're in our 14-day Android closed test. Comment 'STRYT' below and I'll DM your Google Play invite!" Large caption on screen: 'Comment "STRYT" -> Get Play Test Link in DM'.
+- [0:14–0:20] CLOSED TEST CTA: Warm purple end-card with STRYT app icon (streetlamp lighting a white S on purple). VO: "We're in our 14-day Android closed test. Comment 'STRYT' below and I'll DM your Google Play invite!" Large caption on screen: 'Comment "STRYT" -> Get Play Test Link in DM'.
 
 Also output the matching IG Reel caption + pinned first comment.
 ```

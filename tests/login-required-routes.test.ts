@@ -67,11 +67,11 @@ describe("Phase 2 login-required website and routes", () => {
 
   it("revokes anon user-content reads while preserving get_tracking and events insert in L12 migration", () => {
     const mig = fs.readFileSync(
-      path.join(ROOT, "supabase/pending-android-update/20261216105000_revoke_anon_user_content_reads.sql"),
+      path.join(ROOT, "supabase/migrations/20261217100600_revoke_anon_user_content_reads.sql"),
       "utf8",
     );
     const rb = fs.readFileSync(
-      path.join(ROOT, "supabase/rollbacks/20261216105000_revoke_anon_user_content_reads.rollback.sql"),
+      path.join(ROOT, "supabase/rollbacks/20261217100600_revoke_anon_user_content_reads.rollback.sql"),
       "utf8",
     );
     expect(mig).toContain("revoke all on table public.%I from anon");

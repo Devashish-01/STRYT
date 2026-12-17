@@ -44,14 +44,21 @@ function corsHeaders(req: Request, extraHeaders = "authorization, x-client-info,
   };
 }
 
+// Mail server settings. The defaults are the original Gmail account; production sends through the
+// stryt.in mailbox on Hostinger (SMTP_HOST=smtp.hostinger.com, SMTP_USER=contact@stryt.in,
+// SMTP_FROM / SUPPORT_INBOX = support@stryt.in, an alias of that mailbox). Only SMTP_PASS is a secret.
+const SMTP_HOST = Deno.env.get("SMTP_HOST") || "smtp.gmail.com";
+const SMTP_PORT = Number(Deno.env.get("SMTP_PORT") || "465");
 const SMTP_USER = Deno.env.get("SMTP_USER") || "stryt.assistance@gmail.com";
 const SMTP_PASS = Deno.env.get("SMTP_PASS");
+const SMTP_FROM = Deno.env.get("SMTP_FROM") || SMTP_USER;
+const SUPPORT_INBOX = Deno.env.get("SUPPORT_INBOX") || "stryt.assistance@gmail.com";
 
 // Initialize transporter globally once per container instance
 const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 465,
-  secure: true,
+  host: SMTP_HOST,
+  port: SMTP_PORT,
+  secure: SMTP_PORT === 465, // 465 = SSL from the start; 587 upgrades with STARTTLS
   auth: {
     user: SMTP_USER,
     pass: SMTP_PASS,
@@ -140,8 +147,9 @@ serve(async (req) => {
     const safeMessage = escapeHtml(message);
 
     await transporter.sendMail({
-      from: SMTP_USER,
-      to: "stryt.assistance@gmail.com",
+      from: SMTP_FROM,
+      to: SUPPORT_INBOX,
+      replyTo: email, // validated above; "Reply" in the inbox answers the customer directly
       subject: `[STRYT SUPPORT - ${category}] ${subject}`,
       text: `You have received a new support ticket / complaint from the STRYT app:
 

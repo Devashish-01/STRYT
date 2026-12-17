@@ -35,6 +35,7 @@ npm run verify         # quality gate: lint, eslint (--max-warnings 0), vitest, 
 npm run verify:ci:test # CI test runner (lint, eslint, vitest) without requiring .env
 npm run check-docs     # verify root doc rules, links, legacy terms & edge-function docs sync
 npm run audit          # playwright e2e
+npm run brand:assets   # rebuild app icons, splashes & web icons from archive/brand/
 ```
 
 **Always run `npm run verify` (or `npm run build` / `npx tsc --noEmit`) after edits** — the project uses `noUnusedLocals`,
@@ -416,6 +417,7 @@ holds the files.
   `gap-N`/`between`/`center`; surfaces `card`/`divider`; buttons `btn`+`btn-primary|green|outline|ghost|
   purple|sm|block`; `chip`/`chip.active`; `badge`+`badge-green|gray|amber|purple|red|new`; text `bold`/
   `semi`/`small`/`tiny`/`muted`. **Match nearby markup — don't invent new classes casually.**
+- **Brand assets (`2026-12-17`):** the three approved masters live in [`archive/brand/`](../../brand/) (`stryt-icon-master.png` lamp + light + S, `stryt-lockup-master.png` lamp lighting STRYT, `stryt-wordmark-master.png`). `npm run brand:assets` (`scripts/gen-brand-assets.mjs`) only scales them onto their own purple and writes the Android launcher (adaptive foreground on `#8C52FF`, legacy square/round) and splashes, the iOS app icon and splash, `public/` icons, `favicon.svg`, and `og-image.png`, plus the Play listing icon (`archive/playstore-assets/graphics/icon-512.png`) and the `marketing/reference-assets/brand/` icon, favicon and link-preview copies; the Play feature graphic and screenshots are kept as they are (owner, 2026-12-17). In the app, `AppMark` (sign-in screens, share cards, public tracking header) shows the same icon (`/icon-192.png`); the old pin mark is retired everywhere. The in-app home-screen logo (`HomeWordmark.tsx`, `BrandLockup.tsx`) is unchanged. It replaced `scripts/gen-icons.mjs` and `scripts/generate-png-icons.js` (old pin mark).
 - **Env vars:** `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_USE_MOCKS`, `VITE_MAPBOX_TOKEN`,
   `VITE_DEFAULT_LAT/LNG/COUNTRY`. Never commit service tokens. If categories/posting "don't load" in prod,
   it's almost always missing env on the host or a stale deploy.

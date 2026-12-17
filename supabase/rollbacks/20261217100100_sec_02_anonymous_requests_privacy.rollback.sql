@@ -1,4 +1,4 @@
--- Rollback for 20261216100200_sec_02_anonymous_requests_privacy.sql
+-- Rollback for 20261217100100_sec_02_anonymous_requests_privacy.sql (written as 20261216100200)
 -- Puts requester ids back on anonymous rows, then restores the policies and function bodies that were live
 -- before the migration (read from the database on 2026-12-16), and finally drops the new helpers.
 
