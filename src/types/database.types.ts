@@ -515,6 +515,9 @@ export type Database = {
           target_package_key: string | null
           target_type: string
           time_label: string | null
+          visit_disposition: string | null
+          visit_plan_id: string | null
+          visit_reminded_at: string | null
         }
         ComputedFields: never
         Insert: {
@@ -568,6 +571,9 @@ export type Database = {
           target_package_key?: string | null
           target_type: string
           time_label?: string | null
+          visit_disposition?: string | null
+          visit_plan_id?: string | null
+          visit_reminded_at?: string | null
         }
         Update: {
           business_date?: string
@@ -620,6 +626,9 @@ export type Database = {
           target_package_key?: string | null
           target_type?: string
           time_label?: string | null
+          visit_disposition?: string | null
+          visit_plan_id?: string | null
+          visit_reminded_at?: string | null
         }
         Relationships: [
           {
@@ -3877,6 +3886,24 @@ export type Database = {
           },
         ]
       }
+      platform_switches: {
+        Row: {
+          enabled: boolean
+          key: string
+          updated_at: string
+        }
+        Insert: {
+          enabled?: boolean
+          key: string
+          updated_at?: string
+        }
+        Update: {
+          enabled?: boolean
+          key?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       post_comments: {
         Row: {
           author_avatar: string | null
@@ -4235,6 +4262,42 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      provider_live_spots: {
+        Row: {
+          consented_at: string | null
+          enabled: boolean
+          geom: unknown
+          in_home_zone: boolean
+          lat: number | null
+          lng: number | null
+          provider_id: string
+          spot_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          consented_at?: string | null
+          enabled?: boolean
+          geom?: unknown
+          in_home_zone?: boolean
+          lat?: number | null
+          lng?: number | null
+          provider_id: string
+          spot_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          consented_at?: string | null
+          enabled?: boolean
+          geom?: unknown
+          in_home_zone?: boolean
+          lat?: number | null
+          lng?: number | null
+          provider_id?: string
+          spot_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
       }
       provider_packages: {
         Row: {
@@ -5939,6 +6002,124 @@ export type Database = {
             columns: ["society_id"]
             isOneToOne: false
             referencedRelation: "societies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      visit_plan_settings: {
+        Row: {
+          enabled: boolean
+          note: string | null
+          target_id: string
+          target_type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          enabled?: boolean
+          note?: string | null
+          target_id: string
+          target_type: string
+          updated_at?: string
+        }
+        Update: {
+          enabled?: boolean
+          note?: string | null
+          target_id?: string
+          target_type?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      visit_plans: {
+        Row: {
+          cancelled_by: string | null
+          created_at: string
+          customer_avatar: string | null
+          customer_name: string | null
+          customer_user_id: string
+          end_date: string | null
+          generated_through: string | null
+          id: string
+          notes: string | null
+          paused_by: string | null
+          price_per_visit: number | null
+          responded_at: string | null
+          response_note: string | null
+          service_id: string | null
+          service_name: string | null
+          start_date: string
+          status: string
+          target_avatar: string | null
+          target_id: string
+          target_name: string | null
+          target_owner_user_id: string
+          target_type: string
+          updated_at: string
+          visit_time: string
+          weekdays: number[]
+        }
+        ComputedFields: never
+        Insert: {
+          cancelled_by?: string | null
+          created_at?: string
+          customer_avatar?: string | null
+          customer_name?: string | null
+          customer_user_id: string
+          end_date?: string | null
+          generated_through?: string | null
+          id?: string
+          notes?: string | null
+          paused_by?: string | null
+          price_per_visit?: number | null
+          responded_at?: string | null
+          response_note?: string | null
+          service_id?: string | null
+          service_name?: string | null
+          start_date: string
+          status?: string
+          target_avatar?: string | null
+          target_id: string
+          target_name?: string | null
+          target_owner_user_id: string
+          target_type: string
+          updated_at?: string
+          visit_time: string
+          weekdays: number[]
+        }
+        Update: {
+          cancelled_by?: string | null
+          created_at?: string
+          customer_avatar?: string | null
+          customer_name?: string | null
+          customer_user_id?: string
+          end_date?: string | null
+          generated_through?: string | null
+          id?: string
+          notes?: string | null
+          paused_by?: string | null
+          price_per_visit?: number | null
+          responded_at?: string | null
+          response_note?: string | null
+          service_id?: string | null
+          service_name?: string | null
+          start_date?: string
+          status?: string
+          target_avatar?: string | null
+          target_id?: string
+          target_name?: string | null
+          target_owner_user_id?: string
+          target_type?: string
+          updated_at?: string
+          visit_time?: string
+          weekdays?: number[]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "visit_plans_customer_user_id_fkey"
+            columns: ["customer_user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
             referencedColumns: ["id"]
           },
         ]
@@ -9476,6 +9657,32 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      provider_content_context: {
+        Args: { in_lat: number; in_lng: number; in_provider_ids: string[] }
+        Returns: {
+          at_base: boolean
+          distance_km: number
+          is_live: boolean
+          last_active_at: string | null
+          outside_service_area: boolean
+          provider_id: string
+        }[]
+      }
+      provider_live_spot_set_enabled: {
+        Args: { in_enabled: boolean; in_provider_id: string }
+        Returns: Json
+      }
+      provider_live_spot_status: { Args: { in_provider_id: string }; Returns: Json }
+      provider_live_spot_update: {
+        Args: {
+          in_accuracy_m?: number
+          in_is_mock?: boolean
+          in_lat: number
+          in_lng: number
+          in_provider_id: string
+        }
+        Returns: Json
+      }
       provider_update_service_location: {
         Args: {
           p_area?: string
@@ -10729,6 +10936,51 @@ export type Database = {
         Returns: boolean
       }
       verify_switch_pin: { Args: { p_pin: string }; Returns: boolean }
+      visit_plan_request: {
+        Args: {
+          p_end_date?: string
+          p_notes?: string
+          p_service_id?: string
+          p_start_date: string
+          p_target_id: string
+          p_target_type: string
+          p_visit_time: string
+          p_weekdays: number[]
+        }
+        Returns: Database["public"]["Tables"]["visit_plans"]["Row"]
+      }
+      visit_plan_respond: {
+        Args: {
+          p_accept: boolean
+          p_note?: string
+          p_plan_id: string
+          p_price_per_visit?: number
+        }
+        Returns: Database["public"]["Tables"]["visit_plans"]["Row"]
+      }
+      visit_plan_set_status: {
+        Args: { p_action: string; p_note?: string; p_plan_id: string }
+        Returns: Database["public"]["Tables"]["visit_plans"]["Row"]
+      }
+      visit_plan_settings_save: {
+        Args: {
+          p_enabled: boolean
+          p_note?: string
+          p_target_id: string
+          p_target_type: string
+        }
+        Returns: Database["public"]["Tables"]["visit_plan_settings"]["Row"]
+      }
+      visit_plan_update: {
+        Args: {
+          p_end_date?: string
+          p_notes?: string
+          p_plan_id: string
+          p_visit_time: string
+          p_weekdays: number[]
+        }
+        Returns: Database["public"]["Tables"]["visit_plans"]["Row"]
+      }
       withdraw_proposal: {
         Args: { p_proposal_id: string }
         Returns: {

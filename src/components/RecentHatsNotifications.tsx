@@ -1,88 +1,41 @@
-import { useEffect, useRef, useState } from "react";
-import { App as CapApp } from "@capacitor/app";
-import { Capacitor } from "@capacitor/core";
+import { useEffect, useState } from "react";
 import { useAccountOptions } from "@/hooks/useAccountOptions";
 import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
 import { useApp } from "@/store";
 import type { LiveNotificationAlert } from "@/store/useNotificationBadges";
-import { notificationService, type RecentNotificationDigest, type RecentNotificationGroup } from "@/services/engagement/notificationService";
+import { notificationService, type RecentNotificationGroup } from "@/services/engagement/notificationService";
 
 interface Props {
   userId: string;
   onOpen: (alert: LiveNotificationAlert) => void;
-  open?: boolean;
   onClose?: () => void;
 }
 
-export default function RecentHatsNotifications({ userId, onOpen, open, onClose }: Props) {
+/**
+ * The last 12 hours across every hat (personal, shop, provider, delivery), opened from the Notifications screen.
+ * It used to also pop up by itself from the bottom whenever the app came to the front; the owner removed that on
+ * 2026-12-18 (it felt cheap), so it now opens only when the user asks for it.
+ */
+export default function RecentHatsNotifications({ userId, onOpen, onClose }: Props) {
   const [groups, setGroups] = useState<RecentNotificationGroup[]>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [marking, setMarking] = useState(false);
-  const showing = useRef(false);
-  const digestWindow = useRef<RecentNotificationDigest | undefined>(undefined);
   const { options } = useAccountOptions();
   const { refreshNotifBadges, showToast } = useApp();
 
   useEffect(() => {
-    if (!userId || open === false) return;
+    if (!userId) return;
     let current = true;
-    if (open === true) {
-      void notificationService.listRecentAcrossHats(true).then((result) => {
-        if (current) setGroups(result);
-      }).catch(() => {
-        if (current) setFailed(true);
-      });
-      return () => { current = false; };
-    }
-
-    let requesting = false;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    const onForeground = () => {
-      if (!current || requesting || retryTimer || showing.current || document.visibilityState === "hidden") return;
-      requesting = true;
-      void notificationService.claimRecentDigest(userId).then((result) => {
-        if (!current || !result) return;
-        if ("retryAfterSeconds" in result) {
-          retryTimer = setTimeout(() => {
-            retryTimer = undefined;
-            onForeground();
-          }, Math.min(30, Math.max(1, result.retryAfterSeconds)) * 1000);
-          return;
-        }
-        if (!result.groups.length) return;
-        digestWindow.current = result;
-        showing.current = true;
-        setGroups(result.groups);
-      }).catch(() => {
-        // Leave the permanent inbox available and retry on the next open.
-      }).finally(() => { requesting = false; });
-    };
-    onForeground();
-    document.addEventListener("visibilitychange", onForeground);
-    const handle = Capacitor.isNativePlatform()
-      ? CapApp.addListener("appStateChange", ({ isActive }) => { if (isActive) onForeground(); })
-      : null;
-    return () => {
-      current = false;
-      clearTimeout(retryTimer);
-      document.removeEventListener("visibilitychange", onForeground);
-      if (handle) void handle.then((listener) => listener.remove()).catch(() => {});
-    };
-  }, [userId, open, retry]);
-
-  useEffect(() => {
-    const digest = digestWindow.current;
-    if (open === false || !groups?.length || !digest) return;
-    const frame = requestAnimationFrame(() => {
-      if (document.visibilityState !== "hidden") notificationService.confirmRecentDigestDisplayed(digest);
+    void notificationService.listRecentAcrossHats(true).then((result) => {
+      if (current) setGroups(result);
+    }).catch(() => {
+      if (current) setFailed(true);
     });
-    return () => cancelAnimationFrame(frame);
-  }, [open, groups]);
+    return () => { current = false; };
+  }, [userId, retry]);
 
   function close() {
-    showing.current = false;
-    digestWindow.current = undefined;
     setGroups(undefined);
     onClose?.();
   }
@@ -90,7 +43,7 @@ export default function RecentHatsNotifications({ userId, onOpen, open, onClose 
   async function markSeen() {
     setMarking(true);
     try {
-      await notificationService.markRecentRead(digestWindow.current);
+      await notificationService.markRecentRead();
       refreshNotifBadges();
       close();
     } catch {
@@ -99,8 +52,6 @@ export default function RecentHatsNotifications({ userId, onOpen, open, onClose 
       setMarking(false);
     }
   }
-
-  if (open === false || (open === undefined && !groups?.length)) return null;
 
   return (
     <AccessibleSheet isOpen onClose={close} variant="bottom-sheet" title="Last 12 hours across your hats">

@@ -9,9 +9,8 @@
 // Usage:
 //   SUPABASE_SERVICE_ROLE_KEY=... node scripts/rollback-ota-update.mjs 0.1.15
 
-import { createWriteStream, existsSync, readFileSync, unlinkSync } from "node:fs";
-import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
+import { BUCKET, ota, bundlePaths, verifiedManifest, saveManifest } from "./ota-storage.mjs";
 import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 
@@ -32,8 +31,6 @@ try {
   }
 } catch { /* ignore — env vars set in terminal still work */ }
 
-const SUPABASE_URL = "https://gnswxlfmcwyhmzlfipql.supabase.co";
-const BUCKET = "app-updates";
 
 async function main() {
   const version = process.argv[2];
@@ -49,8 +46,8 @@ async function main() {
     process.exit(1);
   }
 
-  const sb = createClient(SUPABASE_URL, serviceRoleKey);
-  const bundleObjectPath = `bundle-${version}.zip`;
+  const sb = createClient(ota.origin, serviceRoleKey);
+  const { zip: bundleObjectPath, metadata } = bundlePaths(version);
 
   console.log(`Looking for ${bundleObjectPath} in bucket "${BUCKET}"...`);
   const { data: downloaded, error: downloadErr } = await sb.storage.from(BUCKET).download(bundleObjectPath);
@@ -60,33 +57,14 @@ async function main() {
     process.exit(1);
   }
 
-  // Recompute the checksum from the actual stored bytes rather than trusting
-  // any cached value — this is the source of truth latest.json should point at.
-  const tmpPath = join(tmpdir(), `stryt-ota-rollback-${version}.zip`);
-  const buf = Buffer.from(await downloaded.arrayBuffer());
-  await new Promise((resolve, reject) => {
-    const out = createWriteStream(tmpPath);
-    out.on("finish", resolve);
-    out.on("error", reject);
-    out.end(buf);
-  });
-  const checksum = createHash("sha256").update(buf).digest("hex");
-  unlinkSync(tmpPath);
-  console.log(`SHA256: ${checksum}`);
-
-  const { data: pub } = sb.storage.from(BUCKET).getPublicUrl(bundleObjectPath);
-  const manifest = { version, url: pub.publicUrl, checksum };
-
-  const { error: manifestErr } = await sb.storage
-    .from(BUCKET)
-    .upload("latest.json", Buffer.from(JSON.stringify(manifest, null, 2)), {
-      contentType: "application/json",
-      upsert: true,
-    });
-  if (manifestErr) {
-    console.error("Manifest upload failed:", manifestErr.message);
-    process.exit(1);
-  }
+  // Never sign an untrusted download. Verify the saved signature against the actual stored ZIP.
+  const bucket = sb.storage.from(BUCKET);
+  const { data: saved, error } = await bucket.download(metadata);
+  if (error || !saved) throw new Error("No signed release manifest for this version. Select a signed release.");
+  const archived = JSON.parse(await saved.text());
+  if (archived.version !== version) throw new Error("Archived version mismatch.");
+  const manifest = verifiedManifest(version, Buffer.from(await downloaded.arrayBuffer()), archived.checksum);
+  await saveManifest(bucket, "latest.json", manifest);
 
   console.log(`\nRolled back. latest.json now points to:`);
   console.log(JSON.stringify(manifest, null, 2));

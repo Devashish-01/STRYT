@@ -4,9 +4,9 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import { SidebarBusinessAccessContext, type SidebarBusinessAccess } from "./lib/businessAccess";
 import UserProfileSheet from "./components/UserProfileSheet";
 import DeliveryTrackingRunner from "./features/delivery-tracking/DeliveryTrackingRunner";
+import ProviderLiveSpotHost from "@/features/provider-spot/ProviderLiveSpotHost";
 import BottomNav from "./components/BottomNav";
 import OfflineBanner from "./components/OfflineBanner";
-import NotificationPermissionExplainer from "./components/NotificationPermissionExplainer";
 import { LiveShareProvider } from "./features/live-share/LiveShareProvider";
 import { initNativeApp } from "./lib/nativeApp";
 import LiveShareBanner from "./features/live-share/LiveShareBanner";
@@ -24,7 +24,6 @@ import BatteryOptimizationSheet from "./components/BatteryOptimizationSheet";
 import NativeUpdateGate from "./components/NativeUpdateGate";
 import StartupLocation from "./components/StartupLocation";
 import SellerFeatureGuard from "./components/SellerFeatureGuard";
-import RecentHatsNotifications from "./components/RecentHatsNotifications";
 import type { LiveNotificationAlert } from "./store/useNotificationBadges";
 import type { Part } from "./lib/partNavigation";
 import LiveNotificationBanner from "./components/LiveNotificationBanner";
@@ -102,6 +101,8 @@ const AgreementScreen = lazy(() => import("./screens/requests/AgreementScreen"))
 const Agreements = lazy(() => import("./screens/requests/Agreements"));
 const RateScreen = lazy(() => import("./screens/requests/RateScreen"));
 const MyAppointments = lazy(() => import("./screens/requests/MyAppointments"));
+const MyVisitPlans = lazy(() => import("./screens/requests/MyVisitPlans"));
+const SellerVisitPlans = lazy(() => import("./screens/manage/SellerVisitPlans"));
 
 // Onboarding
 const BusinessOnboard = lazy(() => import("./screens/business/BusinessOnboard"));
@@ -511,15 +512,11 @@ function ConsoleLeadsRedirect({ kind }: { kind: "business" | "provider" }) {
 export default function App() {
   useEffect(() => { void initNativeApp(); }, []);
   const [sidebarAccess, publishSidebarAccess] = useState<SidebarBusinessAccess | null>(null);
-  const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const location = useLocation();
   const navigationType = useNavigationType();
   const staleHatEntry = isStaleHatEntry(navigationType === "POP", location.key);
   const {
     toast,
-    notifExplainerPending,
-    confirmNotifExplainer,
-    dismissNotifExplainer,
     isAuthed,
     authReady,
     profileReady,
@@ -801,6 +798,7 @@ export default function App() {
             <Route path="/agreement/:id" element={<AgreementScreen />} />
             <Route path="/agreements" element={<Agreements />} />
             <Route path="/appointments" element={<MyAppointments />} />
+            <Route path="/visits" element={<MyVisitPlans />} />
             <Route path="/orders" element={<Navigate to="/agreements?section=orders" replace />} />
             <Route path="/rate/:id" element={<RateScreen />} />
 
@@ -844,6 +842,7 @@ export default function App() {
               <Route element={<RequireScope scope="appointments" />}>
                 <Route element={<SellerFeatureGuard kind="business" />}>
                   <Route path="/business/:id/manage/appointments" element={<BusinessAppointments />} />
+                  <Route path="/business/:id/manage/visits" element={<SellerVisitPlans kind="business" />} />
                   {/* Live delivery tracking — same scope as bookings, since it's
                       the same work seen mid-flight rather than a new capability. */}
                   <Route path="/business/:id/manage/deliveries" element={<BusinessDeliveries />} />
@@ -907,6 +906,7 @@ export default function App() {
                 <Route path="/provider/:id/manage/portfolio" element={<ProviderPortfolio />} />
                 <Route path="/provider/:id/manage/inbox" element={<LeadsInbox entityType="PROVIDER" />} />
                 <Route path="/provider/:id/manage/jobs" element={<ProviderJobs />} />
+                <Route path="/provider/:id/manage/visits" element={<SellerVisitPlans kind="provider" />} />
                 <Route path="/provider/:id/manage/find-work" element={<ProviderFindWork />} />
                 <Route path="/provider/:id/manage/leads" element={<ConsoleLeadsRedirect kind="provider" />} />
                 <Route path="/provider/:id/manage/money" element={<ProviderMoney />} />
@@ -971,23 +971,14 @@ export default function App() {
       <NativeUpdateGate />
       <StartupLocation
         key={user.id || "guest"}
-        onPromptChange={setLocationPromptOpen}
         enabled={showDesktopSidebar && !location.pathname.startsWith("/admin") &&
           isAuthed && profileReady && !profileLoadError && Boolean(user.id) && accountGate(user) === "READY"}
       />
       {/* Delivery location sharing outlives any one screen (it used to stop when the rider left the console). */}
       <DeliveryTrackingRunner />
+      {/* A consenting provider's approximate spot is kept fresh while the app is open (ISSUE-051). */}
+      <ProviderLiveSpotHost />
       {partSheet}
-      {/* An automatic digest must never steal focus from an active booking, form or deep link. */}
-      {showDesktopSidebar && location.pathname === "/home" && isAuthed && profileReady && !profileLoadError &&
-        Boolean(user.id) && accountGate(user) === "READY" && !pendingContextSwitch && (
-          <RecentHatsNotifications
-            key={user.id}
-            userId={user.id}
-            onOpen={openLiveAlert}
-            open={locationPromptOpen ? false : undefined}
-          />
-        )}
       {liveNotification && (
         <LiveNotificationBanner
           alert={liveNotification}
@@ -996,9 +987,6 @@ export default function App() {
         />
       )}
       {toast && <div className="toast">{toast}</div>}
-      {notifExplainerPending && location.pathname === "/home" && (
-        <NotificationPermissionExplainer onConfirm={confirmNotifExplainer} onClose={dismissNotifExplainer} />
-      )}
           </LiveShareProvider>
         </div>
       </div>

@@ -114,14 +114,19 @@ Deno.serve(async (req: Request) => {
     // Native minimum supported version gate check (DEC-11 / T-GATE).
     // Fast path: evaluates MIN_NATIVE_VERSION without depending on OTA bundle storage.
     if (requestBody?.action === "gate") {
-      const updateRequired = Boolean(
-        minNativeVersion && (!nativeVersion || !versionAtLeast(nativeVersion, minNativeVersion)),
-      );
+      // Keep the OTA compatibility floor separate from the iOS store launch.
+      const ios = requestBody.platform === "ios";
+      const storeUrl = ios ? (Deno.env.get("IOS_APP_STORE_URL") ?? "").trim() : PLAY_STORE_URL;
+      const floor = ios
+        ? (/^https:\/\/apps\.apple\.com\/(?:[a-z]{2}\/)?app\/(?:[\w%-]+\/)?id\d+\/?(?:\?[^#]*)?$/i.test(storeUrl)
+          ? (Deno.env.get("IOS_MIN_NATIVE_VERSION") ?? "").trim() : "")
+        : minNativeVersion;
+      const updateRequired = Boolean(floor && (!nativeVersion || !versionAtLeast(nativeVersion, floor)));
       return json({
-        minNativeVersion: minNativeVersion || null,
+        minNativeVersion: floor || null,
         currentNativeVersion: nativeVersion || null,
         updateRequired,
-        storeUrl: PLAY_STORE_URL,
+        storeUrl: ios && !floor ? null : storeUrl,
       }, 200, cors);
     }
 

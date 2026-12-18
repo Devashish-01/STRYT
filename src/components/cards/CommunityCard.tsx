@@ -19,6 +19,7 @@ import ShareCard from "../ShareCard";
 import ReportSheet from "../ReportSheet";
 import { errorMessage } from "@/lib/errorMessage";
 import UnderReviewNotice from "@/features/moderation/UnderReviewNotice";
+import ProviderSpotLine from "@/features/provider-spot/ProviderSpotLine";
 
 export function CommunityCard({ post, onRefetch, onHide, onMute }: {
   post: CommunityPost;
@@ -247,6 +248,7 @@ export function CommunityCard({ post, onRefetch, onHide, onMute }: {
               )}
             </div>
             <span className="tiny muted row gap-4 center-v" style={{ marginTop: 3, fontSize: 12 }}><MapPin size={11} /> {post.area} • {post.postedAt}</span>
+            {post.authorType === "provider" && <ProviderSpotLine providerId={post.authorRefId} />}
             {post.hiddenAt && <UnderReviewNotice kind="post" />}
           </div>
         </button>

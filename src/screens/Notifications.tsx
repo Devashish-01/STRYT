@@ -1,3 +1,4 @@
+import NotificationPermissionExplainer from "@/components/NotificationPermissionExplainer";
 import RecentHatsNotifications from "@/components/RecentHatsNotifications";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams, type NavigateFunction, type NavigateOptions } from "react-router-dom";
@@ -141,7 +142,10 @@ function groupByDay(items: AppNotification[], lang: string, todayLabel: string, 
 
 export default function Notifications() {
   const nav = useNavigate();
-  const { showToast, user, refreshNotifBadges } = useApp();
+  const { showToast, user, refreshNotifBadges, offerNotificationPermission, notifExplainerPending,
+    confirmNotifExplainer, dismissNotifExplainer } = useApp();
+  const [explainPush, setExplainPush] = useState(false);
+  useEffect(() => { void offerNotificationPermission(); }, [offerNotificationPermission]);
   const { t, lang } = useI18n();
   const [params, setParams] = useSearchParams();
   // Tapping a notification that belongs to another part of the app asks "Switch to X?" first instead of just going there.
@@ -456,6 +460,12 @@ export default function Notifications() {
           </div>
         }
       />
+      {explainPush && notifExplainerPending && (
+        <NotificationPermissionExplainer
+          onConfirm={() => { setExplainPush(false); confirmNotifExplainer(); }}
+          onClose={() => { setExplainPush(false); dismissNotifExplainer(); }}
+        />
+      )}
       {pushStatus && (pushStatus.permission === "denied" || pushStatus.channelBlocked || pushStatus.channelSilent || pushStatus.permission === "prompt") && (
         <div style={{ padding: "8px 16px 0", flexShrink: 0 }}>
           <div className="card card-condensed row between center-v gap-8" style={{ padding: "8px 12px", background: "var(--amber-50)", borderColor: "var(--amber-200)" }}>
@@ -472,7 +482,8 @@ export default function Notifications() {
               type="button"
               className="btn btn-outline btn-xs"
               style={{ flexShrink: 0, whiteSpace: "nowrap" }}
-              onClick={() => nav("/settings/notifications")}
+              onClick={() => notifExplainerPending && pushStatus.permission === "prompt"
+                ? setExplainPush(true) : nav("/settings/notifications")}
             >
               {t("notif_enable_btn")}
             </button>
@@ -522,7 +533,6 @@ export default function Notifications() {
       {recentOpen && (
         <RecentHatsNotifications
           userId={user.id}
-          open
           onClose={() => {
             setRecentRequested(false);
             if (params.has("recent")) {

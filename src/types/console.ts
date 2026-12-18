@@ -29,6 +29,8 @@ export interface AppointmentRecord {
   status: AppointmentStatus;
   responseNote?: string;
   createdAtISO: string;
+  /** Set when this booking is one visit of a regular-visit plan (ISSUE-050). */
+  visitPlanId?: string;
   paymentMethod?: PaymentMethod | null;
   paymentStatus?: PaymentStatus;
   paymentAmount?: number | null;

@@ -333,3 +333,71 @@ c29f7fb2d8882ec5c95469c76fa497682f552a6ab836d4389c12966f095aced9  20261217100400
 55494419451dae25b17c04a6e41ef4df6a1acdb30c65a0635fc11b55bfdb7f75  20261217100500_sec_35_pg_invite_csprng_and_ratelimit.sql
 14a0854222981cb5216a8e8ebd9e62b67d6e4a08af11206c4112f367cb9018db  20261217100600_revoke_anon_user_content_reads.sql
 ```
+
+## Batch 2026-12-18 — Regular visits (`ISSUE-050`) and the blocked-date fix
+
+- **Owner authorization:** on 2026-12-18 the owner approved the ISSUE-050 design in chat ("bug 50 is good to go").
+- **What it does:** new tables `visit_plans` and `visit_plan_settings`; `appointments.visit_plan_id` and `visit_reminded_at`; client RPCs `visit_plan_settings_save`, `visit_plan_request`, `visit_plan_respond`, `visit_plan_set_status`, `visit_plan_update`; private helpers and two cron jobs (`visit-plans-daily` at 00:30 UTC, `visit-plans-reminders` every 15 minutes). The three appointment notification triggers are recreated with conditions so a generated visit does not send per-day "new booking" or "confirmed" messages, and bulk pause/cancel sends one plan message. `enforce_slot_capacity` now compares a blocked date with the booking's India-time date (it compared it with the display label, so specific-date blocks were never enforced on the server).
+- **Staging (`laswruzdyqehziyupmdm`):** applied, then `supabase/tests/regular_visit_plans.test.sql` run (rolled back): all 12 check groups pass (two runs: steps 1–6 in the first; the test's pause-count check was then corrected because every row in one transaction shares `created_at`, and steps 6–12 pass in the second). The booking-notification checks of `release_notification_receipts.test.sql` (create, accept, reschedule, customer cancel) still pass, plus a new check that a booking on a blocked date is refused (`SLOT_BLOCKED`). That test's staff-session fixture no longer runs on its own: since `20261213010000_seller_plan_pilot` a Free-plan shop cannot add a team session ("Feature outside current plan"), so the fixture needs a plan with `team`.
+- **Azure production:** applied on 18 December in the release batch below.
+
+| Migration | Staging version | Azure production version | Rollback |
+|---|---|---|---|
+| `20261218100000_regular_visit_plans` | `20261217211009` | `20261218090706` | `supabase/rollbacks/20261218100000_regular_visit_plans.rollback.sql` |
+
+SHA-256 of the applied file:
+
+```
+d65fbf98136940577ed46d5840af09a96492d19658d397d52b583d7e7dd1a010  20261218100000_regular_visit_plans.sql
+```
+
+## Batch 2026-12-18 — Provider posts and stories travel with the provider (`ISSUE-051`)
+
+- **Owner authorization:** on 2026-12-18 the owner asked for this work to be built overnight ("make a proper in detailed plan ... all the work you have to do on code") with staging applies only; production waits for the owner's review.
+- **What it does:** new tables `platform_switches` (kill switch `provider_live_spot`) and `provider_live_spots` (one row per provider, 1 km grid, latest spot only); RPCs `provider_live_spot_set_enabled`, `provider_live_spot_update`, `provider_live_spot_status`, `provider_content_context`; new bodies for `providers_nearby`, `community_posts_nearby` and `stories_nearby` (same signatures, so older apps keep working).
+- **Staging (`laswruzdyqehziyupmdm`):** applied (the statements of the file, without its comments), then `supabase/tests/provider_live_spot.test.sql` run, rolled back: every check passed (the story checks in a second run after the test stopped using `insert ... returning`, which the stories read policy does not allow within one statement).
+- **Second file, same day:** the Community screen reads posts through `community_posts_feed`, which the first file did not change, so `20261218120000_provider_live_spot_feed` gives that function the same rules (same signature and grants). Its staging checks passed (section 11 of the test, run with its own setup, rolled back).
+- **Azure production:** applied on 18 December in the release batch below.
+
+| Migration | Staging version | Azure production version | Rollback |
+|---|---|---|---|
+| `20261218110000_provider_live_spot` | `20261218070159` | `20261218090707` | `supabase/rollbacks/20261218110000_provider_live_spot.rollback.sql` |
+| `20261218120000_provider_live_spot_feed` | `20261218071107` | `20261218090708` | `supabase/rollbacks/20261218120000_provider_live_spot_feed.rollback.sql` |
+
+SHA-256 of the applied file:
+
+```
+cd82859ec546b65d1e980a8ac54747c63660516390e0d6f6f5df9ef6711689f5  20261218110000_provider_live_spot.sql
+ea035bd9690916ac817718f28b535da41bc0d53f26cc367839404624449f034e  20261218120000_provider_live_spot_feed.sql
+```
+
+## Staging release corrections on 18 December 2026
+
+The owner approved the three release corrections together and the existing upload-host migration separately. Applied on `laswruzdyqehziyupmdm` with `apply_migration` under the full filenames below. Production followed in the release batch below. The upload-host file was already applied on Azure on 17 December.
+
+| Migration | Staging version | Azure production | Rollback from the staging catalog |
+|---|---|---|---|
+| `20261218130000_release_payment_chat` | `20261218083523` | `20261218090709` | [SQL](rollbacks/20261218130000_release_payment_chat.rollback.sql) |
+| `20261218131000_release_location_privacy` | `20261218083536` | `20261218090710` | [SQL](rollbacks/20261218131000_release_location_privacy.rollback.sql) |
+| `20261218132000_release_visit_integrity` | `20261218083619` | `20261218090711` | [SQL](rollbacks/20261218132000_release_visit_integrity.rollback.sql) |
+| `20261216120000_allow_api_stryt_in_upload_host` | `20261218084443` | Previously applied | [SQL](rollbacks/20261216120000_allow_api_stryt_in_upload_host.staging.rollback.sql) |
+
+- Captured the affected definitions, grants, policy and trigger before the changes using the Supabase catalog connection. Compared all 18 affected function bodies after applying and reloaded the PostgREST schema. The security advisor reported no additional findings.
+- [Payment and chat](tests/release_payment_chat.test.sql), [provider location](tests/provider_live_spot.test.sql), [regular visits](tests/regular_visit_plans.test.sql), [anonymous access](tests/l12_revoke_anon_user_content_reads.test.sql) and [delivery proof](tests/sec_36_delivery_proof_storage_host.test.sql) passed in transactions that rolled back. The 232 role and table checks found no missing policy function grants. The post-alignment catalog scan found 415 repository functions, none missing and no critical body differences.
+- The visit rollback stops if cancellation dispositions need reconciliation. The location rollback restores the former policy and privileges. Review both before using.
+
+```
+64cb57d19f55e66d8fb95f04cbb23a6562a844ac2a1b3173eb844643048a14e6  20261218130000_release_payment_chat.sql
+a6d74aa4628048d74b7be71cb1a92e93a243cfd6befc08930e82f73aca4c1c9f  20261218131000_release_location_privacy.sql
+9c8da44f6b4ae75e8dbc307c9b6724b01e640c1142718b0e73a18ea4a06310e0  20261218132000_release_visit_integrity.sql
+4b181f10751c7544a4c4661c958572073ed77ae5567b7926f71b6f2f4aff0c14  20261216120000_allow_api_stryt_in_upload_host.sql
+```
+
+## Azure production release batch, 18 December 2026
+
+- **Owner authorization:** on 2026-12-18 the owner answered "Approve production update" to a request naming the firewall change, a restore point, the six files below and the `app-update` deploy.
+- **Firewall:** NSG rule `ssh-from-owner-laptop` now allows SSH from the laptop's current address only.
+- **Restore point:** `db-20261218-0906.dump` (sha256 `cf99923f32c56d98229ac148e2bbdffaf4659a1d4e75460a17d439ab2eb48630`) and `photos-20261218-0906.tar.gz`, on the server and copied to the backup storage account. Row counts in the dump matched the live database for all 35 tables that hold rows.
+- **Apply:** `20261218100000`, `…110000`, `…120000`, `…130000`, `…131000`, `…132000` in that order, with their ledger rows, in **one transaction** (the first file's own `begin`/`commit` removed), so no half-updated state was visible. A full dry run that rolled back passed first. Versions are in the tables above.
+- **Edge Function:** `app-update` replaced (the server copy matched the previous commit; kept at `~/backups/functions/app-update.index.ts.20261218`), functions container restarted. Android and old-app gate requests still return the Play link; an iOS request returns no link until `IOS_APP_STORE_URL` is set. No minimum version is set, so no update is forced.
+- **Checks:** the affected functions (28), policies (11), triggers (26), columns (116), column grants (40) and visit cron jobs (2) match staging. Signed-out calls to the discovery, spot-status and table endpoints answer 401; auth health 200. Users (7), providers (1) and appointments (2) unchanged. SQL fixture tests were not run on production.

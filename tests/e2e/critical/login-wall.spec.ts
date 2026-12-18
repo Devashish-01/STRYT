@@ -9,7 +9,7 @@ test.describe("Login wall (website first, app behind login)", () => {
     const supabaseFeedCalls: string[] = [];
     guest.on("request", (req) => {
       const url = req.url();
-      if (/supabase\.co\/rest\/v1\/(businesses|providers|requests|community_posts|stories)/.test(url)) {
+      if (/\/rest\/v1\/(?:rpc\/)?(?:businesses|providers|requests|community_posts|stories)/.test(url)) {
         supabaseFeedCalls.push(url);
       }
     });
@@ -17,7 +17,12 @@ test.describe("Login wall (website first, app behind login)", () => {
     await guest.goto("/");
     await expect(guest.getByRole("heading", { level: 1, name: /Your street/i })).toBeVisible();
     await expect(guest.getByRole("link", { name: "Log in" }).first()).toBeVisible();
-    await expect(guest.getByRole("link", { name: /Get it on Google Play/i })).toBeVisible();
+    const storeLinks = guest.getByRole("link", { name: /Get it on Google Play/i });
+    await expect(storeLinks).toHaveCount(2);
+    for (const link of await storeLinks.all()) {
+      await expect(link).toBeVisible();
+      await expect(link).toHaveAttribute("href", "https://play.google.com/store/apps/details?id=in.stryt.app");
+    }
     await expect(guest.getByRole("link", { name: /Account Deletion/i })).toBeVisible();
     expect(supabaseFeedCalls, "landing page must not load feed data").toEqual([]);
 
@@ -40,6 +45,7 @@ test.describe("Login wall (website first, app behind login)", () => {
       "/community-hub",
       "/community/activity",
       "/appointments",
+      "/visits",
       P,
     ];
     for (const route of gatedRoutes) {

@@ -1,68 +1,19 @@
 # STRYT — Deployment Guide
 
-> Complete reference for how STRYT is built, deployed, and updated.
-> Covers web (Vercel), Android APK (GitHub Actions), OTA (self-hosted Capgo),
-> database (Supabase), and payment model notes.
->
-> Compiled 2026-07-17, corrected 2026-07-26 — §4/§5 were written when OTA was
-> still a manual step; `.github/workflows/ota-release.yml` has since automated
-> it, and the "Update available" button described below never actually
-> existed. Grounded in actual config files — every claim is verified.
+> Release paths checked on 18 December 2026. The website and API run on Azure. The Capacitor iOS updater reads signed web bundles from the same API. Android receives new builds through Google Play.
 
----
+## 1. Release paths
 
-## 1. Overview — Three Deployment Paths
+| Surface | Trigger | Destination |
+|---|---|---|
+| Website and web app | Eligible pushes to `main` or manual dispatch | Azure Static Web Apps |
+| Capacitor Android | Android release workflow | Google Play |
+| Capacitor iOS web bundle | Manual production OTA workflow | Signed files in `app-updates` |
+| Database | Owner-approved individual migrations | Staging first, then Azure production |
 
-STRYT has three separate things to deploy, and they are **independent of each other**:
+## 2. Website and web app
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                      STRYT DEPLOYMENT MAP                       │
-├──────────────────┬──────────────────┬───────────────────────────┤
-│   WEB APP        │   ANDROID APK    │   OTA UPDATE              │
-│   (Vercel)       │   (GitHub CI)    │   (Supabase Storage)      │
-├──────────────────┼──────────────────┼───────────────────────────┤
-│ git push → auto  │ git push → auto  │ git push → auto           │
-│                  │                  │ (or `npm run ota:publish` │
-│                  │                  │  manually, one-off)       │
-├──────────────────┼──────────────────┼───────────────────────────┤
-│ Instant          │ ~5 min build     │ Downloads on next app     │
-│ on push          │ then auto-upload │ open; APPLIES on next     │
-│                  │                  │ background→reopen cycle   │
-└──────────────────┴──────────────────┴───────────────────────────┘
-```
-
----
-
-## 2. Path 1 — Web App on Vercel (Auto)
-
-**Trigger:** Every `git push` to `main`
-
-**What happens:**
-```
-git push origin main
-        ↓
-Vercel detects push automatically
-        ↓
-Runs: npm run build (tsc + vite build)
-        ↓
-Deploys compiled dist/ to Vercel CDN
-        ↓
-https://stryt.in is updated instantly
-```
-
-**Config files:**
-- `vercel.json` — rewrites, security headers, /stryt.apk redirect
-- `vite.config.ts` — build configuration
-
-**Key vercel.json rules:**
-- All routes rewrite to `/index.html` (React Router SPA support)
-- `/stryt.apk` redirects to the APK in Supabase Storage
-- Security headers set: `X-Frame-Options: DENY`, `Permissions-Policy`, CSP
-
-**Zero manual steps required.** Push code → web users see the update.
-
----
+[Web deployment](../../../.github/workflows/web-deploy.yml) builds the app and legal pages and publishes to `stryt-web`. Check the protected routes and public website after deploying. Keep the Vercel rollback configuration during the transition. Web and Capacitor clients use `api.stryt.in` for the backend.
 
 ## 3. Path 2 — Android APK via GitHub Actions (Auto)
 
@@ -112,138 +63,24 @@ https://stryt.in/stryt.apk now serves the new APK
 
 ---
 
-## 4. Path 3 — OTA (Over-The-Air) Updates (Automatic)
+## 4. Signed Capacitor iOS updates
 
-### What is OTA?
+Use [the manual iOS workflow](../../../.github/workflows/ota-release.yml) on `main` with `PUBLISH_IOS_OTA` only for an approved web bundle. The workflow runs CI first and uses the `production-ota` environment. Changes to permissions, plugins, the embedded verification key or native code need a store build.
 
-OTA lets you push new JS/CSS/HTML to users who **already have the APK installed** — without them needing to re-download the APK. This uses `@capgo/capacitor-updater` in self-hosted mode (no third-party service — updates live in your own Supabase Storage).
+- [OTA configuration](../../../scripts/ota-config.json) supplies the same origin and public key to Capacitor and the release scripts. The app requests `https://api.stryt.in/functions/v1/app-update`.
+- For a local release, `npm run ota:publish` uses the current package version. Use a new version for every bundle. The storage credential must belong to the active backend and the private signing key must match the installed public key. Keep both out of client configuration.
+- The publisher verifies the signed checksum before uploading the ZIP and versioned manifest. It updates `latest.json` last. Versioned files are immutable. If the pointer write fails after both files have uploaded, use the rollback command for that exact version.
+- `npm run ota:rollback -- <version>` verifies the downloaded ZIP against its archived signature before changing the pointer. It rejects missing manifests, unsigned releases and modified archives. It only changes the version offered on future checks. To restore an older release lacking a signed archive, publish a reviewed build under a fresh version.
 
-### What happens on every push to `main`?
+## 5. Version gates
 
-`.github/workflows/ota-release.yml` runs automatically:
+Deploy [app-update](../../../supabase/functions/app-update/index.ts) with the client change. Android checks `MIN_NATIVE_VERSION` and opens Google Play. The iOS store gate requires both `IOS_MIN_NATIVE_VERSION` and a valid `IOS_APP_STORE_URL`. Leave the iOS floor unset until the corresponding App Store release is available. The OTA compatibility floor remains independent of the iOS store prompt. A missing or unreachable server leaves the installed app usable.
 
-```
-git push → main
-        ↓
-Step 1: npm run build                              (creates dist/, using the
-                                                      NEXT patch version)
-        ↓
-Step 2: node scripts/publish-ota-update.mjs
-   a) Reads version from package.json (e.g. "0.1.18")
-   b) Zips entire dist/ folder → bundle-0.1.18.zip
-   c) Calculates SHA256 checksum of the zip
-   d) Uploads bundle-0.1.18.zip to Supabase Storage (app-updates bucket) —
-      this object is never overwritten again, so it stays available for rollback
-   e) Writes latest.json to same bucket (this one IS overwritten each publish):
-      {
-        "version": "0.1.18",
-        "url": "https://...supabase.co/storage/.../bundle-0.1.18.zip",
-        "checksum": "abc123..."
-      }
-        ↓
-Step 3: ONLY if step 2 succeeded — commit + push the version bump to package.json.
-        (If the build or publish fails, main's version is left untouched —
-        it used to bump-then-build, which could leave a version number with
-        no bundle actually published behind it.)
-```
+## 6. Database releases
 
-You can also run this manually for a one-off publish without a full commit: `npm run ota:publish` (same script, no version-bump/commit step — bumps nothing, just builds and publishes whatever version is currently in `package.json`).
+Follow [the owner directives](../../../AGENTS.md) and [apply log](../../../supabase/APPLY_LOG.md). Verify the live definitions and create a rollback from the catalog. Obtain approval for the specific files, apply them individually to staging and run the transaction tests. Record the versions and checks. Take a fresh verified restore point before any approved production database change. Never use real customers as test fixtures.
 
-**Rollback:** `bundle-<version>.zip` objects are kept, never deleted — only `latest.json`'s pointer moves. To roll back to a previously-published version without rebuilding: `SUPABASE_SERVICE_ROLE_KEY=... npm run ota:rollback -- 0.1.15` (repoints `latest.json` at that version's already-uploaded bundle). This does not downgrade devices already running something newer — it only affects what NEW update-checks are offered.
-
-### What happens on the user's device AFTER you publish?
-
-```
-User opens their installed STRYT app (or brings it to foreground)
-        ↓
-Plugin POSTs an update check to /functions/v1/app-update
-        ↓
-Edge function returns the latest.json manifest — UNLESS a MIN_NATIVE_VERSION
-floor is set for this release and the device's native build is older, in
-which case it returns "no update available" instead (so a device that lacks
-a plugin/permission this bundle assumes is never offered it)
-        ↓
-Plugin sees the returned version > current bundle version
-→ downloads it silently in the background, verifies the checksum
-        ↓
-Update is now STAGED, not yet applied — nothing visible changes yet
-        ↓
-The NEXT time the app is sent to the background and reopened (autoUpdate:
-'atBackground'), the staged bundle is swapped in
-```
-
-**There is no in-app "Update available" UI at all** — no button, no banner, no toast. It's fully silent by design (the Swiggy/Zepto-style pattern the original config comment describes). `src/lib/nativeApp.ts` does log each stage (`[ota] updateAvailable`, `downloadComplete`, `appReloaded`, etc.) to the console if you need to confirm it's actually happening on a connected/debuggable device.
-
-### How to actually test this (read this before assuming it's broken)
-
-Publishing and then just **staying in the foreground of the app will never show anything change**, no matter how long you wait — the apply step only fires on background→reopen. Correct test procedure:
-
-1. Publish (push to `main`, or `npm run ota:publish`) and confirm the workflow went green.
-2. Open the installed app.
-3. Press the home button — **actually background it**, don't just stay in-app.
-4. Wait a few seconds.
-5. Reopen the app. The new bundle should now be active.
-
-If step 5 doesn't show the change, check (in order): the OTA workflow actually succeeded for that push; `app-update` isn't withholding it behind a `MIN_NATIVE_VERSION` floor you forgot was set; the installed app is a CI-built release (a manually/locally-built APK may have a stale `capacitor.config.ts` version baked in from whenever it was last `cap sync`'d, which can make every OTA bundle look like a downgrade).
-
-### OTA Limitations — Critical
-
-> **OTA can ONLY push changes to JS / CSS / HTML (the web bundle).**
->
-> It CANNOT:
-> - Add a new Capacitor plugin (e.g., adding camera plugin)
-> - Change Android permissions in AndroidManifest.xml
-> - Modify native Java/Kotlin Android code
-> - Change anything in `capacitor.config.ts` that requires native rebuild
->
-> For any of those, a full APK release via GitHub Actions is required.
-> Devices on an older APK that lack a plugin you now call will crash.
-
-### When to use OTA vs Full APK release
-
-| Change type | Use |
-|---|---|
-| Bug fix in React component | `npm run ota:publish` |
-| New screen / feature (pure web) | `npm run ota:publish` |
-| UI redesign, CSS changes | `npm run ota:publish` |
-| New Capacitor plugin added | Full APK via `git push` |
-| New Android permission required | Full APK via `git push` |
-| `capacitor.config.ts` changes | Full APK via `git push` |
-
----
-
-## 5. OTA automation — already done
-
-This section used to be a walkthrough for adding OTA automation. It's done — `.github/workflows/ota-release.yml` is a **separate** workflow from `android-release.yml` (not steps bolted onto the APK build as originally proposed here), triggered on every push to `main` that isn't purely android/docs/readme changes (see the workflow's `paths-ignore`). See §4 above for exactly what it does and how versioning/rollback work.
-
-Two things worth knowing that aren't obvious from the workflow file alone:
-
-- **The two release workflows are independent and uncoordinated.** A push touching both `src/` and something native-requiring fires both `android-release.yml` and `ota-release.yml` — nothing stops an OTA bundle from publishing code that assumes a plugin/permission the currently-installed native shell doesn't have. `scripts/publish-ota-update.mjs`'s own header warns about this; the `MIN_NATIVE_VERSION` floor on `app-update` (§4) is the mitigation, but it has to be set deliberately per release — it's not automatic.
-- **`android-release.yml` requires a `GOOGLE_SERVICES_JSON_BASE64` secret** (base64 of `android/app/google-services.json`, decoded in a step before the Gradle build) — the native Android build cannot succeed without it, since `android/app/build.gradle` applies the `com.google.gms.google-services` plugin which hard-fails without that file present.
-
----
-
-## 6. Database — Supabase Migrations (Manual)
-
-Migrations are not automated — apply manually:
-
-```bash
-# Apply all pending migrations to remote Supabase project
-npx supabase db push
-
-# Regenerate TypeScript types after schema changes
-npx supabase gen types typescript \
-  --project-id gnswxlfmcwyhmzlfipql \
-  > src/types/database.types.ts
-```
-
-Migration files live in `supabase/migrations/`.
-
-> **Never skip migrations when pushing new code that uses new RPCs or columns.**
-> The TypeScript build will pass (types may be stale) but the app will fail
-> at runtime with "function does not exist" errors.
-
----
+The older hosted project is retained for old clients. Production is the self-hosted Supabase instance at `api.stryt.in`. Do not infer the target from a local historical connection string. Update [database types](../../../src/types/database.types.ts) and the [database guide](../database/DATABASE_STRUCTURE.md) when the schema changes.
 
 ## 7. Payment Model — UPI Direct (No Platform Fee)
 
@@ -337,7 +174,7 @@ npm run cap:sync
 # Build + run directly on connected Android device
 npm run cap:run
 
-# Publish OTA update manually (auto-runs on push to main; this is for a one-off)
+# Publish an approved, signed iOS web bundle with a new version
 npm run ota:publish
 
 # Roll back the OTA pointer to a previously-published version
@@ -350,8 +187,8 @@ SUPABASE_SERVICE_ROLE_KEY=... npm run ota:rollback -- 0.1.15
 
 | Action | Command / Trigger | Automated? |
 |---|---|---|
-| Update web app at stryt.in | `git push` to main | ✅ Auto (Vercel) |
+| Update web app at stryt.in | `git push` to main | Azure workflow |
 | Build new Android APK | `git push` to main | ✅ Auto (GitHub Actions) |
-| Push update to existing installed users | `git push` to main | ✅ Auto (`.github/workflows/ota-release.yml`) |
-| Apply new DB migrations | `npx supabase db push` | ❌ Manual |
+| Publish a signed iOS web update | Manual OTA workflow | Manual |
+| Apply a database migration | Approved file, staging first | Manual |
 | Regenerate TypeScript DB types | `npx supabase gen types typescript ...` | ❌ Manual |

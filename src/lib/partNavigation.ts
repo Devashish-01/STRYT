@@ -18,6 +18,7 @@ const DELIVERY_CONSOLE = /^\/delivery(?:\/|$)/;
 const PERSONAL_EXACT_ROUTES = new Set([
   "/home",
   "/appointments",
+  "/visits",
   "/orders",
   "/queues",
   "/bookmarks",

@@ -25,6 +25,7 @@ export { supportService } from "./core/supportService";
 export { appointmentService } from "./engagement/appointmentService";
 export { deliveryService } from "./engagement/deliveryService";
 export { slotBlockService } from "./engagement/slotBlockService";
+export { visitPlanService } from "./engagement/visitPlanService";
 export { locationService } from "./engagement/locationService";
 export { emergencyService } from "./engagement/emergencyService";
 export { profileControlService } from "./core/profileControlService";

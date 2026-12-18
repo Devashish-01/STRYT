@@ -90,14 +90,16 @@ export function StoriesBar({ variant = "hub" }: { variant?: "hub" | "home" }) {
     const label = isMyReel ? t("story_your") : g.authorName;
     return (
       <div className="sr-tile" key={g.key}>
-        <button className="sr-hit" onClick={() => openGroup(g)} aria-label={tf("story_open_of", { name: label })}>
-          <span className="sr-ring" data-tone={tone}>
-            <SafeImg src={isMyReel ? (g.authorAvatar || user.avatar) : g.authorAvatar} alt="" variant="avatar" />
-          </span>
-        </button>
-        {isMyReel && (
-          <button className="sr-plus" onClick={() => nav("/story/new")} aria-label={t("story_add_aria")}><Plus size={13} weight="bold" /></button>
-        )}
+        <div className="sr-av">
+          <button className="sr-hit" onClick={() => openGroup(g)} aria-label={tf("story_open_of", { name: label })}>
+            <span className="sr-ring" data-tone={tone}>
+              <SafeImg src={isMyReel ? (g.authorAvatar || user.avatar) : g.authorAvatar} alt="" variant="avatar" />
+            </span>
+          </button>
+          {isMyReel && (
+            <button className="sr-plus" onClick={() => nav("/story/new")} aria-label={t("story_add_aria")}><Plus size={12} weight="bold" /></button>
+          )}
+        </div>
         <span className="sr-name">{label}</span>
       </div>
     );
@@ -110,10 +112,14 @@ export function StoriesBar({ variant = "hub" }: { variant?: "hub" | "home" }) {
           renderTile(myPersonal)
         ) : (
           <div className="sr-tile">
-            <button className="sr-hit" onClick={() => nav("/story/new")} aria-label={t("story_add_aria")}>
-              <span className="sr-ring" data-tone="add"><Camera size={26} /></span>
-            </button>
-            <span className="sr-plus" aria-hidden="true"><Plus size={13} weight="bold" /></span>
+            <div className="sr-av">
+              <button className="sr-hit" onClick={() => nav("/story/new")} aria-label={t("story_add_aria")}>
+                <span className="sr-ring" data-tone="add">
+                  {user.avatar ? <SafeImg src={user.avatar} alt="" variant="avatar" /> : <Camera size={26} />}
+                </span>
+              </button>
+              <span className="sr-plus" aria-hidden="true"><Plus size={12} weight="bold" /></span>
+            </div>
             <span className="sr-name">{t("story_your")}</span>
           </div>
         )}
@@ -121,7 +127,7 @@ export function StoriesBar({ variant = "hub" }: { variant?: "hub" | "home" }) {
         {loading && others.length === 0
           ? Array.from({ length: 4 }).map((_, i) => (
               <div key={i} className="sr-tile" aria-hidden="true">
-                <div className="skel sr-skel-ring" />
+                <div className="sr-av"><div className="skel sr-skel-ring" /></div>
                 <div className="skel sr-skel-name" />
               </div>
             ))

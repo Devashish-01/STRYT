@@ -1,8 +1,8 @@
 # STRYT — Privacy Policy
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 6 December 2026
-**Version:** 1.4
+**Last Updated:** 18 December 2026
+**Version:** 1.5
 
 ---
 
@@ -16,11 +16,11 @@ This Policy explains what personal data we collect, why, how, with whom we share
 
 ## 2. Scope and consent
 
-2.1 This Policy applies to personal data we process about Users (Guests, Customers, Business owners, Providers, Delegated Users) and people who contact us.
+2.1 This Policy applies to personal data we process about Users (Customers, Business owners, Providers, Delegated Users) and people who contact us.
 
 2.2 By creating an Account and using signed-in features, you consent to the processing described here for the stated purposes. Where the DPDP Act permits, we also process certain data for **legitimate uses** (for example, to provide a service you asked for, for security, and to comply with law) and to perform our contract with you. Where we rely on your consent, you may withdraw it (see Section 11); withdrawal does not affect processing already carried out, and may mean you can no longer use features that depend on that data.
 
-2.3 **Guests.** If you browse without signing in, we process only the minimal data needed to show nearby content (for example approximate device location and basic technical/analytics data). Guest browsing is limited to about 1 km around your device.
+2.3 **Sign-in is required.** The app and the signed-in website need an Account. Before you sign in, our public website shows only general information, and we process only the basic technical and analytics data needed to serve it. We do not show nearby listings to people who are not signed in.
 
 ---
 
@@ -40,6 +40,7 @@ We collect only what the features you use require. Grouped by purpose:
 - Manual location choices (dropping a pin, setting a remote/"World" location, typed place searches — which are sent to **Mapbox** to return candidate places, with Nominatim as a fallback).
 - Map tiles are served by OpenStreetMap-based tile providers (e.g. OpenFreeMap); your approximate map viewport is sent to load the relevant tiles.
 - If you submit a **Place** (a point of interest for the Map — see Section 3.6), the coordinates and address you provide for it.
+- **Providers: approximate working area.** If you are a Provider and switch on "Posts and stories travel with me", we store one approximate spot (rounded to about 1 km) while the app is open and you are online, so your posts and stories can be shown to customers near where you are working. Only the latest spot is kept, never a trail. It is updated only while the app is open and never in the background. When you go offline, your posts and stories stay at the last spot where you were online, shown as "Last active". You can switch this off or tap "Hide me now" at any time. When you are at your base area (within about 300 m), your base service area is shown instead of a live spot. This does not use background location.
 - **We store your last-known location, not a location history/trail.**
 
 ### 3.3 Verification / KYC data (sensitive)
@@ -65,6 +66,7 @@ We collect only what the features you use require. Grouped by purpose:
 
 ### 3.7 Messaging
 - Direct messages between Users, including text and photo attachments, and conversation metadata (participants, timestamps, read/typing status).
+- **A location you send in a chat.** If you choose "Share location" in a chat, the place you pick (your current location, or your shop's location if you are replying as a business) is sent as a message and is visible to the other person in that conversation, like any other message. It is a one-time point, not live tracking, and is deleted with the message.
 
 ### 3.8 Safety and location-sharing
 - Live-location shares and their recipients, one-time location-share grants (requests/approvals), your chosen emergency contacts (limited to people you've chatted with), and public tracking tokens for shareable tracking links.
@@ -126,6 +128,8 @@ We use personal data only for purposes compatible with those for which it was co
 5.2 **Exact location is private by default — from other Users.** Distances shown to other Users are computed server-side from the viewer's own location; your raw coordinates are not exposed **to them**. Exact location reaches another User only when you globally opt in, approve a specific one-time location request, start a live share, or — as a delivery partner — go on duty and accept a delivery, in which case the Business you deliver for sees it until the delivery ends.
 
 This is about other Users, not about our processors. To turn coordinates into an area name, and to answer a place search, those coordinates or that query are sent to our geocoding provider (Section 8.2). Displaying a map also sends the area you are looking at to the map-tile provider. These are service providers acting on our instructions, not other Users, but they do receive location data.
+
+5.2A **Providers' working area.** A Provider who switches on "Posts and stories travel with me" shows other Users an approximate area (about 1 km) together with their posts and stories, so that customers can find help nearby. It is never the Provider's exact position or home, and it is the Provider's choice, which can be turned off at any time.
 
 5.3 **Sellers are more public by nature.** If you list a Business or Provider, your listing details (including business address, hours, catalogue, and contact options you enable) are public so customers can find and reach you.
 

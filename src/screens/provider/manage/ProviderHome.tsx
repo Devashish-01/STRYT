@@ -7,6 +7,7 @@ import { AccountStatusBanner } from "@/components/AccountStatusBanner";
 import { planApiEnabled } from "@/services/core/sellerPlanService";
 import { SetupChecklist } from "@/components/SetupChecklist";
 import ConsoleStatusStrip from "@/components/console/ConsoleStatusStrip";
+import LiveSpotCard from "@/features/provider-spot/LiveSpotCard";
 import ConsoleToolsSheet from "@/components/console/ConsoleToolsSheet";
 import { ConsoleTile, ConsoleTileGrid } from "@/components/console/ConsoleTile";
 import { CAPABILITY_TONE, CAPABILITY_ICON } from "@/components/console/capabilities";
@@ -75,6 +76,8 @@ export default function ProviderHome() {
           availabilityKey={status.available ? "provider_available_now" : "provider_available_for_three"}
           onAvailability={status.toggleAvailability} onBookings={status.toggleBookings} settingsPath={`${base}/settings`} />
       </section>
+
+      <LiveSpotCard providerId={id} />
 
       <section className="page-pad col gap-8" style={{ paddingTop: 0 }}>
         {planApiEnabled && <Link className="btn btn-primary btn-block" to={`${base}/features#plans`}>{t("plan_compare")}</Link>}

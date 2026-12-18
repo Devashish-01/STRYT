@@ -6,6 +6,7 @@ import { useLongPress } from "@/hooks/useLongPress";
 import { haptics } from "@/lib/haptics";
 import { useLiveShare } from "./useLiveShare";
 import LiveShareExplainer from "./LiveShareExplainer";
+import MyPeopleSheet from "./MyPeopleSheet";
 
 const LONG_PRESS_MS = 500;
 /** Set once the user has been told what live sharing does. Per device. */
@@ -28,9 +29,10 @@ function rememberExplained(): void {
 
 /**
  * "My People" header toggle — replaces the old Home tile.
- *   Tap:        start/stop sharing your live location with your emergency
- *               contacts. The FIRST start shows an explainer (see below).
- *   Long-press: open the My People hub (manage contacts / see status).
+ *   Tap:        while sharing, stops it at once (one tap, never gated). Otherwise opens the My People sheet:
+ *               the share switch, who sees you, your contacts and a way into the hub. The FIRST start
+ *               shows an explainer (see below).
+ *   Long-press: open the My People hub (a shortcut; the sheet has the same link).
  * Lives in the same icon-btn row as chat/notifications on Home.
  *
  * This used to be "press and go" with no explanation. The only sheet in the
@@ -44,6 +46,7 @@ export default function MyPeopleToggle({ size = 20 }: { size?: number }) {
   const { showToast } = useApp();
   const { activeShareId, busy, start, stop } = useLiveShare();
   const [explaining, setExplaining] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const sharing = !!activeShareId;
 
   async function beginShare() {
@@ -53,7 +56,7 @@ export default function MyPeopleToggle({ size = 20 }: { size?: number }) {
   }
 
   async function handleTap() {
-    if (busy || explaining) return;
+    if (busy || explaining || sheetOpen) return;
     if (sharing) {
       // Stopping is the safe direction — never gated.
       haptics.selection();
@@ -61,11 +64,17 @@ export default function MyPeopleToggle({ size = 20 }: { size?: number }) {
       showToast("Live location sharing stopped");
       return;
     }
+    haptics.selection();
+    setSheetOpen(true);
+  }
+
+  /** The switch in the sheet was turned on. */
+  async function startFromSheet() {
+    setSheetOpen(false);
     if (!hasBeenExplained()) {
       setExplaining(true);
       return;
     }
-    haptics.selection();
     await beginShare();
   }
 
@@ -101,6 +110,7 @@ export default function MyPeopleToggle({ size = 20 }: { size?: number }) {
 
   return (
     <>
+    {sheetOpen && <MyPeopleSheet onStart={() => void startFromSheet()} onClose={() => setSheetOpen(false)} />}
     {explaining && (
       <LiveShareExplainer
         onConfirm={() => void confirmExplainer()}
@@ -113,8 +123,8 @@ export default function MyPeopleToggle({ size = 20 }: { size?: number }) {
       onClick={onTap}
       {...longPress}
       disabled={busy}
-      aria-label={sharing ? "Stop sharing with My People (hold to open My People)" : "Share with My People (hold to open My People)"}
-      title="Tap to share · hold to open My People"
+      aria-label={sharing ? "Stop sharing with My People" : "My People"}
+      title="My People"
     >
       <Users size={size} />
       {sharing && (

@@ -23,7 +23,7 @@ export function useRealtimeInserts(
     enabled?: boolean;
     /** Client-side test for what a server filter can't express (distance, several columns). Read through a ref, so
      *  a new function each render doesn't re-subscribe. */
-    accept?: (row: Record<string, unknown>) => boolean;
+    accept?: (row: Record<string, unknown>) => boolean | Promise<boolean>;
   } = {}
 ): { newIds: string[]; reset: () => void } {
   const { filter, enabled = true, accept } = opts;
@@ -53,12 +53,20 @@ export function useRealtimeInserts(
       .on(
         "postgres_changes" as any,
         { event: "INSERT", schema: "public", table: tableName, ...(filter ? { filter } : {}) },
-        (payload: any) => {
+        async (payload: any) => {
           if (!active) return;
           const id = payload?.new?.id;
           if (typeof id !== "string" || seen.current.has(id)) return;
-          if (acceptRef.current && !acceptRef.current(payload.new ?? {})) return;
-          seen.current.add(id);
+          // A reset swaps the Set. A slow location lookup must not revive
+          // the previous feed or add a duplicate after another event arrives.
+          const batch = seen.current;
+          try {
+            if (acceptRef.current && !(await acceptRef.current(payload.new ?? {}))) return;
+          } catch {
+            return;
+          }
+          if (!active || batch !== seen.current || batch.has(id)) return;
+          batch.add(id);
           setNewIds((prev) => [...prev, id]);
         }
       )

@@ -3,6 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { QrCode, X, Camera, Upload, Link, AlertCircle } from "@/components/Icons";
 import { Html5Qrcode } from "html5-qrcode";
 import { useApp } from "@/store";
+import { useI18n } from "@/lib/i18n";
+import { socialService } from "@/services";
+import MyQrPanel from "./MyQrPanel";
 
 interface Props {
   onClose: () => void;
@@ -12,17 +15,33 @@ interface Props {
    *  file-upload plumbing without inheriting the navigation behaviour. */
   onScan?: (code: string) => void;
   title?: string;
+  /** Adds the Scan | My QR switch, so a person can also show their own code. Off for callers with their own code semantics. */
+  showMyQr?: boolean;
 }
 
-export default function QrScannerSheet({ onClose, onScan, title }: Props) {
+export default function QrScannerSheet({ onClose, onScan, title, showMyQr = false }: Props) {
   const nav = useNavigate();
   const { showToast, addStamp } = useApp();
+  const { t } = useI18n();
+  const [mode, setMode] = useState<"scan" | "mine">("scan");
   const [tab, setTab] = useState<"camera" | "upload" | "input">("camera");
   const [inputText, setInputText] = useState("");
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const lastStopRef = useRef<Promise<void>>(Promise.resolve());
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  /** A person's code opens their profile, except for someone you blocked: nothing opens for them. */
+  const openPerson = async (id: string) => {
+    let blockedIds: Set<string> | null = null;
+    try { blockedIds = await socialService.myBlockedIds(); } catch { /* fail open: the profile applies its own rules */ }
+    if (blockedIds?.has(id)) {
+      showToast(t("qr_blocked"));
+      return;
+    }
+    nav(`/u/${id}`);
+    onClose();
+  };
 
   const handleScanResult = (data: string) => {
     try {
@@ -49,6 +68,7 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
           const jsonType = json.type === "user" ? "u" : json.type;
           const allowedJsonTypes = new Set(["business", "provider", "request", "agreement", "place", "community", "u"]);
           if (typeof jsonType === "string" && allowedJsonTypes.has(jsonType) && typeof json.id === "string" && /^[a-zA-Z0-9_-]+$/.test(json.id)) {
+            if (jsonType === "u") { void openPerson(json.id); return; }
             showToast("QR Code recognized!");
             nav(`/${jsonType}/${json.id}`);
             onClose();
@@ -104,6 +124,8 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
         showToast("Opening tracking details...");
         nav(`/track/${token}`);
         onClose();
+      } else if (/^\/u\/[A-Za-z0-9_-]+\/?(\?.*)?$/.test(path)) {
+        void openPerson(path.slice(3).split(/[/?]/)[0]);
       } else if (
         SAFE_ROUTE_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
         path === "/search" ||
@@ -125,9 +147,7 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
         nav(`/provider/${id}`);
         onClose();
       } else if (/^\/?u\d+$/.test(path) || /^\/?usr_[a-zA-Z0-9_-]+$/.test(path)) {
-        const id = path.replace(/^\//, "");
-        nav(`/u/${id}`);
-        onClose();
+        void openPerson(path.replace(/^\//, ""));
       } else {
         showToast("Invalid or unsupported STRYT QR code");
       }
@@ -136,8 +156,10 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
     }
   };
 
+  const camActive = mode === "scan" && tab === "camera";
+
   useEffect(() => {
-    if (tab !== "camera") {
+    if (!camActive) {
       setIsScanning(false);
       return;
     }
@@ -220,9 +242,9 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
     // render, and this effect's own callbacks call setIsScanning/setCameraError
     // — adding it here would re-run the effect (tearing down and restarting
     // the live camera stream) on every render while tab === "camera", not just
-    // when the tab changes. Deliberately excluded; only `tab` should retrigger this.
+    // when the tab changes. Deliberately excluded; only `camActive` should retrigger this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
+  }, [camActive]);
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -282,8 +304,19 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
           </button>
         </div>
 
+        {showMyQr && !onScan && (
+          <div className="row center" style={{ marginBottom: 14 }} role="tablist">
+            <div className="qr-mode">
+              <button type="button" role="tab" aria-selected={mode === "scan"} className={mode === "scan" ? "on" : ""} onClick={() => setMode("scan")}>{t("qr_tab_scan")}</button>
+              <button type="button" role="tab" aria-selected={mode === "mine"} className={mode === "mine" ? "on" : ""} onClick={() => setMode("mine")}>{t("qr_tab_mine")}</button>
+            </div>
+          </div>
+        )}
+
+        {mode === "mine" && <MyQrPanel />}
+
         {/* Tab switcher */}
-        <div className="row center" style={{ marginBottom: 18 }}>
+        {mode === "scan" && (<div className="row center" style={{ marginBottom: 18 }}>
           <div
             style={{
               background: "rgba(255,255,255,0.08)",
@@ -348,10 +381,10 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
               Enter Code
             </button>
           </div>
-        </div>
+        </div>)}
 
         {/* Tab contents */}
-        {tab === "camera" && (
+        {mode === "scan" && tab === "camera" && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
             {/* Viewfinder Container */}
             <div
@@ -434,7 +467,7 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
           </div>
         )}
 
-        {tab === "upload" && (
+        {mode === "scan" && tab === "upload" && (
           <div className="col center gap-14" style={{ padding: "24px 12px 12px", textAlign: "center" }}>
             <div
               onClick={() => fileInputRef.current?.click()}
@@ -468,7 +501,7 @@ export default function QrScannerSheet({ onClose, onScan, title }: Props) {
           </div>
         )}
 
-        {tab === "input" && (
+        {mode === "scan" && tab === "input" && (
           <div className="col gap-14" style={{ paddingBottom: 16 }}>
             <div className="field">
               <label htmlFor="qrscanner-link" style={{ color: "rgba(255,255,255,0.6)", fontSize: 13, fontWeight: 600, marginBottom: 6, display: "block" }}>

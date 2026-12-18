@@ -13,7 +13,7 @@ import { useApp } from "@/store";
 import type { AppointmentRecord, CatalogItem } from "@/types";
 import { AppointmentSheet, type BookingPackage } from "@/components/AppointmentSheet";
 import { evaluateProviderAvailability, DEFAULT_WORKING_HOURS } from "@/utils/availability";
-import { Plus, Store, ChevronRight } from "@/components/Icons";
+import { Plus, Store, ChevronRight, Repeat } from "@/components/Icons";
 import { PaymentSheet } from "@/components/PaymentSheet";
 import TargetReviewSheet from "@/components/TargetReviewSheet";
 import { PhotoPreviewModal } from "@/components/appointments/PhotoPreviewModal";
@@ -326,9 +326,14 @@ export default function MyAppointments() {
         title={t("bookings_and_services")}
         subtitle={t("my_appointments_subtitle")}
         right={
-          <button className="icon-btn" onClick={() => nav("/explore")} aria-label={t("book_new_appointment")} title={t("book_an_appointment")}>
-            <Plus size={20} />
-          </button>
+          <div className="row gap-4">
+            <button type="button" className="icon-btn" onClick={() => nav("/visits")} aria-label={t("rv_title")} title={t("rv_title")}>
+              <Repeat size={20} />
+            </button>
+            <button className="icon-btn" onClick={() => nav("/explore")} aria-label={t("book_new_appointment")} title={t("book_an_appointment")}>
+              <Plus size={20} />
+            </button>
+          </div>
         }
       />
 

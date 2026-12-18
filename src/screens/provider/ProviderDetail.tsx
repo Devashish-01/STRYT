@@ -37,6 +37,7 @@ import ReportSheet from "@/components/ReportSheet";
 import ShareCard from "@/components/ShareCard";
 import { StoryViewer } from "@/components/Stories";
 import { AppointmentSheet } from "@/components/AppointmentSheet";
+import RegularVisitOffer from "@/components/appointments/RegularVisitOffer";
 import { PaymentSheet } from "@/components/PaymentSheet";
 import { evaluateProviderAvailability, formatHoursForDisplay } from "@/utils/availability";
 import { appointmentService } from "@/services/engagement/appointmentService";
@@ -913,6 +914,17 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
             }}
           />}
 
+          {showVisitorActions && bookingsOn && (
+            <div className="page-pad" style={{ paddingTop: 8, paddingBottom: 4 }}>
+              <RegularVisitOffer
+                targetType="PROVIDER"
+                targetId={p.id}
+                targetName={p.displayName}
+                services={catalogOn ? (p.catalog ?? []).map((item) => ({ id: item.id, name: item.name })) : []}
+                disabled={preview}
+              />
+            </div>
+          )}
           <div data-sf-scroll="provider-sections">
             <ProfileTabs
               activeTab={activeTab}
@@ -962,6 +974,17 @@ function ProviderDetailContent({ id, view = "public", ownerActions, toolbarActio
               }}
             />}
 
+            {showVisitorActions && bookingsOn && (
+              <div className="page-pad" style={{ paddingTop: 8, paddingBottom: 4 }}>
+                <RegularVisitOffer
+                  targetType="PROVIDER"
+                  targetId={p.id}
+                  targetName={p.displayName}
+                  services={catalogOn ? (p.catalog ?? []).map((item) => ({ id: item.id, name: item.name })) : []}
+                  disabled={preview}
+                />
+              </div>
+            )}
             <div className="card pf-desktop-showcase">
               <div data-sf-scroll="provider-sections">
                 <ProfileTabs

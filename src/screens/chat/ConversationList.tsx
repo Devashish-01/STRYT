@@ -275,7 +275,7 @@ export default function ConversationList() {
       </div>
       {scanner && (
         <Suspense fallback={null}>
-          <QrScannerSheet onClose={() => setScanner(false)} />
+          <QrScannerSheet showMyQr onClose={() => setScanner(false)} />
         </Suspense>
       )}
     </div>

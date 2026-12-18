@@ -276,7 +276,7 @@ export const chatService = {
     const isA = uid === conv.participantA;
     await sb.from("conversations").update({
       last_message_at: new Date().toISOString(),
-      last_message_preview: imageUrl ? "📷 Photo" : extra?.kind === "STORY_REPLY" ? `↩ ${body}`.slice(0, 80) : body.slice(0, 80),
+      last_message_preview: imageUrl ? "📷 Photo" : extra?.kind === "STORY_REPLY" ? `↩ ${body}`.slice(0, 80) : extra?.kind === "LOCATION" ? "📍 Location" : body.slice(0, 80),
       ...(isA ? { has_unread_b: true, has_unread_a: false } : { has_unread_a: true, has_unread_b: false }),
       ...(extra?.entityId ? { team_entity_id: extra.entityId } : {}),
       last_replier_id: uid,

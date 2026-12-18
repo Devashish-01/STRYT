@@ -38,6 +38,7 @@ import {
 import StoryDurationSheet from "@/components/stories/compose/StoryDurationSheet";
 import StoryTextSheet from "@/components/stories/compose/StoryTextSheet";
 import StoryStickersSheet from "@/components/stories/compose/StoryStickersSheet";
+import { notifyProviderPosted } from "@/features/provider-spot/syncProviderSpot";
 
 interface SellerContext {
   type: "business" | "provider";
@@ -276,6 +277,7 @@ export default function StoryCompose() {
           visibility: "everyone",
         });
         void haptics.success();
+        if (sellerCtx.type === "provider") notifyProviderPosted(sellerCtx.id);
         showToast(tf("storyc_live_toast_seller", { n: expiresInHrs }));
         setTimeout(() => nav(-1), 450);
         return;

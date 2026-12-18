@@ -210,6 +210,7 @@ function rowToRecord(r: any): AppointmentRecord {
     status: r.status,
     responseNote: r.response_note ?? undefined,
     createdAtISO: r.created_at,
+    visitPlanId: r.visit_plan_id ?? undefined,
     paymentMethod: r.payment_method ?? null,
     paymentStatus: (r.payment_status ?? "UNPAID") as AppointmentRecord["paymentStatus"],
     paymentAmount: r.payment_amount ?? null,

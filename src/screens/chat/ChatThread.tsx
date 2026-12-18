@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useSmartBack } from "@/hooks/useSmartBack";
-import { ArrowLeft, Send, Phone, Image as ImageIcon, Check, DotsThree, Flag, Ban, Store } from "@/components/Icons";
+import { ArrowLeft, Send, Phone, Image as ImageIcon, Check, DotsThree, Flag, Ban, Store, MapPin } from "@/components/Icons";
 import PreSendAttributionBar, { type ChatReplyingPersona } from "@/components/chat/PreSendAttributionBar";
 import { chatService, inboxScopeFor, MESSAGE_PAGE_SIZE } from "@/services/engagement/chatService";
 import { uploadService, isTrustedStorageImageUrl } from "@/services/core/uploadService";
@@ -11,6 +11,10 @@ import { SafeImg, EmptyState } from "@/components/common";
 import { Skeleton } from "@/components/states";
 import { useApp } from "@/store";
 import LiveLocationCard from "@/features/live-share/LiveLocationCard";
+import ShareLocationSheet from "@/components/chat/ShareLocationSheet";
+import LocationMessageCard from "@/components/chat/LocationMessageCard";
+import { LOCATION_KIND, readLocationMeta, type LocationMeta } from "@/components/chat/locationMessage";
+import { businessService } from "@/services/marketplace/businessService";
 import ReportSheet from "@/components/ReportSheet";
 import PhotoViewer from "@/components/PhotoViewer";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -222,6 +226,41 @@ function ChatThreadContent({ id }: { id: string }) {
       showToast("Failed to upload photo");
     } finally {
       setUploadingImage(false);
+    }
+  }
+
+  const [locationOpen, setLocationOpen] = useState(false);
+  // Replying as the shop: its saved location can be sent as well as the phone's current one.
+  const shopId = replyingPersona === "business" ? conv?.subjectId ?? undefined : undefined;
+  const { data: shopRow } = useQuery(
+    () => (shopId ? businessService.get(shopId) : Promise.resolve(undefined)),
+    [shopId],
+    shopId ? `chat:shop-location:${shopId}` : undefined,
+  );
+  const shopLocation = shopRow && Number.isFinite(shopRow.lat) && Number.isFinite(shopRow.lng) && !(shopRow.lat === 0 && shopRow.lng === 0)
+    ? { name: shopRow.name, address: shopRow.addressLine1, lat: shopRow.lat, lng: shopRow.lng }
+    : null;
+
+  /** Sends one location card. The body is the plain-text fallback that notifications and older apps show. */
+  async function sendLocation(meta: LocationMeta) {
+    if (!conv || isBlocked) return;
+    const extraAttribution = replyingPersona !== "personal" ? {
+      senderRole: replyingPersona === "business" ? ("business_agent" as const) : ("provider" as const),
+      entityId: conv.subjectId ?? undefined,
+      entityName: conv.subjectName ?? undefined,
+      staffAlias: safeStaffLabel,
+    } : undefined;
+    try {
+      const msg = await chatService.send(id, t("chat_loc_preview"), conv, undefined, {
+        ...(extraAttribution ?? {}),
+        kind: LOCATION_KIND,
+        meta: meta as unknown as Record<string, unknown>,
+      });
+      setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+      setLocationOpen(false);
+    } catch (e) {
+      showToast(errorMessage(e, t("chat_loc_err_send")));
+      throw e;
     }
   }
 
@@ -493,6 +532,8 @@ function ChatThreadContent({ id }: { id: string }) {
               )}
               {shareId ? (
                 <LiveLocationCard shareId={shareId} endedHint={(msg.meta?.status) === "ENDED"} />
+              ) : readLocationMeta(msg.kind, msg.meta) ? (
+                <LocationMessageCard loc={readLocationMeta(msg.kind, msg.meta)!} isMe={isMe} />
               ) : (
                 <>
                   {msg.kind === "STORY_REPLY" && (
@@ -647,6 +688,17 @@ function ChatThreadContent({ id }: { id: string }) {
               <input type="file" accept="image/*" style={{ display: "none" }} onChange={pickImage} disabled={uploadingImage || sending} />
               <ImageIcon size={20} color="var(--ink-500)" />
             </label>
+            <button
+              type="button"
+              className="icon-btn"
+              style={{ flexShrink: 0 }}
+              aria-label={t("chat_loc_button")}
+              title={t("chat_loc_button")}
+              onClick={() => setLocationOpen(true)}
+              disabled={sending || uploadingImage}
+            >
+              <MapPin size={20} color="var(--ink-500)" />
+            </button>
             <textarea
               ref={composerRef}
               className="input"
@@ -705,6 +757,14 @@ function ChatThreadContent({ id }: { id: string }) {
       )}
 
       {/* Full-screen photo viewer */}
+      {locationOpen && conv && (
+        <ShareLocationSheet
+          recipientName={other?.name ?? t("chat_loc_them")}
+          shop={shopLocation}
+          onSend={sendLocation}
+          onClose={() => setLocationOpen(false)}
+        />
+      )}
       {activePhoto && (
         <PhotoViewer
           photos={[{ url: activePhoto }]}

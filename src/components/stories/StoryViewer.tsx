@@ -16,6 +16,7 @@ import { StoryConfirm, StoryDetailsSheet, StoryMenuSheet, type MenuItem } from "
 import { useStoryPlayer } from "./useStoryPlayer";
 import { useStoryViews } from "./useStoryViews";
 import { resolveReplyTarget } from "./storyReply";
+import ProviderSpotLine from "@/features/provider-spot/ProviderSpotLine";
 
 const REACTIONS = ["❤️", "😂", "😮", "👏", "🔥"] as const;
 
@@ -339,6 +340,7 @@ export function StoryViewer({ groups: inputGroups, startGroupIndex, startStoryIn
                 {story.visibility === "close_friends" && <em className="sv-badge">{t("story_close_friends")}</em>}
               </span>
               <span className="sv-age">{age}{isOwn ? ` · ${left < 1 ? t("story_expires_soon") : tf("story_expires_in", { n: left })}` : ""}</span>
+              {!isOwn && story.authorType === "provider" && <ProviderSpotLine providerId={story.providerId} />}
             </span>
           </button>
           <span className="sv-grow" />

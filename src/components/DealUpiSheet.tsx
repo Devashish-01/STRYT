@@ -16,14 +16,14 @@ async function fetchUpiForEntity(
 ): Promise<string | null> {
   const normType = entityType?.toUpperCase();
   if ((normType === "BUSINESS" || normType === "PROVIDER") && entityId) {
-    const resolved = await resolvePaymentUpiId({
+    return resolvePaymentUpiId({
       targetType: normType,
       targetId: entityId,
       contextType: "AGREEMENT",
       contextId: agreementId,
     });
-    if (resolved) return resolved;
   }
+  if (normType && normType !== "USER") return null;
   const sb = getSupabase();
   const [prov, biz] = await Promise.all([
     sb.from("providers").select("id, has_upi").eq("user_id", userId).eq("has_upi", true).order("created_at", { ascending: true }).limit(1),

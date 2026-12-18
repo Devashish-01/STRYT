@@ -49,6 +49,28 @@ describe("checkNativeVersionGate (T-GATE / DEC-11)", () => {
     expect(res.storeUrl).toBe(PLAY_STORE_URL);
   });
 
+  it.each([
+    [PLAY_STORE_URL, false],
+    ["https://apps.apple.com.fake.test/app/id123", false],
+    ["https://apps.apple.com/in/app/stryt/id123456789", true],
+    ["https://apps.apple.com/app/id123456789", true],
+    [null, false],
+  ] as const)("only gates iOS with an actionable Apple listing (%s)", async (storeUrl, required) => {
+    const result = await checkNativeVersionGate({
+      isNative: true,
+      platform: "ios",
+      getAppInfo: async () => ({ version: "1.0.118" }),
+      supabaseUrl: "https://example.supabase.co",
+      publishableKey: "anon",
+      fetchFn: async (_, init) => {
+        expect(JSON.parse(String(init?.body))).toMatchObject({ action: "gate", platform: "ios" });
+        return new Response(JSON.stringify({ storeUrl, updateRequired: true, minNativeVersion: "1.0.119" }));
+      },
+    });
+    expect(result.updateRequired).toBe(required);
+    expect(result.storeUrl).toBe(required ? storeUrl : "");
+  });
+
   it("allows native versions at or above MIN_NATIVE_VERSION", async () => {
     const fetchFn = vi.fn(async () => new Response(JSON.stringify({
       minNativeVersion: "1.0.119",

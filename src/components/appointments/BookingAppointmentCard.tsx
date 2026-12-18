@@ -216,6 +216,12 @@ export function BookingAppointmentCard({
             {reservedOrService ? `${reservedOrService} · ${whenSummary}` : whenSummary}
           </div>
 
+          {apt.visitPlanId && (
+            <div className="tiny semi" style={{ color: "var(--brand-700)", marginTop: 2 }}>
+              🔁 {t("rv_visit_tag")}
+            </div>
+          )}
+
           {apt.paymentStatus === "PENDING_CONFIRM" && (
             <div style={{ fontSize: 10.5, fontWeight: 600, color: "var(--amber-700)", marginTop: 3 }}>
               ⏳ {t("awaiting_confirmation")}

@@ -194,16 +194,6 @@ export async function gotoConsole(page: Page, url: string) {
   }
 }
 
-/** Dismisses the auto-opened "Last 12 hours across your hats" modal if it appears on load. */
-export async function dismissRecentHatsIfOpen(page: Page) {
-  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
-  const recent = page.getByRole("dialog", { name: "Last 12 hours across your hats" });
-  if (await recent.isVisible({ timeout: 1_500 }).catch(() => false)) {
-    await page.keyboard.press("Escape");
-    await expect(recent).toHaveCount(0);
-  }
-}
-
 /**
  * Marks a test blocked by a known, logged bug (archive/docs/gaps/GAP_LEDGER.csv). It is reported as fixme and skipped;
  * E2E_RUN_FIXME=1 runs these tests anyway, to prove a bug still reproduces or that a fix closed it.

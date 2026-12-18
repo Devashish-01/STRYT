@@ -1,6 +1,6 @@
 import { hasSellerFeature } from "@/lib/sellerFeatures";
 import { useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { AppBar, EmptyState, SafeImg, PullToRefreshIndicator } from "@/components/common";
 import { inr } from "@/lib/format";
 import { ListSkeleton, ErrorView } from "@/components/states";
@@ -12,7 +12,7 @@ import { useQuery } from "@/hooks/useApi";
 import { useProviderAppointments } from "@/features/provider-console/providerAppointments";
 import type { AppointmentRecord, BlockedSlot, CancelledBy, PaymentMethod } from "@/types";
 import ProviderManageNav from "./ProviderManageNav";
-import { Calendar, Check, X as XIcon, Image as ImageIcon, Ban, Share2, CheckCircle2, AlertTriangle, IndianRupee, Package, MessageCircle, MapPin } from "@/components/Icons";
+import { Calendar, Check, X as XIcon, Image as ImageIcon, Ban, Share2, CheckCircle2, AlertTriangle, IndianRupee, Package, MessageCircle, MapPin, Repeat } from "@/components/Icons";
 import { visitOutcomeActions } from "@/lib/machines/appointment";
 import { useApp } from "@/store";
 import { dateKey, DEFAULT_WORKING_HOURS, parseTimeToMinutes } from "@/utils/availability";
@@ -43,6 +43,7 @@ export default function ProviderJobs() {
   const { id = "" } = useParams();
   const { showToast } = useApp();
   const { t, tf } = useI18n();
+  const nav = useNavigate();
   const messageUser = useMessageUser();
   const { data: p } = useQuery(() => providerService.get(id), [id], `provider:${id}`);
 
@@ -520,7 +521,15 @@ export default function ProviderJobs() {
 
   return (
     <div className="screen with-nav">
-      <AppBar title={nounPluralCap} subtitle={`Bookings for ${p?.displayName ?? "you"}`} />
+      <AppBar
+        title={nounPluralCap}
+        subtitle={`Bookings for ${p?.displayName ?? "you"}`}
+        right={
+          <button type="button" className="icon-btn" onClick={() => nav(`/provider/${id}/manage/visits`)} aria-label={t("rv_title")} title={t("rv_title")}>
+            <Repeat size={20} />
+          </button>
+        }
+      />
 
       {/* Console tabs */}
       <div className="hscroll" style={{ paddingTop: 12, paddingBottom: 4 }}>

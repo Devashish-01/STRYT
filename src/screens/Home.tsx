@@ -349,7 +349,7 @@ function EmptyStreetCard({
 export default function Home() {
   const nav = useNavigate();
   const { t, tf } = useI18n();
-  const { area: rawArea, chatUnread, notifUnread, user, manageableBusinessIds, offerNotificationPermission } = useApp();
+  const { area: rawArea, chatUnread, notifUnread, user, manageableBusinessIds } = useApp();
   // One business per owner is a hard DB constraint — don't invite someone who
   // already manages a business (owned or delegated) to list a brand-new one.
   const hasAnyBusiness = manageableBusinessIds.length > 0;
@@ -453,15 +453,6 @@ export default function Home() {
   // reason to be on this screen — simply didn't render at all while loading,
   // making the whole page look sparse instead of visibly loading.
   const nearbyRailLoading = nearbyBizLoading && nearbyProvLoading && nearbyBiz.length === 0 && nearbyProv.length === 0;
-
-  useEffect(() => {
-    if (nearbyRailLoading) return;
-    // Let Home become useful first; never stack over an existing sheet.
-    const timer = window.setTimeout(() => {
-      if (!document.querySelector('.overlay, [role="dialog"]')) void offerNotificationPermission();
-    }, 2000);
-    return () => window.clearTimeout(timer);
-  }, [nearbyRailLoading, offerNotificationPermission, scanner, locationOpen, payingQueueToken]);
 
   // Home-delivery orders in progress get their own live card ("Your order"), and live store orders
   // belong in My Deals → Store Orders. Appointments counts only scheduled bookings/services.
@@ -1144,7 +1135,7 @@ export default function Home() {
       {/* Sheets */}
       {scanner && (
         <Suspense fallback={null}>
-          <QrScannerSheet onClose={() => setScanner(false)} />
+          <QrScannerSheet showMyQr onClose={() => setScanner(false)} />
         </Suspense>
       )}
       {locationOpen && (

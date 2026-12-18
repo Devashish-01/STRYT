@@ -12,7 +12,7 @@ STRYT is backed by **PostgreSQL 15+** deployed on **Supabase**, utilizing **Post
 
 | Metric | Count | Details |
 | :--- | :--- | :--- |
-| **Total Registered Objects (`public` + `private`)** | **110+** | 108 public tables & 3 public views (`src/types/database.types.ts`), 1 private compliance table, PostGIS catalogs |
+| **Total Registered Objects (`public` + `private`)** | **110+** | 112 public tables & 3 public views (`src/types/database.types.ts`), 1 private compliance table, PostGIS catalogs |
 | **Database Schemas** | **4** | `public` (application domain), `private` (IT Rules retention), `analytics` (user & seller traits), `extensions` (PostGIS, pgcrypto) |
 | **Custom Enumerations** | **7** | `business_operating_model`, `agreement_status`, `entity_status`, `request_status`, `proposal_status`, `stock_status`, `category_kind` |
 | **Database Views** | **4** | `customer_unified_activity`, `analytics.user_traits`, `analytics.seller_traits`, PostGIS catalogs |
@@ -1313,6 +1313,30 @@ Core commerce transaction engine supporting scheduled appointments, retail deliv
 | `weekday` | `number` | Yes | Field storing `weekday` |
 
 ---
+
+### Regular visits (`ISSUE-050`, [`20261218100000`](../../../supabase/migrations/20261218100000_regular_visit_plans.sql), staging and Azure production 2026-12-18)
+
+A customer asks a provider or business for visits on fixed days at a fixed hour (a cook every day at 8 am). The seller accepts the plan once; each visit then becomes its own `ACCEPTED` row in `appointments`, so every booking rule (slot capacity, blocked slots, the customer's 5-per-day limit, the bookings switch, the seller-plan allowance) applies per visit and payment stays per visit (UPI or cash).
+
+- **`public.visit_plan_settings`** — `(target_type, target_id)` primary key, `enabled` (default `false`), `note` (≤ 300). Whether a seller offers regular visits; readable by any signed-in user, written only through `visit_plan_settings_save`. A separate table because seller feature keys are whitelisted in SQL.
+- **`public.visit_plans`** — `id` (`vp_…`), target and customer identity snapshots, `service_id` / `service_name`, `weekdays smallint[]` (0 = Sunday, 1–7 entries), `visit_time time` (India time), `start_date`, `end_date`, `price_per_visit` (0–10,00,000), `notes`, `status` (`PENDING` → `ACTIVE` ↔ `PAUSED`; `DECLINED`, `CANCELLED`, `ENDED`), `paused_by` / `cancelled_by` (`CUSTOMER` / `OWNER` / `SYSTEM`), `generated_through` (last date visits were created for), `responded_at`. One open plan per customer per seller (`visit_plans_one_open_per_target`). RLS `visit_plans_read`: the customer, the owner, or business staff with the `appointments` scope; no direct writes.
+- **`appointments.visit_plan_id`** (→ `visit_plans`, `on delete set null`) and **`appointments.visit_reminded_at`** (the one-hour reminder was sent). The server also manages `visit_disposition`. A paused unpaid booking keeps its original ID and records `PAUSED_PENDING` or `PAUSED_ACCEPTED`. An edited plan marks superseded rows `REPLACED`. A cancellation without that marker remains skipped. Direct client updates cannot change the plan link, disposition or reminder.
+- **RPCs** (authenticated only): `visit_plan_settings_save(type, id, enabled, note)`; `visit_plan_request(type, id, weekdays, visit_time, start_date, end_date?, service_id?, notes?)` (start within 60 days, end within a year, catalog price from the server, at most 10 open plans, refused when blocked between the two people); `visit_plan_respond(plan, accept, price_per_visit?, note?)` (manager only; acceptance attempts the eligible slots in the next seven days); `visit_plan_set_status(plan, PAUSE | RESUME | CANCEL, note?)` (either side; only the side that paused may resume, the seller resumes a `SYSTEM` pause); `visit_plan_update(plan, weekdays, visit_time, end_date?, notes?)` (customer; replaces unpaid future visits and returns the plan to `PENDING`).
+- **Private helpers**: `private.visit_plan_generate(plan?, days)` creates visits up to 6 days ahead, skips a day already holding a visit, sends one "Visit not booked" message to both sides for a blocked or full slot or the daily limit, pauses the plan (`SYSTEM`) for any other failure, when the seller stops taking bookings, and cancels it when the customer deletes their account; `visit_plan_send_reminders()`; `visit_plan_morning_summary()`; `visit_plan_daily()`.
+- **Cron**: `visit-plans-daily` (`30 0 * * *`, 06:00 IST: book the next 7 days, then one morning summary per seller) and `visit-plans-reminders` (`*/15 * * * *`, one customer reminder per visit about an hour before).
+- **Notifications**: the three appointment notification triggers now skip generated visits (`trg_notify_appointment_created` `WHEN visit_plan_id IS NULL OR rescheduled_from IS NOT NULL`; receipts and status triggers also skip while `stryt.visit_plan_bulk` is on), so a plan sends one message per plan event; skipping a single visit still notifies the other side. Plan messages deep-link to `/visits` (customer) and `/provider|business/:id/manage/visits` (seller).
+- **Bug fix in the same migration**: `enforce_slot_capacity()` compared `blocked_slots.date` with the display label (`"Fri, Dec 25"`), so a blocked *date* was never enforced on the server; it now compares with the booking's India-time date.
+
+[Visit integrity](../../../supabase/migrations/20261218132000_release_visit_integrity.sql) is on staging. Every package competes for the same provider slot, including a booking without a package. Businesses retain package and overall limits. A move keeps its plan link and payment. Pause, change and end preserve bookings already paid or awaiting confirmation. Resuming restores eligible rows and checks capacity again.
+
+[Payments and chat](../../../supabase/migrations/20261218130000_release_payment_chat.sql) is on staging. `get_payment_upi_destination` checks the payer, active agreement and correct responder listing or personal ownership. Unsettled completed appointments qualify. `notify_on_chat_message` writes a generic alert for `LOCATION` even when an older client sends coordinates in the message body.
+
+### Provider live spot (`ISSUE-051`, [`20261218110000`](../../../supabase/migrations/20261218110000_provider_live_spot.sql) + [`20261218120000`](../../../supabase/migrations/20261218120000_provider_live_spot_feed.sql), staging and Azure production 2026-12-18)
+
+- **`public.platform_switches`** — `key` primary key, `enabled`, `updated_at`. Server-side kill switches; `provider_live_spot` is the first. Readable by the client, written only by the service role or SQL.
+- **`public.provider_live_spots`** — `provider_id` (primary key → `providers`, cascades on delete), `enabled` (consent, default `false`), `consented_at`, `lat` / `lng` / `geom` (grid centre, about 1 km), `in_home_zone`, `spot_at`, `updated_at`. RLS `provider_live_spots_read`: authenticated clients can select only `provider_id` and `geom` for enabled, visible providers outside home while the switch is on. Blocks and disabled listings exclude the row. Owners use the status RPC. No client writes.
+- **RPCs** (authenticated): `provider_live_spot_set_enabled(provider, enabled)` (disabling clears the spot), `provider_live_spot_update(provider, lat, lng, accuracy?, is_mock?)` (ignores readings worse than 2 km, refuses mock locations and jumps faster than 250 km/h), `provider_live_spot_status(provider)`, `provider_content_context(provider_ids, lng, lat)`.
+- **Changed reads** (same signatures): a provider's posts, stories and list entry sit at the live or last online spot, else the base. A provider's post leaves the feed after 7 days and stays on the profile. At World radius (20,000 km) every provider is included. A story with no location is shown only to its author, followers and close friends. [Location privacy](../../../supabase/migrations/20261218131000_release_location_privacy.sql) checks the private base against the incoming fix before rounding, even within a single cell. Only the grid centre is persisted. The discovery RPCs return the effective coordinates they used for matching. Anonymous execution stays revoked. `can_view_story` enforces the locationless audience on profile and direct reads, including when the viewer has no GPS.
 
 ### 6. Real-Time Virtual Queues & Walk-In Visits
 
@@ -2699,5 +2723,7 @@ Every public table in STRYT enforces Row Level Security (`ALTER TABLE ... ENABLE
 *Platform: STRYT Hyperlocal Architecture | Supabase Engine: PostgreSQL 15+*
 
 ## Trusted upload hosts
+
+The approved upload-host alignment reached staging on 18 December 2026 after the Azure apply on 17 December. Both the standard delivery proof test and checks for accepted and rejected upload hosts passed on staging.
 
 `private.is_trusted_stryt_upload_url()` and `public.delivery_record_proof()` accept public `uploads` URLs from the production and staging `*.supabase.co` hosts and from `api.stryt.in` (migration `20261216120000_allow_api_stryt_in_upload_host.sql`; see [`APPLY_LOG.md`](../../../supabase/APPLY_LOG.md) for whether it has been applied).

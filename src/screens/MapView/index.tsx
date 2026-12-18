@@ -527,9 +527,9 @@ export default function MapView() {
   );
   const { data: nearbyStories } = useQuery(
     () => layers.story
-      ? socialService.storiesNearby(centerLat, centerLng, Math.min(searchRadiusKm, 200))
+      ? socialService.storiesNearby(centerLat, centerLng, isWorld ? WORLD_RADIUS_KM : Math.min(searchRadiusKm, 200))
       : Promise.resolve([]),
-    [layers.story, centerLat, centerLng, searchRadiusKm],
+    [layers.story, centerLat, centerLng, isWorld, searchRadiusKm],
     layers.story ? `map:story:${geoCacheKey}` : undefined
   );
   const { data: nearbyPlaces } = useQuery(

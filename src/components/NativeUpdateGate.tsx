@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { App as CapApp } from "@capacitor/app";
 import { Download, ShieldCheck } from "@/components/Icons";
-import { checkNativeVersionGate, PLAY_STORE_URL, type VersionGateResult } from "@/lib/versionGate";
+import { checkNativeVersionGate, type VersionGateResult } from "@/lib/versionGate";
 import { openExternal } from "@/lib/openExternal";
 import { useI18n } from "@/lib/i18n";
 
@@ -98,7 +98,7 @@ export default function NativeUpdateGate() {
         type="button"
         className="btn btn-primary row center gap-8"
         style={{ minHeight: 48, padding: "0 24px", borderRadius: 14, marginTop: 8 }}
-        onClick={() => openExternal(gate.storeUrl || PLAY_STORE_URL)}
+        onClick={() => openExternal(gate.storeUrl)}
       >
         <Download size={18} />
         <span>{t("update_gate_cta")}</span>

@@ -33,7 +33,6 @@ These are essential for the Platform to function and cannot be switched off thro
 These remember your choices to improve your experience.
 
 - **Language** — your chosen language (English, Hindi, or Marathi).
-- **Guest location and guest mode** — the approximate location and browsing state used before you sign in.
 - **Recently viewed and recent searches** — so you can quickly return to shops/providers and searches.
 - **Saved quote templates** and other convenience inputs you create.
 - **Dismissed prompts and UI state** — for example remembering that you closed a setup checklist or a one-time notice so it doesn't keep reappearing.

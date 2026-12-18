@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import archiver from "archiver";
 import { createClient } from "@supabase/supabase-js";
+import { BUCKET, ota, bundlePaths, verifiedManifest, saveManifest } from "./ota-storage.mjs";
 import { signBundleChecksum } from "./ota-crypto.mjs";
 
 // Auto-load .env from project root so SUPABASE_SERVICE_ROLE_KEY works
@@ -42,8 +43,6 @@ try {
   }
 } catch { /* ignore — env vars set in terminal still work */ }
 
-const SUPABASE_URL = "https://gnswxlfmcwyhmzlfipql.supabase.co";
-const BUCKET = "app-updates";
 const DIST_DIR = join(process.cwd(), "dist");
 
 async function main() {
@@ -71,6 +70,7 @@ async function main() {
   }
   console.log(`Publishing OTA bundle version ${version}...`);
 
+  const { zip: bundleObjectPath, metadata } = bundlePaths(version);
   const zipPath = join(tmpdir(), `stryt-ota-${version}.zip`);
   await zipDir(DIST_DIR, zipPath);
   console.log(`Zipped dist/ -> ${zipPath}`);
@@ -80,31 +80,21 @@ async function main() {
   console.log(`SHA256: ${sha256Hex}`);
   console.log(`RSA-2048 Signed Checksum: ${signedChecksum.slice(0, 24)}... (${signedChecksum.length} hex chars)`);
 
-  const sb = createClient(SUPABASE_URL, serviceRoleKey);
-  const bundleObjectPath = `bundle-${version}.zip`;
+  const manifest = verifiedManifest(version, zipBuffer, signedChecksum);
+  const sb = createClient(ota.origin, serviceRoleKey);
 
   const { error: uploadErr } = await sb.storage
     .from(BUCKET)
-    .upload(bundleObjectPath, zipBuffer, { contentType: "application/zip", upsert: true });
+    .upload(bundleObjectPath, zipBuffer, { contentType: "application/zip", upsert: false });
   if (uploadErr) {
     console.error("Bundle upload failed:", uploadErr.message);
     process.exit(1);
   }
   console.log(`Uploaded ${bundleObjectPath} to bucket "${BUCKET}".`);
 
-  const { data: pub } = sb.storage.from(BUCKET).getPublicUrl(bundleObjectPath);
-  const manifest = { version, url: pub.publicUrl, checksum: signedChecksum };
-
-  const { error: manifestErr } = await sb.storage
-    .from(BUCKET)
-    .upload("latest.json", Buffer.from(JSON.stringify(manifest, null, 2)), {
-      contentType: "application/json",
-      upsert: true,
-    });
-  if (manifestErr) {
-    console.error("Manifest upload failed:", manifestErr.message);
-    process.exit(1);
-  }
+  const bucket = sb.storage.from(BUCKET);
+  await saveManifest(bucket, metadata, manifest);
+  await saveManifest(bucket, "latest.json", manifest);
 
   console.log("\nlatest.json now points to:");
   console.log(JSON.stringify(manifest, null, 2));

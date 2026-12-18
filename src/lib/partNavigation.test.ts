@@ -37,6 +37,7 @@ describe("switchTarget", () => {
     expect(switchTarget(personal, "/business/b_a/manage/appointments")).toEqual({ type: "business", id: "b_a" });
     expect(switchTarget(shopA, "/business/b_b/manage")).toEqual({ type: "business", id: "b_b" });
     expect(switchTarget(shopA, "/appointments")).toEqual({ type: "customer" });
+    expect(switchTarget(shopA, "/visits")).toEqual({ type: "customer" });
     expect(switchTarget(personal, "/delivery")).toEqual({ type: "delivery" });
     expect(switchTarget(shopA, "/provider/p_1/manage/jobs")).toEqual({ type: "provider", id: "p_1" });
   });

@@ -39,6 +39,7 @@ import {
 import { FULFILLMENT_LABELS, type CommunityPostType, type FulfillmentType, type BulkTier, type PostTag } from "@/types";
 import { useI18n } from "@/lib/i18n";
 import { errorMessage } from "@/lib/errorMessage";
+import { notifyProviderPosted } from "@/features/provider-spot/syncProviderSpot";
 
 interface SellerContext {
   type: "business" | "provider";
@@ -136,6 +137,8 @@ export default function CommunityCompose() {
   // other shop, and wrong for every switch made here.
   const sellerLat = sellerCtx?.type === "business" ? sellerBiz?.lat : sellerCtx?.type === "provider" ? sellerProv?.lat : undefined;
   const sellerLng = sellerCtx?.type === "business" ? sellerBiz?.lng : sellerCtx?.type === "provider" ? sellerProv?.lng : undefined;
+  // A pinned place is dropped when the draft belongs to a provider (ISSUE-051).
+  const pinnedPlace = sellerCtx?.type === "provider" ? null : postPlace;
 
   const showBulkBuying = sellerCtx?.type === "business" && sellerBiz?.id === sellerCtx.id &&
     ["shop", "dining", "takeaway"].includes(resolvePackage(sellerBiz)) &&
@@ -308,14 +311,15 @@ export default function CommunityCompose() {
         ...draftToCreateInput(draft),
         // A pinned place wins over both the author's GPS and the shop's
         // premises: it's the only one that was chosen deliberately.
-        area: postPlace?.area || area,
-        lat: postPlace ? postPlace.lat : sellerCtx ? sellerLat : (user.lat || undefined),
-        lng: postPlace ? postPlace.lng : sellerCtx ? sellerLng : (user.lng || undefined),
+        area: pinnedPlace?.area || area,
+        lat: pinnedPlace ? pinnedPlace.lat : sellerCtx ? sellerLat : (user.lat || undefined),
+        lng: pinnedPlace ? pinnedPlace.lng : sellerCtx ? sellerLng : (user.lng || undefined),
         commentPolicy: draft.commentPolicy,
         hideLikeCount: draft.hideLikeCount,
         ...(sellerCtx ? { authorType: sellerCtx.type, authorRefId: sellerCtx.id, authorName: sellerCtx.name, authorAvatar: sellerCtx.avatar } : {}),
       });
       haptics.success();
+      if (sellerCtx?.type === "provider") notifyProviderPosted(sellerCtx.id);
       setPreviewOpen(false);
       // A beat of confirmation while the navigation is already in flight, so the
       // 500ms below reads as "it worked" instead of an unexplained pause.
@@ -422,16 +426,23 @@ export default function CommunityCompose() {
           <div className="grow col" style={{ gap: 3, minWidth: 0 }}>
             <div className="tiny muted">{t("ccp_posting_as")}</div>
             <div className="semi small ellipsis" style={{ fontSize: 14.5 }}>{identityName}</div>
-            <button
-              type="button"
-              className="compose-reach"
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}
-              onClick={() => setPlacePickerOpen(true)}
-              aria-label={t("ccp_change_about")}
-            >
-              <MapPin size={11} /> {postPlace?.area || area || t("ccp_your_street")} · {t("ccp_seen_nearby")}
-              <span className="semi" style={{ color: "var(--brand-700)", marginLeft: 5 }}>{t("ccp_change")}</span>
-            </button>
+            {/* A provider's posts go where the provider is, so there is no place to pin (ISSUE-051). */}
+            {sellerCtx?.type === "provider" ? (
+              <span className="compose-reach">
+                <MapPin size={11} /> {area || t("ccp_your_street")} · {t("ccp_seen_nearby")}
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="compose-reach"
+                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}
+                onClick={() => setPlacePickerOpen(true)}
+                aria-label={t("ccp_change_about")}
+              >
+                <MapPin size={11} /> {postPlace?.area || area || t("ccp_your_street")} · {t("ccp_seen_nearby")}
+                <span className="semi" style={{ color: "var(--brand-700)", marginLeft: 5 }}>{t("ccp_change")}</span>
+              </button>
+            )}
           </div>
           <div className="col gap-6" style={{ alignItems: "flex-end", flexShrink: 0 }}>
             <span className={`badge row gap-4 center-v ${sellerCtx?.type === "business" ? "badge-orange" : sellerCtx?.type === "provider" ? "badge-green" : "badge-purple"}`}>
@@ -457,11 +468,11 @@ export default function CommunityCompose() {
             written under rather than leaking across — switching here shows the
             draft belonging to whoever you switched to, which is the same rule
             that already applied when arriving under a different hat. */}
-        {postPlace && (
+        {pinnedPlace && (
           <div className="row between center-v" style={{ padding: "8px 11px", background: "var(--brand-50)", border: "1px solid var(--brand-100)", borderRadius: 12 }}>
             <span className="tiny semi row gap-5 center-v" style={{ color: "var(--brand-800)", minWidth: 0 }}>
               <MapPin size={12} />
-              <span className="ellipsis">This post is about {postPlace.area || "a pinned spot"}</span>
+              <span className="ellipsis">This post is about {pinnedPlace.area || "a pinned spot"}</span>
             </span>
             <button
               type="button"

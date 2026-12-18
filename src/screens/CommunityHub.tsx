@@ -1,3 +1,5 @@
+import { loadProviderContext } from "@/features/provider-spot/providerContextLoader";
+import { WORLD_RADIUS_KM } from "@/utils/constants";
 import { haversineExactKm } from "@/lib/geocode";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -219,6 +221,12 @@ export default function CommunityHub() {
     enabled: !isSpecialView,
     accept: (row) => {
       if (postFilter !== "ALL" && row.type !== postFilter) return false;
+      if (row.author_type === "provider" && typeof row.author_ref_id === "string" && user.lat && user.lng) {
+        const radius = currentRadiusKm();
+        // Realtime inserts carry the stored post, unlike the projected feed RPC.
+        return loadProviderContext(row.author_ref_id, user.lat, user.lng, true).then((ctx) =>
+          !!ctx && (radius >= WORLD_RADIUS_KM || (!ctx.outsideServiceArea && ctx.distanceKm <= radius)));
+      }
       const lat = Number(row.lat), lng = Number(row.lng);
       if (!user.lat || !user.lng || !Number.isFinite(lat) || !Number.isFinite(lng)) return true;
       return haversineExactKm(user.lat, user.lng, lat, lng) <= currentRadiusKm();

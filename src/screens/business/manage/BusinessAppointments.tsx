@@ -13,7 +13,7 @@ import { useI18n } from "@/lib/i18n";
 import { AccessibleSheet } from "@/components/ui/AccessibleSheet";
 import {
   Calendar, Check, X as XIcon, Image as ImageIcon, CheckCircle2, AlertTriangle,
-  Share2, IndianRupee, Ban, Package, MapPin, MessageCircle,
+  Share2, IndianRupee, Ban, Package, MapPin, MessageCircle, Repeat,
 } from "@/components/Icons";
 import { haversineKm } from "@/lib/geocode";
 import type { AppointmentRecord, BlockedSlot, CancelledBy, PaymentMethod } from "@/types";
@@ -852,7 +852,15 @@ export default function BusinessAppointments() {
   return (
     <div className="screen with-nav">
       <div style={{ position: "sticky", top: 0, zIndex: 25, background: "var(--surface)", borderBottom: "1px solid var(--line)" }}>
-        <AppBar title={apptsTitle} subtitle={`${apptsTitle} · ${b?.name ?? ""}`} />
+        <AppBar
+          title={apptsTitle}
+          subtitle={`${apptsTitle} · ${b?.name ?? ""}`}
+          right={
+            <button type="button" className="icon-btn" onClick={() => nav(`/business/${id}/manage/visits`)} aria-label={t("rv_title")} title={t("rv_title")}>
+              <Repeat size={20} />
+            </button>
+          }
+        />
 
         {/* Tabs */}
         <div className="hscroll chip-fade" style={{ paddingTop: 10, paddingBottom: 8 }}>

@@ -1,8 +1,8 @@
 # STRYT — Terms & Conditions
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 6 December 2026
-**Version:** 1.1
+**Last Updated:** 18 December 2026
+**Version:** 1.2
 
 ---
 ---
@@ -52,7 +52,6 @@ If there is a direct conflict between these Terms and a specific policy on a top
 In these Terms, unless the context requires otherwise:
 
 - **"Account"** — a user account created through Google Sign-In or phone sign-in (both via Firebase Authentication), giving access to signed-in features.
-- **"Guest"** — a person who uses the Platform without signing in; Guest access is limited to browsing content within approximately 1 kilometre of the device.
 - **"Customer"** — the default role of every signed-in User.
 - **"Business" / "Merchant"** — a shop or outlet listing created and operated by a User from the business management console.
 - **"Provider"** — an independent-service profile (e.g. a solo tradesperson, tutor, or freelancer) created and operated by a User.
@@ -76,7 +75,7 @@ In these Terms, unless the context requires otherwise:
 
 ## 3. Acceptance of Terms
 
-3.1 By accessing or using the Platform — including by browsing as a Guest, creating an Account, listing a Business or Provider profile, or completing any transaction — you acknowledge that you have read, understood, and agree to be bound by these Terms and the policies referenced in Section 1.4.
+3.1 By accessing or using the Platform — including by creating an Account, listing a Business or Provider profile, or completing any transaction — you acknowledge that you have read, understood, and agree to be bound by these Terms and the policies referenced in Section 1.4.
 
 3.2 If you do not agree to these Terms, you must not access or use the Platform.
 

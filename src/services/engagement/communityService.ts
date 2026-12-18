@@ -282,18 +282,11 @@ export const communityService = {
       }
     }
 
-    // The radius is enforced server-side (community_posts_feed, and the legacy
-    // RPC before it). This client-side pass stays as a belt-and-braces guard for
-    // the no-coords fallback path, which has no radius predicate at all.
+    // Both RPCs filter against the effective spot. Rechecking the original
+    // post coordinates here can discard a valid match after the provider moves.
     const posts = rows
       .map((r) => mapPost(r, likedIds, userVotes, voteCounts, opts.lat, opts.lng, savedIds))
-      .filter((post) => {
-        if (!isVisibleCommunityPost(post)) return false;
-        if (opts.lat && opts.lng && post.lat && post.lng) {
-          return post.distanceKm === undefined || post.distanceKm <= radiusLimit;
-        }
-        return true;
-      });
+      .filter(isVisibleCommunityPost);
     // has_more is derived from the RAW row count, not the filtered one. Using
     // the filtered length would end pagination early: a page where the guard
     // above dropped one row would look like a short (final) page, and the rest

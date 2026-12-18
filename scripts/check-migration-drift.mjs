@@ -36,6 +36,41 @@ export function md5(s) {
   return crypto.createHash("md5").update(s).digest("hex");
 }
 
+// Ignore layout next to parentheses and commas only outside quoted SQL. In
+// particular, whitespace in a notification, URL or regular expression is data.
+export function sqlLayoutFingerprint(body) {
+  const parts = body.split(/('(?:''|[^'])*'|"(?:""|[^"])*")/g);
+  // Restrict this fallback to ordinary PL/pgSQL. Never guess at escape strings or nested dollar quotes.
+  if (parts.length === 1 && /['"]/.test(body) || /\$[\w]*\$|\b[eE]'|\\'/.test(body)) return md5(body);
+  const tokens = parts.map((part, index) => index % 2 === 1
+    ? part
+    : part.replace(/\s+/g, " ").replace(/ *([(),]) */g, "$1"));
+  return md5(JSON.stringify(tokens));
+}
+
+// A migration may read a function from the catalog and execute a literal
+// replace on its definition. Replay only this exact, unambiguous pattern.
+// No migration SQL is executed by the drift checker.
+export function applyLiteralFunctionPatches(sql, functions, file) {
+  for (const block of sql.matchAll(/do\s+\$patch\$([\s\S]*?)\$patch\$\s*;/gi)) {
+    const source = block[1];
+    const target = source.match(/v_def\s+text\s*:=\s*pg_get_functiondef\('public\.(\w+)\(\)'::regprocedure\)/i);
+    const change = source.match(/v_new\s*:=\s*replace\(\s*v_def\s*,\s*'((?:''|[^'])+)'\s*,\s*'((?:''|[^'])*)'\s*\)\s*;/i);
+    if (!target || !change || !/\bexecute\s+v_new\s*;/i.test(source)) continue;
+    const key = target[1].toLowerCase();
+    const def = functions.get(key) ?? functions.get(key + "()");
+    if (!def || def.argCount !== 0) continue;
+    const original = change[1].replaceAll("''", "'");
+    const updated = change[2].replaceAll("''", "'");
+    if (!def.body.includes(original)) continue;
+    def.body = def.body.replaceAll(original, () => updated);
+    def.bodyMd5 = md5(normWhitespace(def.body));
+    def.strippedMd5 = md5(normWhitespace(stripComments(def.body)));
+    def.layoutMd5 = sqlLayoutFingerprint(def.body);
+    def.file = file;
+  }
+}
+
 export function splitArgs(argStr) {
   if (!argStr || !argStr.trim()) return [];
   const args = [];
@@ -145,6 +180,7 @@ export function parseSnapshot(snapshotSql) {
       normArgs,
       argCount,
       sig: `${fnName}(${normArgs})`,
+      layoutMd5: sqlLayoutFingerprint(body),
       bodyMd5: md5(normalized),
       strippedMd5: md5(stripped),
       matched: false,
@@ -226,6 +262,7 @@ async function loadLiveCatalogFromApi(ref, token) {
       normArgs,
       argCount,
       sig: `${name}(${normArgs})`,
+      layoutMd5: sqlLayoutFingerprint(r.raw_body),
       bodyMd5: r.body_md5 || md5(normalized),
       strippedMd5: md5(stripped),
       matched: false,
@@ -306,6 +343,7 @@ async function loadLiveCatalogFromPg(connectionString) {
         normArgs,
         argCount,
         sig: `${name}(${normArgs})`,
+        layoutMd5: sqlLayoutFingerprint(r.raw_body),
         bodyMd5: r.body_md5 || md5(normalized),
         strippedMd5: md5(stripped),
         matched: false,
@@ -410,6 +448,8 @@ export function compareMigrationsAgainstCatalog(migrationFiles, catalog) {
         normArgs,
         argCount,
         sig: `${fnName}(${normArgs})`,
+        body,
+        layoutMd5: sqlLayoutFingerprint(body),
         bodyMd5: md5(normalized),
         strippedMd5: md5(stripped),
         file,
@@ -424,6 +464,8 @@ export function compareMigrationsAgainstCatalog(migrationFiles, catalog) {
         repoFunctions.set(fnName, fnObj);
       }
     }
+
+    applyLiteralFunctionPatches(sql, repoFunctions, file);
 
     // Tables created
     for (const m of sql.matchAll(/create\s+table\s+(?:if\s+not\s+exists\s+)?public\.([a-zA-Z0-9_]+)/gi)) {
@@ -476,7 +518,7 @@ export function compareMigrationsAgainstCatalog(migrationFiles, catalog) {
       match.matched = true;
       // Body fingerprinting (§6.1)
       if (match.bodyMd5 !== repoFn.bodyMd5) {
-        if (match.strippedMd5 === repoFn.strippedMd5) {
+        if (match.strippedMd5 === repoFn.strippedMd5 || (match.layoutMd5 && match.layoutMd5 === repoFn.layoutMd5)) {
           commentDrift.push({ name: repoFn.name, sig: repoFn.sig, file: repoFn.file });
         } else {
           bodyDrift.push({
@@ -576,7 +618,7 @@ async function main() {
   console.log(`Live functions cataloged:  ${result.liveFunctionCount}`);
   console.log(`Missing from database:     ${result.missingFromDb.length}`);
   console.log(`Critical body drift:       ${result.bodyDrift.length}`);
-  console.log(`Comment-only drift:        ${result.commentDrift.length}`);
+  console.log(`Comment or layout drift:        ${result.commentDrift.length}`);
   console.log(`Database-only functions:   ${result.databaseOnlyFunctions.length}`);
 
   let hasFatalDrift = false;
@@ -599,7 +641,7 @@ async function main() {
   }
 
   if (result.commentDrift.length > 0) {
-    console.log(`\nℹ️  COMMENT-ONLY DRIFT (${result.commentDrift.length} functions) - logic identical:`);
+    console.log(`\nℹ️  COMMENT OR LAYOUT DRIFT (${result.commentDrift.length} functions) - logic identical:`);
     for (const c of result.commentDrift) {
       console.log(`   - function "${c.sig || c.name}" (${c.file})`);
     }

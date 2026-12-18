@@ -1,5 +1,7 @@
 # STRYT — Codebase Map
 
+**Release tools.** [OTA storage](../../../scripts/ota-storage.mjs) validates archive names, signed ZIPs and manifest updates using the same [origin and public key](../../../scripts/ota-config.json) as Capacitor. [The drift checker](../../../scripts/check-migration-drift.mjs) follows literal catalog replacements for zero-argument functions and recognises spacing around SQL delimiters outside quotes. [Regression tests](../../../tests/release-drift.test.ts) cover both comparisons.
+
 **Seller plans.** [Offer validation and import](../../../src/lib/sellerPlans.ts) maps the offline matrix to supported tools. [AdminPlans](../../../src/screens/admin/tabs/AdminPlans.tsx) manages versions, promotion settings and extensions. [SellerPlans](../../../src/components/console/SellerPlans.tsx) handles review and confirmation. [SellerWorkflow](../../../src/components/console/SellerWorkflow.tsx) manages staff schedules and private follow-ups. [Seller plan service](../../../src/services/core/sellerPlanService.ts) calls the database. Set `VITE_SELLER_PLANS_ENABLED=false` to hide the live client integration. This leaves database rules in force.
 
 > **Purpose:** one file to orient anyone (human or AI) before touching the code.
@@ -245,6 +247,10 @@ the barrel and is imported by its full subfolder path instead (`@/services/core/
 | `appointmentService` | **Bookings** (create/list/updateStatus) — Supabase table + localStorage fallback | `create`, `listForCustomer`, `listForTarget`, `updateStatus`, `acceptWithEta`, `createWalkInPayment`, `bookedSlots` (per-slot usage), `slotCapacities` | `appointments`, `catalog_items` |
 | `deliveryService` | **Home delivery** — agent runs, owner tracking, customer progress | `myDeliveries`, `acceptBatch`/`declineBatch`, `updateBatchPosition`, `assignDelivery`/`assignBatch`, `businessDeliveries` (owner), `myProgress` (customer, no coords) | `appointment_deliveries`, `delivery_batches` |
 | `slotBlockService` | Owner-blocked slots/dates (holidays, time off) | `list`, `blockDate`, `blockRecurring`, `unblock` | blocked-slot tables |
+| `visitPlanService` | **Regular visits** (`ISSUE-050`): fixed days at a fixed hour; the server books each visit as its own appointment a week ahead (cron `visit-plans-daily` 06:00 IST, `visit-plans-reminders` every 15 min) | `getSettings`/`saveSettings`, `request`, `respond`, `setStatus` (pause/resume/cancel), `update`, `listForCustomer`, `listForTarget`, `visitPlanErrorText` | `visit_plans`, `visit_plan_settings`, `appointments.visit_plan_id`, `appointments.visit_disposition` |
+| `liveSpotService` | **Provider posts and stories travel with the provider** (`ISSUE-051`): one approximate spot, app-open only; every call is quietly off on a server without the migration. The sync, consent sheet, dashboard card and labels are in `src/features/provider-spot/` | `status`, `setEnabled`, `update`, `context` | `provider_live_spots`, `platform_switches` |
+
+[Community feed](../../../src/services/engagement/communityService.ts) uses the effective coordinates returned by the discovery functions. [Part navigation](../../../src/lib/partNavigation.ts) treats `/visits` as a customer destination. [Native update checks](../../../src/lib/versionGate.ts) send the platform and verify that an iOS update has a usable Apple listing. [Signed-in staging tests](../../../tests/e2e/critical/release-readiness.spec.ts) cover the new screens and scanning a QR image between accounts.
 | `requestService` | Requests, proposals, agreements feed | `feed`, `agreements`, propose | `requests`, `proposals`, `agreements` |
 | `communityService` | Community posts/comments/likes | `feed`, `byAuthor`, `like`, `comments`, `addComment` | `community_posts`, `post_likes`, `post_comments` |
 | `socialService` | Vouches, endorsements, available-now list | add/remove vouch/endorsement, `availableNow()` | `vouches`, `endorsements`, `providers` |
@@ -338,7 +344,7 @@ A good template for an end-to-end flow.
 **safety/** `SafetyHub`, `EmergencyContacts` (live location sharing). **places/** `PlaceDetail`,
 `PlaceRequestForm`. **manage/** `LeadsInbox` (shared by both consoles via an `entityType` prop).
 
-**chat/** `ConversationList`, `ChatThread`. **delivery/** `DeliveryConsole`.
+**chat/** `ConversationList`, `ChatThread` (one-time location messages: `src/components/chat/ShareLocationSheet.tsx`, `LocationMessageCard.tsx`, `locationMessage.ts`). **delivery/** `DeliveryConsole`.
 **admin/** `AdminLogin`, `AdminPanel`. **legal/** `LegalIndex`, `LegalDoc`. **guide/** `GuideIndex`,
 `GuideDoc`.
 
@@ -363,6 +369,9 @@ holds the files.
 | `ShareCard.tsx` | Shareable card modal |
 | `AddToListSheet.tsx` | Save to custom list |
 | `QrScannerSheet.tsx` | QR scanner (heavy chunk) |
+| `MyQrPanel.tsx` | A person's own QR (`stryt.in/u/<id>`), the second tab of the scan sheet |
+| `features/provider-spot/*` | `syncProviderSpot`, `ProviderLiveSpotHost` (mounted in `App.tsx`), `LiveSpotCard`, `LiveSpotConsentSheet`, `ProviderSpotLine` + `providerContextLoader` (one batched call for many cards); `src/lib/timeAgo.ts` for "2 hours ago" |
+| `features/live-share/MyPeopleSheet.tsx` | The sheet the My People button opens |
 | `LocationPicker*.tsx` | Location choose/sheet |
 | `Stories` (`src/components/Stories` → `src/components/stories/`) | Stories: `StoriesBar` (rail on Home + Community hub), `StoryViewer` (+ `useStoryPlayer` clock/gestures, `useStoryViews`, `StorySheets`, `storyReply`); logic in `src/lib/stories.ts`; see `archive/docs/gaps/STORIES_GAP_LOG.md` |
 | `BottomNav.tsx` | Tab bar + create sheet |

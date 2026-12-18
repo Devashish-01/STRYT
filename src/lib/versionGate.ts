@@ -28,6 +28,7 @@ export function versionAtLeast(actual: string, floor: string): boolean {
 
 export interface VersionGateDeps {
   isNative?: boolean;
+  platform?: "ios" | "android";
   getAppInfo?: () => Promise<{ version: string }>;
   supabaseUrl?: string;
   publishableKey?: string;
@@ -38,16 +39,17 @@ export interface VersionGateDeps {
  * Checks whether this native Capacitor build meets the server's MIN_NATIVE_VERSION
  * configured on the `app-update` Edge Function (DEC-11 / T-GATE).
  *
- * Web browsers are exempt (Vercel always serves the latest web bundle), and transient
+ * Web browsers are exempt. Transient
  * offline/network failures fail open so legitimate up-to-date installs aren't locked out.
  */
 export async function checkNativeVersionGate(deps: VersionGateDeps = {}): Promise<VersionGateResult> {
   const isNative = deps.isNative ?? Capacitor.isNativePlatform();
+  const platform = deps.platform ?? (Capacitor.getPlatform() === "ios" ? "ios" : "android");
   const fallback: VersionGateResult = {
     minNativeVersion: null,
     currentNativeVersion: null,
     updateRequired: false,
-    storeUrl: PLAY_STORE_URL,
+    storeUrl: platform === "ios" ? "" : PLAY_STORE_URL,
   };
   if (!isNative) return fallback;
 
@@ -76,6 +78,7 @@ export async function checkNativeVersionGate(deps: VersionGateDeps = {}): Promis
       },
       body: JSON.stringify({
         action: "gate",
+        platform,
         version_build: currentVersion,
       }),
       signal: controller.signal,
@@ -85,9 +88,11 @@ export async function checkNativeVersionGate(deps: VersionGateDeps = {}): Promis
     const minNativeVersion = typeof payload.minNativeVersion === "string" && payload.minNativeVersion.trim()
       ? payload.minNativeVersion.trim()
       : null;
-    const storeUrl = typeof payload.storeUrl === "string" && payload.storeUrl.startsWith("https://")
-      ? payload.storeUrl
-      : PLAY_STORE_URL;
+    // Older servers always send Play. Never trap an iPhone behind that response.
+    const storeUrl = platform === "ios" ? payload.storeUrl : PLAY_STORE_URL;
+    if (!storeUrl || (platform === "ios" && !/^https:\/\/apps\.apple\.com\/(?:[a-z]{2}\/)?app\/(?:[\w%-]+\/)?id\d+\/?(?:\?[^#]*)?$/i.test(storeUrl))) {
+      return { ...fallback, currentNativeVersion: currentVersion || null };
+    }
     const updateRequired = Boolean(
       payload.updateRequired === true ||
       (minNativeVersion && !versionAtLeast(currentVersion, minNativeVersion)),

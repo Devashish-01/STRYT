@@ -1,5 +1,7 @@
 # STRYT — Your Street. Your People.
 
+For releases, follow the [deployment guide](./archive/docs/engineering/DEPLOYMENT_GUIDE.md). The web app deploys to Azure, Android uses the Play release workflow and Capacitor iOS web updates require a manually approved signed bundle. The [database apply log](./supabase/APPLY_LOG.md) tracks staging and production separately.
+
 [![STRYT Brand](https://img.shields.io/badge/STRYT-Hyperlocal_Marketplace-8b47f5?style=for-the-badge)](https://github.com)
 [![React](https://img.shields.io/badge/React-18-61dafb?style=flat-square&logo=react)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?style=flat-square&logo=typescript)](https://www.typescriptlang.org)
