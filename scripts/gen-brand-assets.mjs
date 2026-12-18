@@ -9,7 +9,8 @@
 // logo (src/components/HomeWordmark.tsx, BrandLockup.tsx) is deliberately not
 // generated here.
 //
-// Run: npm run brand:assets
+// Run: npm run brand:assets            (everything)
+//      npm run brand:assets -- favicon.ico   (only outputs with these file names)
 import { chromium } from "@playwright/test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -67,6 +68,11 @@ lockup(join(root, "public", "og-image.png"), 1200, 630, 0.55, 0.62);
 // un-blended out (least alpha that explains each pixel over that purple), so on
 // the same purple it is pixel-identical and on darker skies the glow stays soft.
 jobs.push({ out: join(root, "public", "brand", "stryt-lockup.png"), master: "lockup", kind: "cutout", width: 1200, margin: 0.08 });
+// /favicon.ico is the address Google Search and older browsers ask for first; without it
+// the site fallback answered with the HTML page and Google kept showing a stale icon.
+for (const size of [16, 32, 48]) {
+  jobs.push({ out: join(root, "public", "favicon.ico"), master: "icon", w: size, h: size, kind: "icon", scale: ICON_SCALE, shape: "rounded", ico: true });
+}
 jobs.push({ out: join(root, "public", "favicon.svg"), master: "icon", w: 128, h: 128, kind: "icon", scale: ICON_SCALE, shape: "rounded", svg: true });
 
 // Google Play listing icon (uploaded by hand in Play Console). The feature
@@ -125,6 +131,25 @@ function encodePng(rgba, w, h) {
     chunk("IEND", Buffer.alloc(0)),
   ]);
 }
+
+/** Packs PNG images into one .ico file (PNG entries are valid in every current browser). */
+function encodeIco(images) {
+  const head = Buffer.alloc(6 + 16 * images.length);
+  head.writeUInt16LE(0, 0); head.writeUInt16LE(1, 2); head.writeUInt16LE(images.length, 4);
+  let offset = head.length;
+  images.forEach(({ png, w, h }, i) => {
+    const e = 6 + 16 * i;
+    head[e] = w >= 256 ? 0 : w; head[e + 1] = h >= 256 ? 0 : h;
+    head.writeUInt16LE(1, e + 4); head.writeUInt16LE(32, e + 6);
+    head.writeUInt32LE(png.length, e + 8); head.writeUInt32LE(offset, e + 12);
+    offset += png.length;
+  });
+  return Buffer.concat([head, ...images.map((x) => x.png)]);
+}
+
+const only = process.argv.slice(2);
+if (only.length) jobs.splice(0, jobs.length, ...jobs.filter((j) => only.includes(j.out.split(/[\\/]/).pop())));
+const icoParts = new Map();
 
 const masters = Object.fromEntries(
   ["icon", "lockup", "wordmark"].map((m) => [m, "data:image/png;base64," + readFileSync(join(brand, `stryt-${m}-master.png`)).toString("base64")]),
@@ -213,6 +238,12 @@ try {
     job.w = rgbaB64.w; job.h = rgbaB64.h;
     mkdirSync(dirname(job.out), { recursive: true });
     const png = encodePng(Buffer.from(rgbaB64.b64, "base64"), job.w, job.h);
+    if (job.ico) {
+      const parts = icoParts.get(job.out) ?? [];
+      parts.push({ png, w: job.w, h: job.h });
+      icoParts.set(job.out, parts);
+      continue;
+    }
     if (job.svg) {
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${job.w} ${job.h}" width="64" height="64">` +
         `<image width="${job.w}" height="${job.h}" href="data:image/png;base64,${png.toString("base64")}"/></svg>\n`;
@@ -221,6 +252,10 @@ try {
       writeFileSync(job.out, png);
     }
     console.log(`wrote ${job.out.slice(root.length + 1).replaceAll("\\", "/")} (${job.w}x${job.h})`);
+  }
+  for (const [out, parts] of icoParts) {
+    writeFileSync(out, encodeIco(parts));
+    console.log(`wrote ${out.slice(root.length + 1).replaceAll("\\", "/")} (${parts.map((p) => p.w).join(", ")})`);
   }
 } finally {
   await browser.close();
