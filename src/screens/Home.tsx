@@ -1,3 +1,4 @@
+import Assistant from "@/features/ai/Assistant";
 import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { isAgreementClosed } from "@/lib/machines/agreement";
 import { useNavigate } from "react-router-dom";
@@ -717,6 +718,7 @@ export default function Home() {
               <QrCode size={18} />
             </button>
           </div>
+          <Assistant />
           </div>
         </div>
 
@@ -984,6 +986,7 @@ export default function Home() {
               {notifUnread > 0 && <span className="count-badge btn-badge count-badge-accent">{notifUnread > 9 ? "9+" : notifUnread}</span>}
             </button>
             <MyPeopleToggle size={18} />
+            <Assistant />
             <button className="icon-btn" style={{ background: "rgba(255,255,255,0.22)", color: "var(--white)", border: "none" }} onClick={() => setScanner(true)} aria-label="Scan QR">
               <QrCode size={18} />
             </button>

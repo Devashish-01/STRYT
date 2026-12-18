@@ -2727,3 +2727,27 @@ Every public table in STRYT enforces Row Level Security (`ALTER TABLE ... ENABLE
 The approved upload-host alignment reached staging on 18 December 2026 after the Azure apply on 17 December. Both the standard delivery proof test and checks for accepted and rejected upload hosts passed on staging.
 
 `private.is_trusted_stryt_upload_url()` and `public.delivery_record_proof()` accept public `uploads` URLs from the production and staging `*.supabase.co` hosts and from `api.stryt.in` (migration `20261216120000_allow_api_stryt_in_upload_host.sql`; see [`APPLY_LOG.md`](../../../supabase/APPLY_LOG.md) for whether it has been applied).
+
+
+## Optional STRYT AI assistant
+
+Two migrations, applied to staging (`laswruzdyqehziyupmdm`) and, on 18 December 2026, to the Azure production backend with the AI switch off (see [`APPLY_LOG.md`](../../../supabase/APPLY_LOG.md)). Not applied to the hosted project `gnswxlfmcwyhmzlfipql`. Rollbacks are in `supabase/rollbacks/`, fixture tests in `supabase/tests/ai_limits.test.sql` and `supabase/tests/ai_workspace.test.sql`.
+
+**`20261218150000_ai_limits`**
+
+- `private.ai_settings` (single row, RLS, no client grants): `enabled` (default `false`), `monthly_paise` (default and cap 250000 = ₹2,500), `daily_requests` (default 5, cap 50). Added by the next migration: `features text[]` (`customer`, `business`, `provider`, `newBusiness`, `newProvider`, `photos`, `catalog`).
+- `private.ai_usage` (RLS, no client grants): one row per Gemini request with `account`, `used_at`, `reserved_paise`, token counts; later `mode` and `outcome` (`pending`/`ok`/`failed`). No prompt, reply or image is stored. Rows older than 90 days are purged.
+- `public.ai_reserve(uuid)` (service_role only): locks the settings row, refuses when disabled, over the per-user daily count (IST day), inside a 4-second cooldown, or when the month's reservations plus 200 paise would pass the budget; otherwise inserts a 200-paise reservation and returns its ticket.
+- `public.ai_meter(uuid,int,int)` (service_role only): replaces the reservation with the metered cost (planning rate ₹25 / ₹150 per million input / output tokens). Failed or unmetered calls keep the full reservation.
+
+**`20261218160000_ai_workspace`**
+
+- `private.ai_history` (`owner_id`, `scope`, `turns jsonb`, `changed_at`; RLS, no client grants): an opted-in saved chat, at most 10 turns and 150 KB per scope. Scopes are `customer`, `newBusiness`, `newProvider`, `business:<id>`, `provider:<id>`. Read back only within 30 days; purged after 30 days or when the account is deleted; cascades with `users`.
+- `public.ai_history_sync(scope, turns)` (authenticated, security definer): `turns` null reads, `[]` deletes, an array saves. Saving requires an active account, ownership of the business/provider in the scope, and AI enabled for that feature.
+- `public.ai_start(account, mode, photos, target)` / `public.ai_finish(ticket, ok)` (service_role only): check the account is active, the feature (and `photos`) is enabled, and for seller modes that the caller owns the listing, then call `ai_reserve` and record the outcome.
+- `public.ai_admin(config)` (authenticated, `is_admin()` required): returns month-to-date (IST) requests, accounts, failures, onboarding replies, estimated cost, tokens and AI reports from `bug_reports`; with `config` it updates `enabled`, `daily_requests`, `monthly_paise` and `features`.
+- `public.ai_catalog_actions` (RLS; owner may select and delete own rows only): a 5-minute preview ticket holding the exact catalogue changes.
+- `public.ai_catalog_preview(kind, target, items)` (authenticated, security definer): for an ACTIVE business or provider owned by the caller, validates 1–20 unique items with whole-rupee prices (1–10,00,000), refuses items with a sale price, records each change with its current price, replaces any earlier preview for that listing and returns the ticket.
+- `public.ai_catalog_confirm(ticket)` (authenticated, **security invoker**): deletes the unexpired ticket, re-checks ownership with `ai_catalog_allowed`, takes an advisory lock per listing and applies the changes through ordinary RLS-protected `catalog_items` writes. New items are inserted `OUT_OF_STOCK`. A price that changed since the preview, a renamed item or a new duplicate raises `STALE` and rolls back the whole batch.
+- `public.ai_catalog_allowed(kind, target)` (authenticated): shared ownership and feature check.
+- Cron `ai-retention` (02:17 daily): removes expired previews, stale or orphaned saved chats and usage rows older than 90 days.

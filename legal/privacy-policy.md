@@ -178,6 +178,7 @@ As inherent to the features you use — e.g. a Seller sees your name/alias and d
 - **Overpass API (OpenStreetMap)** — queried for nearby public places when you browse the map.
 - **Google (Gmail / Apps Script)** — sends and holds support-ticket emails in our support inbox (your reply-to email, category, subject, and message are included). Where configured, in-app bug reports (timestamp, opaque user ID, active role, and PII-scrubbed bug description) are also forwarded via Google Apps Script to an internal bug-tracking Google Sheet. Our stryt.in mailboxes are hosted by **Hostinger**, which therefore holds emails you send us at those addresses.
 - **Web Push services** — the browser's push service to deliver web notifications.
+- **Google (Gemini API)** — only if you use the optional STRYT AI assistant: your AI question, recent AI conversation summary, selected photos, language and form category names, to draft suggestions (see "Optional STRYT AI assistant" below).
 - **Your browser's speech service** — on the website, the voice-to-text button uses your browser's built-in speech recognition where the browser offers it. Your browser's maker (for example Google, for Chrome) may process the audio under its own terms; STRYT receives only the resulting text. The Android app does not record audio.
 - **Font and image providers** — the app and website load fonts from **Google Fonts** and some stock images from **Unsplash**. Your device fetches these files directly, so those providers receive your IP address and basic device and browser information.
 - **Sentry** — error and crash monitoring (Section 3.9). Receives the technical details of an error after personal data has been removed from it; it does not receive your content, contacts or location.
@@ -266,3 +267,16 @@ The Platform may contain links or content from third parties (e.g. a Seller's ex
 ## 17. Changes to this Policy
 
 We may update this Policy from time to time. We will update the "Last Updated" date and, for material changes, provide notice through the Platform. Continued use after changes take effect constitutes acceptance, to the extent permitted by law.
+
+
+## Optional STRYT AI assistant
+
+STRYT AI is optional and stays off until you use it. Manual onboarding and every screen remain available without it.
+
+- **What goes to Google Gemini.** Only after you tick the consent box: your question, a short summary of your recent AI conversation, any photos you select (re-encoded as JPEG, which removes location and camera metadata), your app language and the category names of the form you are filling. STRYT does not send your bookings, orders, payments, contact details or other account records to Gemini. Those are looked up inside STRYT, on your device, after Gemini suggests which screen or list you asked for.
+- **Saved chat (optional).** If you tick "Save this conversation", STRYT stores your last 10 questions and the AI's text replies (no photos and no booking details) for 30 days, linked to your account. You can load it again or delete it at any time with "Delete saved chat". It is deleted automatically after 30 days or when your account is deleted. Otherwise the conversation is kept only on screen until you clear or close the app.
+- **Catalogue changes.** For a business or provider you own, the AI can suggest catalogue items and prices. Nothing changes until you review each row and press confirm; the confirmation expires after 5 minutes.
+- **Usage records.** STRYT keeps the time of each AI request, the feature used, the result (success or failure) and the token count, linked to your account, for 90 days to enforce daily limits, control costs and prevent abuse.
+- **Reports.** "Report this response" sends the reply text and your account identifier to STRYT support as a bug report.
+
+Do not put sensitive personal information in AI questions or photos. AI suggestions can be wrong: check them before you use them.

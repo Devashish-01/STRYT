@@ -67,6 +67,7 @@ jobs:
           cat > .env << 'EOF'
           VITE_USE_MOCKS=false
           VITE_DELIVERY_AGENT_ENABLED=true
+          VITE_STRYT_AI=true
           VITE_SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY=${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_FIREBASE_API_KEY=${{ secrets.VITE_FIREBASE_API_KEY }}

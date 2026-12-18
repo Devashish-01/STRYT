@@ -1,0 +1,84 @@
+.stryt-ai-trigger {
+  flex-shrink: 0;
+  background: var(--brand-700);
+  color: var(--white);
+  font-weight: 700;
+}
+dialog.stryt-ai {
+  margin: auto;
+  border: 0;
+  padding: 0;
+  border-radius: 24px;
+  width: min(94vw,480px);
+  max-height: 85dvh;
+  background: var(--surface);
+  color: var(--ink-900);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.stryt-ai::backdrop {
+  background: rgba(12,10,28,.54);
+}
+.stryt-ai header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  background: var(--brand-700);
+  color: var(--white);
+}
+.stryt-ai header button {
+  color: var(--ink-900);
+  background: var(--white);
+}
+.stryt-ai > div {
+  padding: 20px;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.stryt-ai section {
+  background: var(--brand-50);
+  padding: 14px;
+  border-radius: 16px;
+  white-space: pre-wrap;
+}
+.stryt-ai p {
+  margin: 10px 0;
+}
+.stryt-ai input[type=file] {
+  display: block;
+  max-width: 100%;
+  margin-top: 8px;
+}
+.stryt-ai textarea {
+  height: auto;
+}
+
+.stryt-ai .ai-match {
+  display: block;
+  background: var(--surface);
+  color: var(--brand-700);
+  border-radius: 12px;
+  text-align: start;
+  padding: 12px;
+  width: 100%;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.stryt-ai .ai-menu .row {
+  margin-bottom: 6px;
+}
+.stryt-ai .ai-menu .input {
+  min-width: 0;
+}
+.stryt-ai .ai-menu .btn {
+  margin-top: 10px;
+}
+.stryt-ai > header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.stryt-ai button:disabled {
+  opacity: .55;
+}

@@ -70,6 +70,9 @@ verify_jwt = false
 # their session. The handler checks each caller itself: the secret key, or an admin's token plus admin role.
 verify_jwt = false
 
+[functions.stryt-ai]
+verify_jwt = true
+
 [functions.send-support-email]
 verify_jwt = true
 

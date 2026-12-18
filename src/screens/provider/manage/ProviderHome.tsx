@@ -1,3 +1,4 @@
+import Assistant from "@/features/ai/Assistant";
 import { hasSellerFeature, sellerToolFeature } from "@/lib/sellerFeatures";
 import { useState } from "react";
 import type { Icon as ProviderToolIcon } from "@phosphor-icons/react";
@@ -72,6 +73,7 @@ export default function ProviderHome() {
     <>
       <AccountStatusBanner entityType="PROVIDER" entityId={id} status={provider.status} />
       <section className="page-pad">
+        <Assistant mode="provider" id={id} />
         <ConsoleStatusStrip available={status.available} booking={status.booking} showBookings={hasSellerFeature(provider, "bookings")} saving={status.saving} labelKey="provider_console_status"
           availabilityKey={status.available ? "provider_available_now" : "provider_available_for_three"}
           onAvailability={status.toggleAvailability} onBookings={status.toggleBookings} settingsPath={`${base}/settings`} />

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Search as SearchIcon, X, TrendingUp, Clock, Bell, MapPin } from "@/components/Icons";
 import { catalogService, discoveryService } from "@/services";
 import { useQuery } from "@/hooks/useApi";
@@ -40,11 +40,14 @@ function loadRecent(): string[] {
 export default function Search() {
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
-  const [q, setQ] = useState(() => params.get("q") ?? "");
-  const [debounced, setDebounced] = useState(() => normalizeSearchText(params.get("q") ?? ""));
+  const state = useLocation().state;
+  const initial:string = typeof state?.aiQuery === "string" ? state.aiQuery : params.get("q") ?? "";
+  const [q, setQ] = useState(() => initial);
+  const [debounced, setDebounced] = useState(() => normalizeSearchText(initial));
 
   // Keep ?q= in step with what's typed, so a search can be shared, bookmarked and restored by back/forward (S6).
   useEffect(() => {
+    if (state?.aiQuery) return;
     const current = params.get("q") ?? "";
     if (debounced === current) return;
     const next = new URLSearchParams(params);

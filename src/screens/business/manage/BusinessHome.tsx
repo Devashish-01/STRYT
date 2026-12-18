@@ -1,3 +1,4 @@
+import Assistant from "@/features/ai/Assistant";
 import { hasSellerFeature, SELLER_FEATURES, type SellerFeature } from "@/lib/sellerFeatures";
 import { uploadService } from "@/services/core/uploadService";
 import { useState } from "react";
@@ -180,6 +181,7 @@ export default function BusinessHome() {
         canOpenMessages={tools.messages}
         onShare={() => setShare(true)}
       />
+      {isOwner && <Assistant mode="business" id={id} />}
 
       <div className="screen-scroll">
         <div className="row gap-8 page-pad" style={{ paddingTop: 12, flexWrap: "wrap" }}>

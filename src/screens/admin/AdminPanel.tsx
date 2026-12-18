@@ -1,3 +1,4 @@
+import AiAdmin from "@/features/ai/AiAdmin";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppBar } from "@/components/common";
@@ -164,7 +165,7 @@ export default function AdminPanel() {
         id={`admin-panel-${tab}`}
         aria-labelledby={`admin-tab-${tab}`}
       >
-        {tab === "dashboard" && <AdminDashboard />}
+        {tab === "dashboard" && <>{import.meta.env.VITE_STRYT_AI === "true" && <AiAdmin />}<AdminDashboard /></>}
         {tab === "queue" && <AdminQueue />}
         {tab === "verification" && <AdminVerificationQueue />}
         {tab === "location" && <AdminLocationChanges />}

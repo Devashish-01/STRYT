@@ -1,3 +1,4 @@
+import Assistant from "@/features/ai/Assistant";
 import { configuredOperatingModel } from "@/lib/storefrontActions";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -642,6 +643,10 @@ export default function BusinessOnboard() {
         />
         {step === 0 && (
           <>
+            <Assistant mode="newBusiness" categories={cats} apply={(d,key)=>{if(!name.trim()) setName(d.name.slice(0,80)); if(!description.trim()) setDescription(d.description.slice(0,500)); if(!cat && !newCat && key){setCat(key);setSub([]);}
+              if (!address.trim() && d.address) setAddress(d.address.slice(0,240));
+              if (!city.trim() && d.city) setCity(d.city.slice(0,80));
+              if (!pincode && d.pin && /^[1-9]\d{5}$/.test(d.pin)) setPincode(d.pin);}} />
 
             <div className="field">
               <label htmlFor="businessonboard-business-name">{t("bon_business_name")}</label>

@@ -14,6 +14,12 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_catalog_actions: {
+        Row: { id: string; kind: string; owner_id: string; target: string; changes: Json; expires_at: string }
+        Insert: { id?: string; kind: string; owner_id: string; target: string; changes: Json; expires_at?: string }
+        Update: { id?: string; kind?: string; owner_id?: string; target?: string; changes?: Json; expires_at?: string }
+        Relationships: [{ foreignKeyName: "ai_catalog_actions_owner_id_fkey"; columns: ["owner_id"]; isOneToOne: false; referencedRelation: "users"; referencedColumns: ["id"] }]
+      }
       account_appeals: {
         Row: {
           admin_note: string | null
@@ -6234,6 +6240,15 @@ export type Database = {
       }
     }
     Functions: {
+      ai_admin: { Args: { p_config?: Json }; Returns: Json }
+      ai_history_sync: { Args: { p_scope: string; p_turns?: Json }; Returns: Json }
+      ai_catalog_preview: { Args: { p_kind: string; p_target: string; p_items: Json }; Returns: Json }
+      ai_catalog_confirm: { Args: { p_ticket: string }; Returns: number }
+      ai_catalog_allowed: { Args: { p_kind: string; p_target: string }; Returns: boolean }
+      ai_start: { Args: { p_account: string; p_mode: string; p_photos: boolean; p_target: string | null }; Returns: string | null }
+      ai_finish: { Args: { p_ticket: string; p_ok: boolean }; Returns: undefined }
+      ai_reserve: { Args: { p_account: string }; Returns: string | null }
+      ai_meter: { Args: { p_ticket: string; p_input: number; p_output: number }; Returns: undefined }
       _award_leaderboard_points: {
         Args: { p_points: number; p_user_id: string }
         Returns: undefined

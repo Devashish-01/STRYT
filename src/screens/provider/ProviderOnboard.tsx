@@ -1,3 +1,4 @@
+import Assistant from "@/features/ai/Assistant";
 import { useEffect, useRef, useState } from "react";
 import { isNetworkError } from "@/lib/retry";
 import { useNavigate } from "react-router-dom";
@@ -457,6 +458,8 @@ export default function ProviderOnboard() {
         />
         {step === 0 && (
           <>
+            <Assistant mode="newProvider" categories={serviceCats} apply={(d,key)=>{if(!displayName.trim()) setDisplayName(d.name.slice(0,80)); if(!bio.trim()) setBio(d.description.slice(0,500)); if(!cat && !newCat && key) setCat(key);
+              if (!price && d.price && /^[1-9]\d{0,5}$/.test(d.price)) setPrice(d.price);}} />
             <div className="field">
               <label htmlFor="provideronboard-your-professional-name">{t("pon_professional_name")}</label>
               <input id="provideronboard-your-professional-name"

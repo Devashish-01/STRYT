@@ -401,3 +401,43 @@ a6d74aa4628048d74b7be71cb1a92e93a243cfd6befc08930e82f73aca4c1c9f  20261218131000
 - **Apply:** `20261218100000`, `…110000`, `…120000`, `…130000`, `…131000`, `…132000` in that order, with their ledger rows, in **one transaction** (the first file's own `begin`/`commit` removed), so no half-updated state was visible. A full dry run that rolled back passed first. Versions are in the tables above.
 - **Edge Function:** `app-update` replaced (the server copy matched the previous commit; kept at `~/backups/functions/app-update.index.ts.20261218`), functions container restarted. Android and old-app gate requests still return the Play link; an iOS request returns no link until `IOS_APP_STORE_URL` is set. No minimum version is set, so no update is forced.
 - **Checks:** the affected functions (28), policies (11), triggers (26), columns (116), column grants (40) and visit cron jobs (2) match staging. Signed-out calls to the discovery, spot-status and table endpoints answer 401; auth health 200. Users (7), providers (1) and appointments (2) unchanged. SQL fixture tests were not run on production.
+
+## Batch 2026-12-18 — STRYT AI pilot limits
+
+Owner approved staging only. Project `laswruzdyqehziyupmdm` received the migration via apply_migration. No production change.
+
+| Migration | Staging version | Azure production version | Rollback |
+|---|---|---|---|
+| `20261218150000_ai_limits` | `20261218135801` | `20261218145117` | `supabase/rollbacks/20261218150000_ai_limits.rollback.sql` |
+
+SHA-256
+
+```
+cbbcae2591876c5b371801b5a24cd3d05c2bfa2e3624624b373423c7d5c5f61b  20261218150000_ai_limits.sql
+```
+
+`supabase/tests/ai_limits.test.sql` passed in a rolled-back transaction. Verified disabled, zero usage rows, five requests per day and 250000 paise monthly estimate. Local PostgreSQL-compatible rollback passed. Staging Edge Function `stryt-ai` v1 requires JWT. No live Gemini generation tested through the staging function.
+
+## Batch 2026-12-18 — AI workspace
+
+Owner approved staging only. Applied via apply_migration on `laswruzdyqehziyupmdm`.
+
+| Migration | Staging version | Azure production version | Rollback |
+|---|---|---|---|
+| `20261218160000_ai_workspace` | `20261218140950` | `20261218145118` | `supabase/rollbacks/20261218160000_ai_workspace.rollback.sql` |
+
+SHA-256
+```
+76a5a98c56f95ae9082f08ecf28d3748993833e21885e25fae2533c163ee9b0b  20261218160000_ai_workspace.sql
+```
+
+`supabase/tests/ai_workspace.test.sql` passed under rollback with synthetic users, including cross-account checks, replay, price conflict and batch atomicity. Verified the global switch stayed off.
+
+## Azure production: STRYT AI, deployed switched off (18 December 2026)
+
+- **Owner authorization:** on 2026-12-18 the owner answered "Yes, deploy it off" to a request naming a restore point, `20261218150000_ai_limits`, `20261218160000_ai_workspace` and the `stryt-ai` function deploy, with AI kept off.
+- **Restore point:** `db-20261218-1451.dump` (sha256 `be0363056b7882012a9e23b15febd533c2ab0fb06225c93f28e9323842e645a8`, 200 table-data entries) and `photos-20261218-1451.tar.gz`, on the server and copied to the backup storage account.
+- **Apply:** both files (checksums as in the staging batches above) with their ledger rows in **one transaction**, after a full dry run that rolled back. Versions `20261218145117` and `20261218145118`.
+- **Edge Function:** `stryt-ai` added at `volumes/functions/stryt-ai/index.ts` (sha256 `497e73afd3b957c4da1088c5d6e2c7aea60a594b67e65ee7914fde8ef8c12e6d`); the router loads it without a restart. `GEMINI_API_KEY` was already set on the functions service (added with `set-function-secret.sh`); Google's model list answered 200 with that key and lists `gemini-3.1-flash-lite`.
+- **Checks:** `private.ai_settings.enabled = false` (5 requests a day, 250000 paise, all features listed but inert while off); `ai_start` returns no ticket for a real account; zero usage rows; `anon` cannot run `ai_admin`, `authenticated` cannot run `ai_start` or read `private.ai_usage`; cron `ai-retention` scheduled. `stryt-ai` boots; signed-out and anon-token POSTs answer 401, OPTIONS 200; auth health 200. Users (14) unchanged. No Gemini generation was run and the web/app build flag `VITE_STRYT_AI` is still off, so no customer sees the feature.
+- **Switched on, 18 December 2026 20:24 IST:** at the owner's request ("Start the test", then "deploy the code to production, I will check there"), `private.ai_settings.enabled` set to `true` (limits unchanged: 5 requests per account per day, 250000 paise a month). The website and Android release builds set `VITE_STRYT_AI=true` from the same push. To stop all AI requests: admin dashboard → STRYT AI → untick "Enable STRYT AI", or `update private.ai_settings set enabled=false`.

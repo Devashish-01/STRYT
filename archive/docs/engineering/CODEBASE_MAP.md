@@ -534,3 +534,14 @@ follow-up migration once caught by a functional test.
 - **Legal & privacy alignment (`2026-12-06`):** Explicit clickwrap enforced across both Google Sign-In and Phone OTP (`TermsAccept.tsx`, `20261206020000_clickwrap_and_legal_version_sync.sql`), all 12 policies pre-rendered via `scripts/generate-static-legal-pages.mjs` + `vercel.json`, PII-scrubbed bug-sheet submission (`supportService.ts`), 30-day post-review KYC document purge (`purge-deleted-accounts`), and `112` safety notice (`SafetyHub.tsx`).
 
 *Updated through `v1.0.107` (`19b1d0f`); update the section above and re-run `npm run check-docs` whenever structure changes.*
+
+
+## Optional STRYT AI assistant
+
+- `src/features/ai/Assistant.tsx` — the dialog (consent, photos, saved chat, result cards, report). Mounted on Home (customer), `BusinessOnboard` / `ProviderOnboard` (`newBusiness` / `newProvider`, fills empty fields) and the business and provider dashboards (seller modes). Renders nothing unless `VITE_STRYT_AI === "true"` (set in `web-deploy.yml`, `android-release.yml` and `ota-release.yml`) and a user is signed in.
+- `src/features/ai/assistantTools.ts` — response validation (`readDraft`), the fixed action-to-route registry (`destination`) and photo re-encoding to JPEG (`encodePhoto`).
+- `src/features/ai/operations.ts` — catalogue row parsing and checks, IST period filters for records, paid totals and the history transcript (no records or photos).
+- `src/features/ai/CatalogReview.tsx` — editable catalogue preview and confirmation (`ai_catalog_preview` / `ai_catalog_confirm`).
+- `src/features/ai/AiAdmin.tsx` — admin dashboard card for usage, budget and switches (`ai_admin`).
+- `supabase/functions/stryt-ai/` — the Gemini Edge Function; offline handler tests in `supabase/tests/stryt_ai_http.mjs`.
+- Unit tests: `src/features/ai/assistantTools.test.ts`, `src/features/ai/operations.test.ts`.
