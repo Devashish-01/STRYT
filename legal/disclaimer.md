@@ -1,8 +1,8 @@
 # STRYT — Disclaimer
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 6 December 2026
-**Version:** 1.1
+**Last Updated:** 19 December 2026
+**Version:** 1.2
 
 This Disclaimer forms part of the [Terms & Conditions](terms-and-conditions.md) and should be read with them and the other STRYT policies. It highlights important limitations about the STRYT platform (the app, **https://stryt.in**, and the native Android and iOS apps). Nothing here excludes any liability that cannot be excluded under applicable Indian law, including non-waivable rights under the Consumer Protection Act, 2019.
 
@@ -40,7 +40,7 @@ A **"STRYT Verified"** badge means only that a human reviewer checked certain do
 
 ## 6. Estimates, suggestions, and automated features are informational
 
-Wait-time estimates, distances, "nearby" and map results, search rankings, saved-search matches, and the statistical **price suggestion** are **informational and may be inaccurate**. The price suggestion is a statistical average of recent local quotes — **not AI, financial, or professional advice**, and it does not read or send your text to any AI service. Do not rely on any estimate or suggestion as a promise. You are responsible for your own pricing and decisions.
+Wait-time estimates, distances, "nearby" and map results, search rankings, saved-search matches, and the statistical **price suggestion** are **informational and may be inaccurate**. The price suggestion is a statistical average of recent local quotes — **not AI, financial, or professional advice**, and it does not read or send your text to any AI service. Answers and drafts from the optional **STRYT AI** assistant are produced by an AI model: they can be wrong, incomplete or out of date, and they are not professional advice. Check them before acting, and review any draft before you apply or publish it. Do not rely on any estimate or suggestion as a promise. You are responsible for your own pricing and decisions.
 
 ---
 

@@ -1,8 +1,8 @@
 # STRYT — Data Retention Policy
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 15 December 2026
-**Version:** 1.2
+**Last Updated:** 19 December 2026
+**Version:** 1.3
 
 This Data Retention Policy explains how long STRYT keeps personal data and content, and what happens when you delete your account or a listing. It forms part of the [Terms & Conditions](terms-and-conditions.md) and [Privacy Policy](privacy-policy.md).
 
@@ -86,6 +86,9 @@ The periods below are the maximum periods STRYT keeps each kind of data, unless 
 | Admin action / audit logs | Up to 3 years, or longer only under a legal hold (Section 7) |
 | Client error logs / listing view logs | Up to 12 months |
 | In-app usage events ([Privacy Policy](privacy-policy.md) §3.11) | Up to 12 months; linked only to the anonymised account after deletion |
+| STRYT AI saved chat (only if you turn on saving: last 10 questions and text replies, no photos) | 30 days, or earlier when you delete it or delete your account |
+| STRYT AI usage records (time, feature, success or failure, token count) | 90 days, for daily limits, cost control and abuse prevention |
+| STRYT AI questions and photos sent for an answer | Not stored by STRYT unless saved chat is on; processed by the AI service provider to produce the answer |
 | Crash reports held by Sentry (error monitoring) | Per Sentry's plan retention — 30 days on the current plan |
 | Backups | Short rolling window (Section 6) |
 

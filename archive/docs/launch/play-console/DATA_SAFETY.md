@@ -4,6 +4,7 @@
 **Prepared:** 4 August 2026 · derived from the shipping code, not from memory
 **Revised:** 18 September 2026 — see *What changed on 18 September* at the end. Two answers changed
 (search history, and the deletion answer's precondition); the rest are corrected justifications.
+**Revised:** 19 December 2026 — STRYT AI added (see *What changed on 19 December* at the end). No answer changes.
 **Privacy policy URL:** `https://stryt.in/legal/privacy-policy`
 **Account deletion URL:** `https://stryt.in/legal/account-deletion`
 
@@ -37,7 +38,7 @@ exceptions are documented in `legal/data-retention-policy.md` §3.4.
 Play counts data as **shared** only when it is transferred to a **third party**. Two exclusions cover
 everything STRYT does, so no data type is declared as shared:
 
-- **Service providers acting for us** (Supabase, Firebase, Mapbox, Sentry, TypeSafe — §10) are not third
+- **Service providers acting for us** (Supabase, Firebase, Mapbox, Sentry, TypeSafe, Google Gemini API for STRYT AI — §10) are not third
   parties for this question.
 - **Transfers the user starts** are excluded: a post or review they publish, a message they send, a live
   location they share with a contact they picked. The visibility toggles (`show_phone_publicly`,
@@ -164,7 +165,7 @@ Direct messages between users. Not shared with third parties.
 
 **Why:** inside the app, *App interactions* are the business/provider view counters
 (`bump_business_metric`, `bump_provider_views`). *User-generated content* is reviews, ratings, vouches,
-requests and stories.
+requests and stories, plus the questions a user types into the optional STRYT AI assistant (and the AI chat, if they choose to save it for 30 days).
 
 **In-app search history — this was "No" and was wrong.** `src/screens/Search.tsx` lets a signed-in user save
 a search, and `discoveryService.saveSearch` stores the query text with the coordinates it was made at
@@ -253,6 +254,7 @@ egress allowlist, so it is the correct place to audit this from.
 | `api.open-meteo.com` | Coarse coordinates for the weather in the ambient header | No |
 | `fonts.googleapis.com`, `fonts.gstatic.com` | Nothing user-specific — static CSS/font-file requests only, cached by the service worker | No |
 | Vercel Analytics / Speed Insights | Aggregate page + performance events — **website only**, does not run in the app (§6) | No — analytics processor |
+| Google Gemini API (called by the `stryt-ai` edge function on `api.stryt.in`, never directly by the app) | Only when a user uses STRYT AI and selects **Agree & send**: the question, recent AI chat text, photos the user picks (re-encoded, metadata removed), app language, form category names. No bookings, orders, payments or contact details | No — service provider, **provided the API key belongs to a Google Cloud project with billing enabled** (paid Gemini API terms: Google does not use prompts to improve its products). On the unpaid tier Google may use prompts to improve its products, which would make this sharing |
 | Sentry (`*.ingest.sentry.io`) | Crash reports, scrubbed of personal data first — only when `VITE_SENTRY_DSN` is set | No — service provider |
 
 None of these receive an advertising identifier, and STRYT ships **no ad SDK** —
@@ -312,3 +314,15 @@ transfers to a service provider processing data on your behalf. An earlier compa
 (`../DATA_SAFETY_DIFF.md`, 18 Sept) wrongly called three of those answers mistakes, and has been corrected.
 Whether a free public service such as Nominatim counts as *your* service provider is a question for the lawyer
 review; if in doubt, over-declaring is the safer error.
+
+---
+
+## What changed on 19 December
+
+STRYT AI (optional assistant, `supabase/functions/stryt-ai`) sends the data listed in §10 to the Google Gemini
+API. It adds no new data type: the text is *Other user-generated content* (§6) and the pictures are *Photos* (§4),
+both already declared as collected, optional, for app functionality, not shared. AI usage counts are kept for 90
+days for limits and cost (*App interactions*, §6). The privacy policy names Google (Gemini API) as a processor.
+In the Console, re-check that Photos and Other user-generated content are still ticked as collected and
+optional, with App functionality as a purpose, then save and submit. The answers stay the same as long as the
+Gemini key stays on a billing-enabled project.

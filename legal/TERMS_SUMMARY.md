@@ -4,7 +4,7 @@
 
 This page explains our Terms & Conditions in simple words so you can understand the main points quickly. It is **not** a substitute for the full documents. If anything here seems different from the full [Terms & Conditions](terms-and-conditions.md) or a specific policy, the full documents are what legally apply.
 
-**Last updated:** 6 December 2026
+**Last updated:** 19 December 2026
 
 ---
 
@@ -77,9 +77,11 @@ This is the most important thing to understand:
 
 ---
 
-## The "smart price" feature isn't a chatbot
+## Smart price and STRYT AI
 
-When you post a request, STRYT can suggest a price. That's just **an average of recent similar quotes nearby** — not an AI assistant, and it doesn't read your text or send it to any AI service. Treat suggestions as rough guidance only.
+When you post a request, STRYT can suggest a price. That's just **an average of recent similar quotes nearby**, not AI. Treat it as rough guidance only.
+
+**STRYT AI** is an optional assistant. It can find things nearby, open your bookings or orders, explain how STRYT works and help sellers draft a listing or catalogue. The first time you send a question you agree that your question, recent AI chat and any photos you pick go to an outside AI service (Google) to get an answer; you can withdraw that from the STRYT AI menu. It never books, pays or publishes anything by itself, and its answers can be wrong, so check before you act. Full details are in the Privacy Policy.
 
 ---
 

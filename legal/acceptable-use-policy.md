@@ -1,8 +1,8 @@
 # STRYT — Acceptable Use Policy
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 12 November 2026
-**Version:** 1.0
+**Last Updated:** 19 December 2026
+**Version:** 1.1
 
 This Acceptable Use Policy ("AUP") applies to everyone who uses STRYT (the app, **https://stryt.in**, and the native Android and iOS apps) in any role. It forms part of the [Terms & Conditions](terms-and-conditions.md) and should be read with the [Community Guidelines](community-guidelines.md). Breaching this AUP is a breach of the Terms and may lead to content removal, feature restriction, suspension, or termination, and where appropriate reporting to authorities.
 
@@ -68,6 +68,10 @@ You must not:
 - **Endanger others in person** — use the Platform to arrange meetings for unlawful, fraudulent, or harmful purposes.
 
 ---
+
+## 4A. Using STRYT AI
+
+Do not use the optional STRYT AI assistant to create unlawful, abusive, sexual, hateful, misleading or infringing content; to upload other people's personal documents or private data; to try to make it ignore its rules or reveal hidden instructions; or to get around its usage limits, for example with many accounts. STRYT may block such requests and suspend access to STRYT AI or the Platform.
 
 ## 5. Safety when meeting in person
 

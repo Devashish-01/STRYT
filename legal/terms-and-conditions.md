@@ -1,8 +1,8 @@
 # STRYT — Terms & Conditions
 
 **Effective Date:** 12 November 2026
-**Last Updated:** 18 December 2026
-**Version:** 1.2
+**Last Updated:** 19 December 2026
+**Version:** 1.3
 
 ---
 ---
@@ -370,11 +370,15 @@ In these Terms, unless the context requires otherwise:
 
 ## 23. AI Features Disclaimer
 
-23.1 **What the Platform does.** The Platform offers a "smart price suggestion" when you post a Request. As implemented, this is a **statistical aggregation of recent, comparable local quote prices** (a median/quartile computation over historical proposal data) surfaced through the `ai-assist` Edge Function. **It is not a large language model, chatbot, or general artificial-intelligence assistant, and it does not process your free-text content.**
+23.1 **Price suggestion.** When you post a Request, the Platform may offer a "smart price suggestion". This is a **statistical aggregation of recent, comparable local quote prices** (a median/quartile computation over historical proposal data). It does not use an AI model and does not read your free-text content.
 
-23.2 **No live LLM processing of your content.** Although the project configuration references a third-party AI key for a possible request-categorisation feature, the deployed function does **not** call any external AI model, and no User content is sent to a third-party AI/LLM service for this feature as currently built. If STRYT later enables AI-based processing of User content, this Section and the Privacy Policy will be updated and, where required, additional notice or consent will be obtained.
+23.2 **STRYT AI assistant.** The Platform offers an optional assistant called **STRYT AI**. It can answer questions about using STRYT, find nearby shops, providers and products, open your bookings, orders and other screens, and, for a business or provider you own, draft listing details, catalogue items, prices or a promotional post from your words or photos. To do this, STRYT sends your question, recent AI chat text, photos you choose, your app language and form category names to a third-party AI service provider (currently Google, through the Gemini API) acting on STRYT's behalf, after you agree on the first send. What is sent, kept and for how long is described in the Privacy Policy ("Optional STRYT AI assistant") and the Data Retention Policy. You can use every part of the Platform without STRYT AI.
 
-23.3 **Suggestions are indicative only.** Any price suggestion, estimate, ranking, or automated recommendation is informational, may be wrong or incomplete, and does not constitute advice. You are responsible for your own pricing and decisions. STRYT disclaims liability for reliance on any automated suggestion.
+23.3 **You stay in control.** STRYT AI never publishes, books, pays, cancels or changes anything by itself. Drafts appear in the normal form for you to review; catalogue changes apply only after you check each row and press confirm. You are responsible for anything you choose to apply or publish.
+
+23.4 **Suggestions may be wrong.** AI answers, drafts, price suggestions, estimates, rankings and other automated recommendations are informational, may be wrong, incomplete or out of date, and are not professional, legal, financial or medical advice. Check important details before acting. To the extent permitted by law, STRYT is not liable for loss caused by relying on an automated suggestion without checking it.
+
+23.5 **Fair use.** Do not use STRYT AI to create unlawful, harmful, misleading or infringing content, to obtain other people's personal data, or to try to get around its safety rules or usage limits (see the Acceptable Use Policy). Daily and monthly usage limits apply, and STRYT may switch the feature off at any time. You can flag a wrong or harmful reply with "Report reply".
 
 ---
 
