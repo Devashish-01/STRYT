@@ -181,9 +181,9 @@ export default function BusinessHome() {
         canOpenMessages={tools.messages}
         onShare={() => setShare(true)}
       />
-      {isOwner && <Assistant mode="business" id={id} />}
 
       <div className="screen-scroll">
+        {isOwner && <div className="page-pad"><Assistant mode="business" id={id} /></div>}
         <div className="row gap-8 page-pad" style={{ paddingTop: 12, flexWrap: "wrap" }}>
           {isOwner && <Link className="btn btn-primary btn-sm row gap-6 center-v" to={`${base}/features`}><Plus size={16} aria-hidden="true" /> {t("bdial_features")}</Link>}
           {isOwner && planApiEnabled && <Link className="btn btn-outline btn-sm" to={`${base}/features#plans`}>{t("plan_compare")}</Link>}

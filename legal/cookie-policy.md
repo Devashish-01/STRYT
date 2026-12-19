@@ -19,6 +19,8 @@ We refer to all of these together as "cookies and similar technologies" in this 
 
 ---
 
+STRYT AI remembers your consent choice in local storage per account on this device. The STRYT AI menu lets you withdraw that choice. No chat text or photos are saved in this preference.
+
 ## 2. How STRYT uses them
 
 We use these technologies in the following categories.

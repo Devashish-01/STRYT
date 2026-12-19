@@ -32,6 +32,10 @@ globalThis.fetch = async (url, init) => {
   const body = JSON.parse(init.body);
   assert(!init.body.includes("demo"));
   assert(body.contents.length === 1);
+  assert(body.systemInstruction.parts[0].text.includes("Product guide"));
+  const question = JSON.parse(body.contents[0].parts[0].text);
+  assert.equal(question.request, "cook");
+  assert.equal(question.previousChat, "earlier");
   const text = JSON.stringify({
     answer: "OK",
     safety: "OK",
@@ -61,6 +65,7 @@ await import("../functions/stryt-ai/index.ts");
 async function request(props = {}, token = true) {
   const body = JSON.stringify({
     prompt: "cook",
+    context: "earlier",
     lang: "en",
     mode: "customer",
     consent: true,
@@ -85,6 +90,8 @@ assert.equal((await request()).status, 401);
 valid = true;
 assert.equal((await request({ consent: false })).status, 400);
 assert.equal((await request({ mode: "admin" })).status, 400);
+assert.equal((await request({ context: "x".repeat(1801) })).status, 400);
+assert.equal((await request({ context: {} })).status, 400);
 assert.equal((await request({ images: ["bad"] })).status, 400);
 quota = false;
 assert.equal((await request()).status, 429);

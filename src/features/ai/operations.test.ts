@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AppointmentRecord } from "@/types/console";
 import type { Draft } from "./assistantTools";
 import {
@@ -67,7 +67,9 @@ describe("AI record periods (IST)", () => {
     expect(inPeriod("2020-01-01T00:00:00Z", "all", NOW)).toBe(true);
   });
 
-  it("filters by status or payment state and sums only paid amounts", () => {
+  it("filters by status or payment state and sums only paid amounts", ({ onTestFinished }) => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
+    onTestFinished(() => { clock.mockRestore(); });
     const row = (over: Partial<AppointmentRecord>) =>
       ({
         scheduledForISO: new Date(NOW).toISOString(),

@@ -685,7 +685,8 @@ export default function Home() {
             </span>
           </button>
 
-          <div style={{ position: "relative", marginTop: 12 }}>
+          <div className="ai-home-row" style={{ marginTop: 12 }}>
+          <div style={{ position: "relative", flex:1, minWidth:0 }}>
             <button
               className="row gap-10"
               style={{
@@ -704,7 +705,7 @@ export default function Home() {
               onClick={() => nav("/search")}
             >
               <Search size={18} style={{ color: "var(--brand-700)" }} />
-              <span style={{ fontSize: 14.5, fontWeight: 500, color: "var(--ink-600)" }}>{t("search_placeholder")}</span>
+              <span className="ai-search-label" style={{ fontSize: 14.5, fontWeight: 500, color: "var(--ink-600)" }}>{t("search_placeholder")}</span>
             </button>
             <button
               onClick={(e) => { e.stopPropagation(); setScanner(true); }}
@@ -719,6 +720,7 @@ export default function Home() {
             </button>
           </div>
           <Assistant />
+          </div>
           </div>
         </div>
 
@@ -981,12 +983,12 @@ export default function Home() {
               <Search size={16} />
               <span>{t("search_placeholder")}</span>
             </button>
+            <Assistant />
             <button className="icon-btn" style={{ background: "rgba(255,255,255,0.16)", color: "var(--white)", border: "none", position: "relative" }} onClick={() => nav("/notifications")} aria-label="Notifications">
               <Bell size={18} />
               {notifUnread > 0 && <span className="count-badge btn-badge count-badge-accent">{notifUnread > 9 ? "9+" : notifUnread}</span>}
             </button>
             <MyPeopleToggle size={18} />
-            <Assistant />
             <button className="icon-btn" style={{ background: "rgba(255,255,255,0.22)", color: "var(--white)", border: "none" }} onClick={() => setScanner(true)} aria-label="Scan QR">
               <QrCode size={18} />
             </button>

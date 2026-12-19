@@ -539,7 +539,7 @@ follow-up migration once caught by a functional test.
 
 ## Optional STRYT AI assistant
 
-- `src/features/ai/Assistant.tsx` — the dialog (consent, photos, saved chat, result cards, report). Mounted on Home (customer), `BusinessOnboard` / `ProviderOnboard` (`newBusiness` / `newProvider`, fills empty fields) and the business and provider dashboards (seller modes). Renders nothing unless `VITE_STRYT_AI === "true"` (set in `web-deploy.yml`, `android-release.yml` and `ota-release.yml`) and a user is signed in.
+- `src/features/ai/Assistant.tsx` — the STRYT AI chat with a fixed composer, first-send disclosure, optional saved chat, photos, report action and local results. `src/features/ai/experience.ts` holds role starters, local help detection and versioned per-account consent preferences. Mounted on Home (customer), `BusinessOnboard` / `ProviderOnboard` (`newBusiness` / `newProvider`, fills empty fields) and the business and provider dashboards (seller modes). Renders nothing unless `VITE_STRYT_AI === "true"` (set in `web-deploy.yml`, `android-release.yml` and `ota-release.yml`) and a user is signed in.
 - `src/features/ai/assistantTools.ts` — response validation (`readDraft`), the fixed action-to-route registry (`destination`) and photo re-encoding to JPEG (`encodePhoto`).
 - `src/features/ai/operations.ts` — catalogue row parsing and checks, IST period filters for records, paid totals and the history transcript (no records or photos).
 - `src/features/ai/CatalogReview.tsx` — editable catalogue preview and confirmation (`ai_catalog_preview` / `ai_catalog_confirm`).
